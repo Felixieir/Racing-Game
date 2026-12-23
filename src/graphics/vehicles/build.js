@@ -218,7 +218,8 @@ function buildBody(d, lod) {
     if (lod > 1) {
       const { inside, outside } = split(body, fn)
       body = outside
-      both(trim, inside, { ...LAMP.drl, color: [0.5, 0.52, 0.55] })
+      // dark lamp unit in daylight, the head channel lights it up at night
+      both(trim, inside, { color: [0.2, 0.21, 0.23], rough: 0.12, metal: 0.4, channel: CH.head })
       anchors.head.push(mid)
       continue
     }
@@ -434,9 +435,9 @@ function buildBody(d, lod) {
     if (lod < 2) {
       const pane = extrude(roundedRect(w * 0.84, h * 0.72, 0.03, 5), 0.003)
       both(trim, pane, STYLE.mirror, M.mul(M.t(x + w * 0.52, y + 0.043, z + 0.066), M.ry(0.2)))
-      const foot = nearest(surf, x - 0.05, y - 0.05, z - 0.01)
-      both(trim, tube([V.mad(foot.p, foot.n, -0.012), [x + 0.005, y - 0.022, z + 0.002], [x + w * 0.22, y + 0.004, z + 0.012]], t => lerp(0.03, 0.02, t), 8, { flat: 0.5 }), STYLE.gloss)
     }
+    const foot = nearest(surf, x - 0.05, y - 0.05, z - 0.01)
+    both(trim, tube([V.mad(foot.p, foot.n, -0.012), [x + 0.005, y - 0.022, z + 0.002], [x + w * 0.22, y + 0.004, z + 0.012]], t => lerp(0.03, 0.02, t), lod > 1 ? 4 : 8, { flat: 0.5 }), STYLE.gloss)
   }
   if (d.wipers !== false && lod < 1) {
     const zb = d.cabin.front.base[0] * sz
@@ -520,7 +521,7 @@ function buildBody(d, lod) {
       skin.idx[i + 1] = t
     }
     const solid = split(skin, (x, y, z, u, v) => -windowField(d, u, v)).inside
-    both(trim, solid, { color: it.headliner || [0.03, 0.03, 0.032], rough: 0.9, metal: 0 })
+    both(trim, solid, { color: it.headliner || [0.12, 0.12, 0.125], rough: 0.95, metal: 0, pattern: PAT.fabric })
   }
 
   anchors.steering = steering
@@ -579,16 +580,28 @@ function skirt(g, keep, out, thick, y, deep) {
     if (g.pos[i * 3] >= -1e-6) pts.push([g.pos[i * 3], g.pos[i * 3 + 2], g.uv[i * 2]])
   }
   pts.sort((a, b) => a[2] - b[2])
-  const line = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.004)
-  const n = line.length - 1
-  if (n < 2) return new Geo()
+  const raw = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.004)
+  if (raw.length < 3) return new Geo()
+  // even spacing: the body edge is sampled irregularly, which would fold the offset line
+  const run = [0]
+  for (let i = 1; i < raw.length; i++) run.push(run[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]))
+  const total = run[run.length - 1]
+  const n = Math.max(6, Math.round(total / 0.05))
+  const line = []
+  for (let i = 0, k = 0; i <= n; i++) {
+    const at = (i / n) * total
+    while (k < run.length - 2 && run[k + 1] < at) k++
+    const t = sat((at - run[k]) / (run[k + 1] - run[k] || 1))
+    line.push([lerp(raw[k][0], raw[k + 1][0], t), lerp(raw[k][1], raw[k + 1][1], t)])
+  }
+  const centred = line[0][0] < 1e-3
   const nrm = line.map((_, i) => {
-    const a = line[Math.max(0, i - 1)]
-    const b = line[Math.min(n, i + 1)]
+    const a = line[Math.max(0, i - 2)]
+    const b = line[Math.min(n, i + 2)]
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
     return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]
   })
-  nrm[0] = line[0][0] < 1e-3 ? [0, nrm[0][1] < 0 ? -1 : 1] : nrm[0]
+  if (centred) nrm[0] = [0, nrm[0][1] < 0 ? -1 : 1]
   const ring = [
     [-deep, thick],
     [out - 0.004, thick],
@@ -596,13 +609,23 @@ function skirt(g, keep, out, thick, y, deep) {
     [out, 0],
     [-deep, 0]
   ]
-  return grid(n, 4, (u, v) => {
-    const i = Math.round(u * n)
-    const [o, h] = ring[Math.round(v * 4)]
-    const ends = smooth(0, 0.06, 1 - u) * (line[0][0] < 1e-3 ? 1 : smooth(0, 0.06, u))
-    const q = o > 0 ? o * (0.25 + 0.75 * ends) : o
+  const at = (i, k) => {
+    const [o, h] = ring[k]
+    const u = i / n
+    const ends = smooth(0, 0.09, 1 - u) * (centred ? 1 : smooth(0, 0.09, u))
+    const q = o > 0 ? o * (0.3 + 0.7 * ends) : o
     return [Math.max(0, line[i][0] + nrm[i][0] * q), y + h, line[i][1] + nrm[i][1] * q]
-  }, { flipped: true })
+  }
+  const blade = grid(n, 4, (u, v) => at(Math.round(u * n), Math.round(v * 4)), { flipped: true })
+  // closed ends
+  for (const i of centred ? [n] : [0, n]) {
+    const cap = new Geo()
+    const p = ring.map((_, k) => at(i, k))
+    const q = p.map(c => cap.v(c[0], c[1], c[2], 0, 0, 0, c[0], c[1]))
+    for (let k = 1; k < 4; k++) i ? cap.tri(q[0], q[k], q[k + 1]) : cap.tri(q[0], q[k + 1], q[k])
+    append(blade, computeNormals(cap))
+  }
+  return blade
 }
 
 // Window outlines live in the (s, v) parameters of the cabin cage, scaled to metres.

@@ -152,7 +152,7 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   const n = lod ? 4 : 10
   // floor and side walls up to the window line
   const zs = Array.from({ length: n + 1 }, (_, i) => lerp(m.zFront, m.zRear, i / n))
-  b.add(loft(zs.map(z => [[-m.halfWidth(z) * 0.94, m.floor, z], [0, m.floor + 0.015, z], [m.halfWidth(z) * 0.94, m.floor, z]])), soft)
+  b.add(loft(zs.map(z => [[-m.halfWidth(z) * 0.94, m.floor, z], [0, m.floor + 0.015, z], [m.halfWidth(z) * 0.94, m.floor, z]]), true), soft)
   for (const s of [-1, 1]) {
     const rows = zs.map(z => {
       const w = m.halfWidth(z) - 0.035
@@ -165,9 +165,9 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
         [s * w, y, z]
       ]
     })
-    b.add(loft(rows, s < 0), leather)
+    b.add(loft(rows, s > 0), leather)
     if (!lod) {
-      b.add(loft(rows.map(r => [2, 3].map(i => [r[i][0] - s * 0.004, r[i][1], r[i][2]])), s < 0), accent)
+      b.add(loft(rows.map(r => [2, 3].map(i => [r[i][0] - s * 0.004, r[i][1], r[i][2]])), s > 0), accent)
     }
   }
   // dashboard: swept section with a cowl over the instruments
@@ -199,7 +199,11 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
     b.add(box(0.26, 0.15, 0.014, 0.006, 2), { color: [0.006, 0.006, 0.007], rough: 0.12, metal: 0.2 }, M.mul(M.t(0.0, m.dashY - 0.045, m.dashZ + 0.035), M.rx(-0.2)))
     b.add(grid(1, 1, (u, v) => [(u - 0.5) * 0.236, (v - 0.5) * 0.126, 0.0085]), { color: [0.01, 0.01, 0.012], rough: 0.14, metal: 0, pattern: PAT.screen }, M.mul(M.t(0.0, m.dashY - 0.045, m.dashZ + 0.035), M.rx(-0.2)))
     for (const x of [-0.62, 0.17, 0.32, 0.62]) {
-      b.add(lathe([[0, 0.034], [0.01, 0.036], [0.012, 0.028], [0.002, 0.024], [0.002, 0]], 16), metal, M.mul(M.t(x * (m.halfWidth(m.dashZ) / 0.78), m.dashY - 0.03, m.dashZ + 0.012), M.ry(-Math.PI / 2)))
+      // air vents: slim metal ring, dark throat and three blades
+      const at = M.mul(M.t(x * (m.halfWidth(m.dashZ) / 0.78), m.dashY - 0.03, m.dashZ + 0.012), M.ry(-Math.PI / 2))
+      b.add(lathe([[0, 0.034], [0.01, 0.036], [0.012, 0.031], [0.004, 0.029]], 20), metal, at)
+      b.add(lathe([[0.004, 0.029], [0.003, 0]], 20), { color: [0.012, 0.012, 0.013], rough: 0.9, metal: 0 }, at)
+      for (const y of [-0.013, 0, 0.013]) b.add(box(0.004, 0.0035, 0.05 - Math.abs(y) * 0.9, 0.001, 1), { color: [0.07, 0.07, 0.074], rough: 0.5, metal: 0 }, M.mul(at, M.t(0.007, y, 0)))
     }
   }
   // centre console with selector
@@ -217,7 +221,7 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   }
   // bulkhead and parcel shelf
   const w = m.halfWidth(m.zRear) - 0.03
-  b.add(loft([[[-w, m.floor, m.zRear], [w, m.floor, m.zRear]], [[-w, m.belt(m.zRear) - 0.02, m.zRear + 0.06], [w, m.belt(m.zRear) - 0.02, m.zRear + 0.06]], [[-w * 0.8, m.belt(m.shelf) - 0.03, m.shelf], [w * 0.8, m.belt(m.shelf) - 0.03, m.shelf]]], false), soft)
+  b.add(loft([[[-w, m.floor, m.zRear], [w, m.floor, m.zRear]], [[-w, m.belt(m.zRear) - 0.02, m.zRear + 0.06], [w, m.belt(m.zRear) - 0.02, m.zRear + 0.06]], [[-w * 0.8, m.belt(m.shelf) - 0.03, m.shelf], [w * 0.8, m.belt(m.shelf) - 0.03, m.shelf]]], true), soft)
   if (style.cage) {
     const bar = { color: style.cage === true ? [0.5, 0.5, 0.52] : style.cage, rough: 0.35, metal: 0.4 }
     const hz = m.seatZ + 0.42

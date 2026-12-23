@@ -118,6 +118,38 @@ export function createProps(ctx, { path, land, kit, signs }) {
       }
       return o
     },
+    /**
+     * Contract obstacles are solid vertical cylinders. style: 'tyres' | 'concrete' | 'barrel'.
+     * The visible shape fills the collision radius exactly.
+     */
+    obstacles(style = 'tyres') {
+      for (const q of path.obstacles) {
+        const m = M.t(q.x, q.y, q.z)
+        const r = q.radius
+        if (style === 'concrete') {
+          kit.add(lathe([[0, r], [0.9, r * 0.94], [1, r * 0.86], [1.02, 0]], 24), { color: [0.42, 0.42, 0.41], rough: 0.9, surf: SURF.concrete }, M.mul(m, M.rz(Math.PI / 2)))
+          kit.add(lathe([[0.55, r * 0.985], [0.75, r * 0.97]], 24), { color: [0.7, 0.45, 0.02], rough: 0.6 }, M.mul(m, M.rz(Math.PI / 2), M.s(1, 1.01, 1.01)))
+          continue
+        }
+        // stacks of tyres or barrels arranged on rings
+        const unit = Math.min(0.33, r)
+        const rings = Math.max(1, Math.floor(r / (unit * 2)) + (r % (unit * 2) > unit ? 1 : 0))
+        for (let k = 0; k < rings; k++) {
+          const rr = Math.max(0, r - unit - k * unit * 2)
+          const n = rr < unit ? 1 : Math.max(3, Math.floor((6.283 * rr) / (unit * 2)))
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * 6.283
+            const at = M.mul(m, M.t(Math.cos(a) * rr, 0, Math.sin(a) * rr), M.rz(Math.PI / 2))
+            if (style === 'barrel') kit.add(lathe([[0, unit * 0.96], [0.3, unit], [0.32, unit * 0.96], [0.6, unit], [0.9, unit * 0.96], [0.9, 0]], 14), { color: (i + k) % 2 ? [0.6, 0.03, 0.03] : [0.66, 0.66, 0.63], rough: 0.45 }, at)
+            else
+              for (let t = 0; t < 4; t++) {
+                const white = t === 3 && i % 2
+                kit.add(lathe([[0.015, unit * 0.62], [0, unit * 0.86], [0.05, unit], [0.17, unit], [0.22, unit * 0.86], [0.205, unit * 0.62]], 14), { color: white ? [0.62, 0.62, 0.6] : [0.03, 0.03, 0.032], rough: 0.85 }, M.mul(at, M.t(t * 0.225, 0, 0)))
+              }
+          }
+        }
+      }
+    },
     /** Street light with an arm towards the road. */
     mast(m, { height = 9, arm = 2.4, color = [0.3, 0.31, 0.32], head = [1, 0.8, 0.55], power = 1, thick = 0.09 } = {}) {
       const steel = { ...STEEL, color }

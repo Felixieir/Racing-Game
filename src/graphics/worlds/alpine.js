@@ -209,6 +209,7 @@ export const alpine = {
     if (path.closed) props.gantry(0)
     else props.gantry(6)
     timing.chevrons = props.chevrons()
+    props.obstacles('concrete')
     // boards welcome the drivers on the start straight, signs follow along the course
     const free = (at, side, room = 7) => {
       if (land.covered(at, 0.01) > 0.05 || Math.abs(land.stepAt(at, side)) > 0.3) return false
@@ -359,6 +360,9 @@ export const alpine = {
     }
   }
 }
+
+/** Same generator for the lower, wooded course. */
+export const forest = { ...alpine, id: 'forest' }
 
 /** Starting lights follow the contract phases: all red during the countdown, then green. */
 export function startLights(kit, state) {

@@ -20,6 +20,7 @@ ctx.headlights = 1
 const p = resolveLighting({ preset: q.get('weather') || 'clear', rain: 0, fog: 0 }, { lighting: { base: {} } }, 0)
 const sky = createSky(ctx, p)
 sky.update(num('time', 30))
+sky.environment()
 const shadows = createShadows(ctx)
 shadows.setStrength(1)
 const garage = createGarage(ctx)
