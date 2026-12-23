@@ -64,6 +64,7 @@ export function toGeometry(THREE, d) {
   g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2))
   g.setAttribute('aColor', new THREE.BufferAttribute(d.color, 4, true))
   g.setAttribute('aMat', new THREE.BufferAttribute(d.mat, 4, false))
+  if (d.bone) g.setAttribute('aBone', new THREE.BufferAttribute(d.bone, 4, false))
   g.setIndex(new THREE.BufferAttribute(d.index, 1))
   g.computeBoundingSphere()
   return g

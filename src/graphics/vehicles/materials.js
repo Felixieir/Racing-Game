@@ -27,7 +27,10 @@ vObj = position;
   vObj = (instanceMatrix * vec4(position, 1.0)).xyz;
 #endif
 `
-const VPARS_LITE = VPARS
+const BONES = /* glsl */ `
+attribute vec4 aBone;
+uniform mat4 uBones[11];
+`
 const FPARS = /* glsl */ `
 varying vec4 vPart;
 varying vec2 vSurf;
@@ -56,7 +59,9 @@ export function carUniforms(THREE) {
     uCarA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uCarB: { value: new THREE.Vector4(0, 0, 0, 0) },
     uAxVis: { value: new THREE.Vector2(1, 1) },
-    uPaint: { value: new THREE.Vector4(0.9, 0.35, 0, 0) } // flake, pearl shift, stripe, unused
+    uPaint: { value: new THREE.Vector4(0.9, 0.35, 0, 0) }, // flake, pearl shift, stripe, unused
+    uBody: { value: new THREE.Color(1, 0, 0) },
+    uBones: { value: Array.from({ length: 11 }, () => new THREE.Matrix4()) }
   }
 }
 
@@ -220,12 +225,13 @@ export function trimMaterial(ctx, uniforms, { lite = false } = {}) {
     shadow: true,
     head: !lite,
     uniforms,
-    vertexPars: VPARS,
-    vertexMain: VMAIN,
-    pars: FPARS + DIRT,
+    vertexPars: VPARS + BONES,
+    vertexNormal: 'mat4 axBoneM = uBones[int(aBone.x + 0.5)];\nobjectNormal = mat3(axBoneM) * objectNormal;',
+    vertexMain: VMAIN + 'transformed = (axBoneM * vec4(transformed, 1.0)).xyz;\nif (aBone.x > 0.5) vObj = transformed;',
+    pars: FPARS + DIRT + 'uniform vec3 uBody;',
     color: /* glsl */ `
-diffuseColor.rgb = vPart.rgb;
-vec3 axBase = vPart.rgb;
+vec3 axBase = mix(uBody, vPart.rgb, step(0.5, vPart.a));
+diffuseColor.rgb = axBase;
 ${lite ? 'float axPat = 1.0; vec3 axEm = vec3(0.0);' : PATTERNS}
 float axD = axDirt(vObj, vNormal) * 0.8;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.092, 0.066), axD);`,
@@ -286,4 +292,3 @@ diffuseColor.a = axA;`,
   }
   return ctx.own(m)
 }
-export { VPARS_LITE }

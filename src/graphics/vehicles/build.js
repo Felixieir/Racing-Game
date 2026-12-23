@@ -727,3 +727,89 @@ export const wheelData = (d, variant, lod) =>
     })
   })
 export const clearVehicleCache = () => store.clear()
+
+// --- final assembly -----------------------------------------------------------------
+/** Bone slots used by the trim shader. */
+export const BONE = { body: 0, wheel: 1, hub: 5, steer: 9, driver: 10, count: 11 }
+const mirrorData = d => {
+  const position = d.position.slice()
+  const normal = d.normal.slice()
+  for (let i = 0; i < position.length; i += 3) position[i] = -position[i]
+  for (let i = 0; i < normal.length; i += 4) normal[i] = -normal[i]
+  const index = d.index.slice()
+  for (let i = 0; i < index.length; i += 3) {
+    const t = index[i + 1]
+    index[i + 1] = index[i + 2]
+    index[i + 2] = t
+  }
+  return { ...d, position, normal, index }
+}
+/** Concatenates bucket data. parts: [data, bone, paintMask]. */
+function concat(parts, bones) {
+  parts = parts.filter(p => p[0])
+  let nv = 0
+  let ni = 0
+  for (const [d] of parts) {
+    nv += d.position.length / 3
+    ni += d.index.length
+  }
+  const out = {
+    position: new Float32Array(nv * 3),
+    normal: new Int16Array(nv * 4),
+    uv: new Float32Array(nv * 2),
+    color: new Uint8Array(nv * 4),
+    mat: new Uint8Array(nv * 4),
+    index: nv < 65536 ? new Uint16Array(ni) : new Uint32Array(ni),
+    triangles: ni / 3
+  }
+  if (bones) out.bone = new Uint8Array(nv * 4)
+  let v = 0
+  let q = 0
+  for (const [d, bone, mask] of parts) {
+    const n = d.position.length / 3
+    out.position.set(d.position, v * 3)
+    out.normal.set(d.normal, v * 4)
+    out.uv.set(d.uv, v * 2)
+    out.color.set(d.color, v * 4)
+    out.mat.set(d.mat, v * 4)
+    for (let i = 0; i < d.index.length; i++) out.index[q + i] = d.index[i] + v
+    if (bones) for (let i = 0; i < n; i++) out.bone[(v + i) * 4] = bone
+    // body colour is resolved per car at runtime, alpha 0 marks painted vertices
+    if (mask) for (let i = 0; i < n; i++) out.color[(v + i) * 4 + 3] = 0
+    v += n
+    q += d.index.length
+  }
+  return out
+}
+/**
+ * Ready to upload vehicle: LOD 0/1 give { paint, trim, glass }, coarser levels one single
+ * mesh in `trim` that contains the painted surfaces as well.
+ */
+export function assemble(d, { rims = 0, spoiler = 0 }, lod) {
+  return memo(`a:${d.id}:${rims}:${spoiler}:${lod}`, () => {
+    const b = bodyData(d, lod)
+    const s = spoilerData(d, spoiler, lod)
+    const w = wheelData(d, rims, lod)
+    const merged = lod > 1
+    const trim = [
+      [b.trim, BONE.body],
+      [s.trim, BONE.body],
+      [b.steer, BONE.steer],
+      [b.driver, BONE.driver],
+      [w.front && mirrorData(w.front), BONE.wheel],
+      [w.front, BONE.wheel + 1],
+      [w.rear && mirrorData(w.rear), BONE.wheel + 2],
+      [w.rear, BONE.wheel + 3]
+    ]
+    if (lod < 2) {
+      trim.push([mirrorData(w.caliperFront), BONE.hub], [w.caliperFront, BONE.hub + 1], [mirrorData(w.caliperRear), BONE.hub + 2], [w.caliperRear, BONE.hub + 3])
+    }
+    if (merged) trim.push([b.paint, BONE.body, true], [s.paint, BONE.body, true])
+    return {
+      trim: concat(trim, true),
+      paint: merged ? null : concat([[b.paint], [s.paint]], false),
+      glass: merged ? null : b.glass,
+      anchors: b.anchors
+    }
+  })
+}

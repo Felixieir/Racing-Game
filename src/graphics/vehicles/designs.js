@@ -106,3 +106,11 @@ export const DESIGNS = {
   }
 }
 for (const id in DESIGNS) DESIGNS[id].id = id
+const LIST = Object.keys(DESIGNS)
+/** Maps any id to a design; unknown ids get a stable generic pick. */
+export function resolveDesign(id) {
+  if (DESIGNS[id]) return DESIGNS[id]
+  let h = 0
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return DESIGNS[LIST[h % LIST.length]]
+}
