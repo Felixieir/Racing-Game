@@ -1,48 +1,43 @@
 # APEX · Übergabe
 
-Branch codex/gameplay. Basis main f3005d9 ist die Vorschau für Claude. src/graphics bleibt ausschließlich bei Claude. Siehe CONTRACT.md. Lokaler Start mit Node 22.12+ oder 24, npm ci, npm run dev. Prüfen mit npm test und npm run build.
+**Aktueller Fokus ist eine durchgehend spielbare Version.** Die letzte Änderung am Spielcode auf `codex/gameplay` ist `15dac81`. Die Basis `main` war leer und enthält seit `f3005d9` das gemeinsame Grundgerüst und [CONTRACT.md](CONTRACT.md). Claude betreut `src/graphics/` auf `claude/graphics`. Auf dem Gameplay-Branch gibt es keine Änderungen in diesem Ordner.
 
-## 01 · Ausgangspunkt
-- main war leer. Vertrag, Vite, Three.js r180, WebGL2-Vorschau auf main angelegt und gebaut.
-- Erste Strecke Costa Aurea, AERA R1 und KI im Simulationsmodul. Separates Ersatzmodell und Umgebung in src/fallback. Erstes Profil mit Tuning, Fortschritt, lokalem Speichern. Hauptmotiv und Modusbilder für die Oberfläche liegen als WebP vor.
-- Nächster Schritt: Einstiegspunkt von Vorschau auf feste Simulationsschritte, Eingabe, Kamera, HUD und Neustart umstellen. Noch kein integrierter Browser-Test.
-- Danach alle Modi, Garage, Karriere, Sound, Einstellungen, Touch, Tests, Pages und PR. Originalgrafik und Tests auf Apple-Hardware stehen aus.
+## Weiterarbeiten
 
-## 02 · Erste fahrbare Integration
-- src/main.js verbindet createRace mit 120-Hz-Schritten, WebGL-Kamera und Tastatur/Controller/Pointer-Adapter. In Chromium (Software-WebGL) Costa Aurea mit Gegnern gestartet, W gedrückt, Beschleunigung im Bild beobachtet. 404 (vermutlich Favicon) noch zu prüfen. Simulationszeit läuft bei <10 FPS langsamer.
-- Noch einfacher Startknopf und Textanzeige. Menü, HUD, Touch-Tasten und weitere Modi in der UI folgen.
+1. `git fetch origin` ausführen und die jüngsten Commits beider Branches mit dem unten genannten Stand vergleichen. Lokale Änderungen erhalten.
+2. Mit Node 22.12+ oder 24 die Abhängigkeiten über `npm ci` installieren. `npm run dev` startet das Spiel. Details stehen in [README.md](README.md).
+3. `npm test` und `npm run build` prüfen Simulation, Profil und den Produktionsbuild. `npm run test:browser` baut nochmals und prüft das Spiel unter `/Racing-Game/`. Chromium und WebKit für Playwright müssen installiert sein.
+4. Zum isolierten Grafiktest `npm run build:graphics -- 00770227243046ab53d8c0fed08ba05f5f145ee0` ausführen. `npm run preview` startet dann den kombinierten Stand aus `dist/`. Für die neueste verfügbare Grafik die SHA durch `origin/claude/graphics` ersetzen. Der nächste normale Build überschreibt `dist/` wieder.
+5. Die private Vorschau dieser Cloud-Umgebung läuft aus der getrennten Kopie `/workspace/scratch/apex-preview` auf Port 3000 mit Neustart beim Aufwachen. Sie enthält den Grafikstand `0077022`. GitHub Pages ist über relative Pfade vorbereitet. Es gab keine öffentliche Bereitstellung.
 
-## 03 · Simulation, Katalog und Ton
-- 5 Streckenthemen, 8 Modi, 25 Datensätze, 5 Meisterschaften mit je 10 Events und Boss, 6 Tuningpfade, lokale JSON-Profile. Web-Audio-Motor, Geräusche und prozeduraler Soundtrack. Eigene 3D-Ersatzgrafik mit Studio und Wetter.
-- npm test: 18 Tests bestanden. Headless-Audiotest prüft getrennt Start, Suspend, Resume und Offline-Mix. Kein Hörtest. Die Fahrzeuge teilen sich prozedurale Bauteile. Keine 25 handmodellierten Assets.
-- Nächste Integration: UI, Audio und Moduswahl an main.js binden. Browser- und Mobiltests, Dokumentation und PR folgen.
+## Stand und Architektur
 
-## 04 · Integrierte Oberfläche
-- Startmenü, Karriere, Händler, Garage, Einstellungen, HUD inkl. Minimap, Pause und Ergebnisse an Simulation, Web Audio und Profil angebunden. Zweite Startreihe im Fünferfeld. Fallback-Wetter, Licht und Garage integriert.
-- Produktionsbuild erfolgreich, Vite meldet großes Bundle (Three.js). Chromium/SwiftShader: Hauptmenü in 1440×900, 1024×768, 390×844 und 844×390 gesehen. Doppelte Abstände korrigiert, Überschneidung zwischen Auto und Preisen in der Tablet-Garage korrigiert, Karriere und Rennstart geprüft. 20 Node-Tests inkl. simulierter Karriere über 50 Events.
-- Offen: vollständiger Browserlauf mit Multi-Touch und Import/Export, Pages-Prüfung unter Unterpfad, reale Safari-/Controller-Tests, Claude-Integration.
+| Commit | Ergebnis |
+| --- | --- |
+| `f3005d9` | Vertrag vor Spielcode, Three.js r180, Vite, WebGL2-Testszene |
+| `d5de383`, `576bad4` | Erste fahrbare Strecke Costa Aurea mit AERA R1 und vier Gegnern, eigener Fallback, Eingabe und Kamera |
+| `16112eb` | Acht Modi, fünf Streckenthemen, 25 Fahrzeugprofile, Tuning, 50 Karriere-Events und Web Audio |
+| `5b6ec91` | Deutsche Menüs, Garage, Händler, Einstellungen, HUD, Touch-Tasten und Ergebnisse |
+| `a6797ac`, `dc74192` | Browserprüfungen, Schutz gegen gesperrte Gamepad-API, Streckenvorschau und Lenkhilfe |
+| `0784060` | Levelmeldungen, Folgeevent, 30-Hz-Garage, getrennte Three.js-Bundles |
+| `4e7a4a9` | Isolierter Grafikbuild und Unterstützung der optionalen Kamera- und Qualitätsfunktionen |
+| `15dac81` | Ladeanzeige und Schutz gegen doppelte Eingaben beim Szenenaufbau, Anleitung und Lizenzhinweise |
 
-## 05 · Browserprüfung
-- Playwright prüft den Produktionsbuild unter /Racing-Game/ (npm run test:browser). Erfolgreich mit Chromium und Linux-WebKit: Navigation in fünf Größen, Strecken- und Wetterwahl, JSON-Export/Import, Händlerkauf, Spoiler, Reload, Pause, vollständiges Drag-Rennen, Bestzeit und Neustart. Keine JS- oder Konsolenfehler. Zwei gleichzeitige Kontakte, Loslassen und Beschleunigen zusätzlich über Chromium-CDP geprüft.
-- Gamepad-Zugriff kann in eingebetteten Seiten gesperrt sein. Abfangen der Ausnahme und Rückfall auf Tastatur/Touch ergänzt. Nitro-Taste auf Touch gibt zugleich Gas. Erneuter Lauf folgt.
-- Linux-WebKit ersetzt keine Geräteprüfung auf iPadOS. Performancewerte im Cloud-System mit Software-WebGL nicht auf Zielgeräte übertragbar.
+- Die Simulation integriert in 1/120-Sekunden-Schritten entlang der Streckenmittellinie mit seitlichem Versatz. Lenkhilfe und Reifenkräfte unterstützen die Arcade-Steuerung. Die Federung ist ein vereinfachtes Feder-Dämpfer-Modell.
+- Renderer und Kamera liegen in `src/view.js`. Die Grafik erhält den Zustand mit aktualisierter Kameramatrix. Ohne Grafikmodul oder bei der Einstellung **Kompakt** wird `src/fallback/` verwendet.
+- Lokale Profile liegen unter `apex.profile.v1`. Das Spiel speichert nach Ergebnis, Kauf, Tuning oder Einstellungsänderung. Schnelle Rennen werten Rekorde, Karriere-Events zusätzlich Credits und XP.
+- Der Browser aktiviert Web Audio über die erste Nutzerinteraktion. Motor, Effekte und Musik sind synthetisiert.
 
-## 06 · Strecken und Steuerung
-- „Anpassen“ zeigt Streckenverlauf und Distanz aus denselben Punkten wie Physik und Minimap. Reduzierte Lenkhilfe wählbar, Empfindlichkeit über 100 % verkürzt die Reaktion auf digitale Lenkeingaben. Bestehende Spielstände erhalten die Standardhilfe.
-- 23 Node-Tests bestanden, einschließlich simulierter Gamepad-Sperre, Triggern, Lenkhilfe und vollständiger Karriere. npm audit --omit=dev meldete keine bekannten Schwachstellen. Offen: abschließende Browser-/Buildprüfung, Pages-Konfiguration und PR.
+## Nachweise
 
-## 07 · Ergebnisse und Übergang
-- HUD meldet Nitro, Drift, Kontakt und Flug. Resultate zeigen Levelaufstiege und neu verfügbare Modelle. Ein Sieg ermöglicht den direkten Start des nächsten freigeschalteten Events. Garage auf 30 Bilder/s begrenzt. Three-Core und Renderer getrennt im Build, damit sie bei Spieländerungen im Cache bleiben.
-- 23 Node-Tests und Produktionsbuild nach Formatierung bestanden. Erweiterte Browserprüfung mit Karrieresieg läuft. Inzwischen ist der Grafik-Zwischenstand 0077022 auf claude/graphics verfügbar. Nur in einer isolierten Kopie integrieren und testen, solange die Grafik parallel entwickelt wird.
+- Frische Installation aus Git-Stand `15dac81`, 23 bestandene Node-Tests und erfolgreicher Vite-Build. Ein Test gewinnt alle 50 Karriere-Events auf Normal mit geskripteten Eingaben und kauft Fahrzeuge aus den Belohnungen.
+- Chromium mit Ersatzgrafik hat Navigation in fünf Größen, zwei gleichzeitige Kontakte, Gas, Händlerkauf, Spoiler, Neuladen, Export/Import, Kamera, Pause, vollständiges Drag-Rennen, Bestzeit, Neustart, Karrieresieg, Auszahlung und Folgerennen geprüft. Keine JS- oder Konsolenfehler im erfolgreichen Lauf. Linux-WebKit hat den Durchlauf mit Tastatur auf `0784060` bestanden.
+- Isolierter Grafikstand `0077022` mit Gameplay in einer separaten Kopie. 29 Tests einschließlich der Grafiktests bestanden. Garage und Küstenstart in Chromium mit WebGL 2 visuell geprüft. Verfolger-, Nah-, Hauben- und Cockpitansicht, Ladeanzeige und Wechsel auf Kompakt funktionierten ohne gemeldeten WebGL-Fehler.
+- Kombinierter Produktionsbuild aus `15dac81` und `0077022` in Chromium. Das Karriere-Event „Startsignal“ auf Einfach und Grafikstufe Niedrig endete nach 10,864 s Spielzeit auf Platz 1. Im localStorage standen danach 200 XP und 8.200 CR statt der anfänglichen 5.000 CR. Keine gemeldeten Konsolen- oder WebGL-Fehler.
+- Der Audiotest prüfte Start, Unterbrechung, Fortsetzung, Offline-Mix und Stummschaltung. Ein Hörtest auf Zielgeräten fehlt.
 
-## 08 · Grafik-Zwischenstand
-- Browserlauf von 0784060 mit Ersatzgrafik erfolgreich in Chromium und Linux-WebKit, inklusive Karrieregewinn, Geld/XP und Folgeevent. Software-Rendering im Cloud-Test war langsam (kurze Messung mit parallelen Tests ca. 3–4 FPS). Keine belastbare Aussage zur Hardwareleistung.
-- Neuer Befehl npm run build:graphics -- 00770227243046ab53d8c0fed08ba05f5f145ee0 liest den Grafik-Commit aus dem lokalen Git-Objektspeicher. Temporäre Kopie für Vite, Ausgabe dist, keine Änderung an src/graphics. Vorher ggf. git fetch origin. Normaler Build erkennt das Modul automatisch nach dem späteren Merge.
-- Kameraposen und Qualität angebunden, Matrizen vor dem Grafik-Update aktualisiert. „Kompakt“ nutzt die leichte Ersatzgrafik explizit. Vorschau mit 0077022 gebaut, 29 Node-Tests in kombinierter Kopie bestanden, Studio und Coast visuell geprüft. Kameras und Wechsel auf Kompakt in Chromium ohne WebGL-Fehler. Noch kein kompletter Browser-Durchlauf aller Events mit Claude-Grafik.
-- Auf claude/graphics sind viele Fahrzeugdesigns und mehrere Welten noch Platzhalter. Auf diesem Branch bewusst kein Grafik-Merge während der parallelen Entwicklung.
+## Offen und bekannte Grenzen
 
-## 09 · Spielbare Version und private Vorschau
-- Fokus auf spielbare Version. Keine weiteren Erweiterungen vor der Geräteabnahme. Detaillierte Szenen erhalten vor dem Aufbau eine Ladeanzeige und sperren doppelte Eingaben. Grafikstufen Niedrig und Kompakt sparen MSAA beim ersten WebGL-Kontext. Anleitungen und Lizenzhinweise ergänzt.
-- Privater Vorschau-Build mit Grafik-Commit 00770227243046ab53d8c0fed08ba05f5f145ee0 in /workspace/scratch/apex-preview. Port 3000, Cloud-Neustart eingerichtet. HTTP 200 für Einstiegsseite und JavaScript auf Netzwerkadresse geprüft. Keine Veröffentlichung auf GitHub Pages.
-- Getrennt geprüft: Produktionsbuild mit Ersatzgrafik, 23 Node-Tests. Im kombinierten Build Chromium mit aktivem WebGL2, Sichtprüfung von Garage, Start, Verfolger-, Nah-, Hauben- und Cockpitkamera sowie Wechsel auf Kompakt. Keine WebGL-Fehler im Prüflauf. Ladeanzeige vor und nach Aufbau geprüft.
-- Chromium mit Ersatzgrafik abschließend bestanden, einschließlich zweier gleichzeitiger Kontakte, Kauf und Neuladen, Import/Export, Drag-Ziel, Bestzeit, Neustart, Karrieresieg, Auszahlung, Folgeevent und Konsole.
+- Kein Geräteversuch auf iPadOS, iPhone, Desktop-Safari oder mit einem physischen Controller. Vor weiteren Erweiterungen dort Fahrgefühl, Mehrfingereingaben, Ton und Bildrate prüfen. Das Gamepad wurde bislang mit simulierten Eingaben getestet.
+- In der Cloud lief Software-WebGL bei parallelen Prüfungen teilweise mit 3–4 Bildern/s. Unter 10 Bildern/s läuft die Simulation durch die Zeitbegrenzung langsamer. Diese Messungen erlauben keine Aussage über die Leistung auf realer Mobilhardware.
+- Die Ersatzgrafik nutzt gemeinsame Karosseriebauteile. Bei Claude sind noch mehrere Welten und viele individuelle Fahrzeugdesigns offen. Erst nach Abschluss seiner parallelen Arbeit den finalen Grafikstand integrieren. Vor dem Zusammenführen alle Modi und Streckenthemen mit den fertigen Assets erneut prüfen.
