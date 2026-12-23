@@ -169,7 +169,7 @@ export function importSave(jsonString) {
   check(['normal', 'sport'].includes(assist))
   check(typeof autoGas === 'boolean' && bounded(sensitivity, 0.1, 3))
   check(['easy', 'normal', 'hard'].includes(difficulty) && ['auto', 'on', 'off'].includes(touch))
-  check(['auto', 'low', 'high'].includes(quality) && bounded(volume, 0, 1) && bounded(music, 0, 1))
+  check(['auto', 'low', 'high', 'lite'].includes(quality) && bounded(volume, 0, 1) && bounded(music, 0, 1))
 
   const owned = {}
   for (const [id, car] of Object.entries(data.owned)) {

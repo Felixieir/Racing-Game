@@ -34,3 +34,9 @@ Branch codex/gameplay. Basis main f3005d9 ist die Vorschau für Claude. src/grap
 ## 07 · Ergebnisse und Übergang
 - HUD meldet Nitro, Drift, Kontakt und Flug. Resultate zeigen Levelaufstiege und neu verfügbare Modelle. Ein Sieg ermöglicht den direkten Start des nächsten freigeschalteten Events. Garage auf 30 Bilder/s begrenzt. Three-Core und Renderer getrennt im Build, damit sie bei Spieländerungen im Cache bleiben.
 - 23 Node-Tests und Produktionsbuild nach Formatierung bestanden. Erweiterte Browserprüfung mit Karrieresieg läuft. Inzwischen ist der Grafik-Zwischenstand 0077022 auf claude/graphics verfügbar. Nur in einer isolierten Kopie integrieren und testen, solange die Grafik parallel entwickelt wird.
+
+## 08 · Grafik-Zwischenstand
+- Browserlauf von 0784060 mit Ersatzgrafik erfolgreich in Chromium und Linux-WebKit, inklusive Karrieregewinn, Geld/XP und Folgeevent. Software-Rendering im Cloud-Test war langsam (kurze Messung mit parallelen Tests ca. 3–4 FPS). Keine belastbare Aussage zur Hardwareleistung.
+- Neuer Befehl npm run build:graphics -- 00770227243046ab53d8c0fed08ba05f5f145ee0 liest den Grafik-Commit aus dem lokalen Git-Objektspeicher. Temporäre Kopie für Vite, Ausgabe dist, keine Änderung an src/graphics. Vorher ggf. git fetch origin. Normaler Build erkennt das Modul automatisch nach dem späteren Merge.
+- Kameraposen und Qualität angebunden, Matrizen vor dem Grafik-Update aktualisiert. „Kompakt“ nutzt die leichte Ersatzgrafik explizit. Vorschau mit 0077022 gebaut, 29 Node-Tests in kombinierter Kopie bestanden, Studio und Coast visuell geprüft. Kameras und Wechsel auf Kompakt in Chromium ohne WebGL-Fehler. Noch kein kompletter Browser-Durchlauf aller Events mit Claude-Grafik.
+- Auf claude/graphics sind viele Fahrzeugdesigns und mehrere Welten noch Platzhalter. Auf diesem Branch bewusst kein Grafik-Merge während der parallelen Entwicklung.

@@ -15,7 +15,7 @@ import {
   importSave,
   unlocked,
 } from './game/profile.js'
-import { createView } from './view.js'
+import { createView, qualityOptions } from './view.js'
 import { controls } from './input.js'
 import { createAudio } from './audio.js'
 import { menu, cups, setup, settings, popup } from './ui/menu.js'
@@ -188,7 +188,7 @@ function action(command) {
       render(cmd)
       break
     case 'settings':
-      modal(settings(profile))
+      modal(settings(profile, qualityOptions))
       break
     case 'setup':
       modal(setup(profile, ui.quick))

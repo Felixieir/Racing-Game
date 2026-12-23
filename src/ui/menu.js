@@ -168,7 +168,7 @@ export const instructions = `<div class="instructions">
   <b>Tastatur</b><p>WASD oder Pfeile zum Fahren, Leertaste für die Handbremse, Shift für Nitro. C wechselt die Kamera, R setzt den Wagen zurück, Esc pausiert.</p>
   <b>Controller</b><p>Linker Stick zum Lenken, RT Gas, LT Bremse, A Nitro, B Handbremse, X Kamera, Y zurücksetzen, Start pausieren.</p>
   <b>Touch</b><p>Pfeile links zum Lenken, rechts Gas und Bremse. Blitz für Gas mit Nitro, Handbremse zum Driften. Beim Sprung Gas lösen und die Neigung mit Gas und Bremse korrigieren.</p></div>`
-export function settings(p) {
+export function settings(p, qualityOptions) {
   const s = p.settings
   const range = (name, key, min, max) =>
     `<label>${name} <input type="range" min="${min}" max="${max}" step="0.05" id="${key}" value="${s[key]}"></label>`
@@ -180,7 +180,7 @@ export function settings(p) {
     ${field('Lenkhilfe', 'assist', { normal: 'Standard', sport: 'Reduziert' }, s.assist)}
     ${field('Touch-Tasten', 'touch', { auto: 'Automatisch', on: 'Ein', off: 'Aus' }, s.touch)}
     ${range('Lenkempfindlichkeit', 'sensitivity', 0.1, 2)}
-    ${field('Auflösung', 'quality', { auto: 'Adaptiv', low: 'Niedrig', high: 'Hoch' }, s.quality)}
+    ${field('Grafik', 'quality', qualityOptions, s.quality)}
     ${range('Lautstärke', 'volume', 0, 1)}
     ${range('Musik', 'music', 0, 1)}
     <details><summary>Steuerung</summary>${instructions}</details>
