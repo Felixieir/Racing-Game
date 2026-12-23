@@ -53,6 +53,16 @@ float axDirt(vec3 p, vec3 n) {
 }
 `
 
+const DENT = /* glsl */ `
+// pushed in sheet metal: broad waves that only appear in spots
+vec3 axDent(vec3 n) {
+  vec2 q = vObj.zy * 0.34 + vObj.x * 0.27;
+  vec4 a = texture2D(uAxNoise, q);
+  float spot = smoothstep(0.62 - uCarA.y * 0.2, 0.8 - uCarA.y * 0.16, a.b + 0.1 * smoothstep(1.2, 2.2, abs(vObj.z)));
+  return normalize(n + vec3(a.r - 0.5, a.g - 0.5, 0.0) * spot * uCarA.y * 1.5);
+}
+`
+
 /** Per car uniforms; one object is shared by all materials of the same car. */
 export function carUniforms(THREE) {
   return {
@@ -87,7 +97,7 @@ export function paintMaterial(ctx, uniforms, lite = false) {
     uniforms,
     vertexPars: VPARS,
     vertexMain: VMAIN,
-    pars: FPARS + DIRT + 'uniform vec4 uPaint;',
+    pars: FPARS + DIRT + DENT + 'uniform vec4 uPaint;',
     color: /* glsl */ `
 vec3 axVd = normalize(vViewPosition);
 float axNv = clamp(dot(normalize(vNormal), axVd), 0.0, 1.0);
@@ -96,9 +106,15 @@ diffuseColor.rgb = mix(diffuseColor.rgb * (0.78 + 0.22 * axNv), diffuseColor.rgb
 float axD = axDirt(vObj, vNormal);
 float axScr = 0.0;
 if (uCarA.y > 0.01) {
-  float s = texture2D(uAxNoise, vObj.zy * vec2(0.6, 7.0)).r * 0.55 + texture2D(uAxNoise, vObj.zx * vec2(2.1, 9.0)).g * 0.45;
-  axScr = smoothstep(0.80 - uCarA.y * 0.28, 0.86 - uCarA.y * 0.22, s + 0.12 * smoothstep(1.3, 2.2, abs(vObj.z)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.16, 0.165), axScr);
+  // scuffed areas collect at the corners and flanks, fine scratches run lengthwise inside
+  vec2 q = abs(vNormal.y) > 0.75 ? vObj.zx : vObj.zy + vec2(0.0, vObj.x * 0.21);
+  float area = texture2D(uAxNoise, q * vec2(0.11, 0.19) + 0.13).r + 0.16 * smoothstep(1.2, 2.2, abs(vObj.z)) + 0.05 * step(abs(vNormal.y), 0.6);
+  area = smoothstep(0.84 - uCarA.y * 0.38, 0.97 - uCarA.y * 0.36, area);
+  vec2 warp = q + (texture2D(uAxNoise, q * 0.23).gb - 0.5) * 0.16;
+  float line = texture2D(uAxNoise, vec2(warp.x * 0.07, warp.y * 2.3)).a * 0.6 + texture2D(uAxNoise, vec2(warp.x * 0.19 + 0.4, warp.y * 5.1)).a * 0.4;
+  axScr = area * smoothstep(0.55 - 0.13 * area * uCarA.y, 0.6 + 0.06 * (1.0 - uCarA.y), line);
+  // primer and bare metal below the paint
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.045), vec3(0.2, 0.2, 0.21), line), axScr * 0.9);
 }
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.092, 0.066), axD);`,
     rough: /* glsl */ `
@@ -112,9 +128,9 @@ metalnessFactor = mix(metalnessFactor, 0.0, axD);`,
   vec2 fp = (abs(vNormal.y) > 0.6 ? vObj.xz : vObj.zy) * 2.9;
   vec2 cell = texture2D(uAxNoise, fp).ga - 0.5;
   normal = normalize(normal + vec3(cell, 0.0) * 0.17 * uPaint.x);
-}`,
-    output: 'outgoingLight *= 1.0;',
-    light: '',
+}
+if (uCarA.y > 0.2) normal = axDent(normal);`,
+    coatNormal: lite ? '' : 'if (uCarA.y > 0.2) clearcoatNormal = axDent(clearcoatNormal);',
     ambient: /* glsl */ `
 #ifdef USE_CLEARCOAT
   { // dirt and scratches break the mirror finish

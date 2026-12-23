@@ -88,6 +88,31 @@ export function milestone(kit, m, uv, face) {
   kit.add(face(0.38, 0.57, uv, 0.128), { color: [1, 1, 1], surf: SURF.sign }, M.mul(m, M.t(0, 0.4, 0)))
 }
 
+/** Tramway station: an open hall towards -z that the cabins enter at rope height. */
+function station(kit, m) {
+  const at = (x, y, z, ry = 0) => M.mul(m, M.t(x, y, z), M.ry(ry))
+  const dark = { color: [0.045, 0.045, 0.05], rough: 0.9 }
+  const w = 13
+  const d = 11
+  kit.add(block(w + 0.6, 5, d + 3), STONE, at(0, -1.1, 0.4))
+  for (const s of [-1, 1]) {
+    kit.add(block(0.5, 5.2, d), PLASTER, at((s * w) / 2, 4, 0))
+    kit.add(block(0.56, 2.7, d + 0.1), WOOD, at((s * w) / 2, 7.4, 0))
+    kit.add(block(0.4, 7.4, d - 0.6), dark, at(s * (w / 2 - 0.42), 4.9, 0.2))
+    for (const z of [-3.2, 0, 3.2]) window_(kit, at(s * (w / 2 + 0.27), 4.2, z, (s * Math.PI) / 2), 2.2, 1.5, null)
+    kit.add(gableWall(w + 0.5, 2.7), WOOD, at(0, 8.7, (s * d) / 2, s > 0 ? 0 : Math.PI))
+    kit.add(block(0.35, 7.6, 0.35), BEAM, at(s * 5.4, 4.8, -d / 2 - 1.1))
+  }
+  kit.add(block(w, 7.4, 0.5), PLASTER, at(0, 5, d / 2 - 0.25))
+  kit.add(block(w - 0.8, 7.2, 0.3), dark, at(0, 4.9, d / 2 - 0.65))
+  for (const x of [-4, 0, 4]) window_(kit, at(x, 4.4, d / 2 + 0.02), 2, 1.6, null)
+  kit.add(block(1.8, 2.4, 0.12), WOOD_OLD, at(-1.9, 2.6, d / 2 + 0.03))
+  // lintel and running gear above the opening
+  kit.add(block(w, 0.7, 0.6), BEAM, at(0, 8.5, -d / 2))
+  for (const x of [-3.2, 3.2]) kit.add(tube([[-0.25, 0, 0], [0.25, 0, 0]], 1.1, 18), { color: [0.4, 0.05, 0.04], rough: 0.5, metal: 0.4 }, at(x, 7.2, 2))
+  kit.add(gable(w + 3, (2.7 * (w + 3)) / (w + 0.5), d + 4), SHINGLE, at(0, 8.42, 0))
+}
+
 /**
  * Aerial tramway between two ground points. Returns update(time) that moves the cabins.
  */
@@ -105,8 +130,7 @@ export function cableCar(ctx, kit, land, from, to) {
   for (const [i, q] of masts.entries()) {
     const m = M.mul(M.t(q.x, q.y, q.z), M.ry(yaw))
     if (i === 0 || i === 3) {
-      kit.add(block(9, 7, 8), PLASTER, M.mul(m, M.t(0, 0.5, 0)))
-      kit.add(gable(11, 1.6, 9.4), SHINGLE, M.mul(m, M.t(0, 4, 0), M.ry(Math.PI / 2)))
+      station(kit, i ? M.mul(m, M.ry(Math.PI)) : m)
     } else {
       for (const a of [-1, 1]) for (const c of [-1, 1]) kit.add(tube([[a * 1.9, -2, c * 1.9], [a * 0.4, q.h, c * 0.4]], 0.13, 5), STEEL, m)
       for (let y = 2; y < q.h - 2; y += 3.4) {

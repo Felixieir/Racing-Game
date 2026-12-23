@@ -9,6 +9,7 @@ import { createSky } from '../sky/sky.js'
 import { createHall } from '../sky/hall.js'
 import { resolveTheme } from '../worlds/registry.js'
 import { createFleet } from '../vehicles/fleet.js'
+import { createEffects } from '../fx/effects.js'
 
 export function createView(THREE, scene, options = {}) {
   const ctx = createContext(THREE, scene, options)
@@ -29,6 +30,7 @@ export function createView(THREE, scene, options = {}) {
     live.world = theme.build({ ctx, path, state, lighting, sky, shadows, theme })
     sky.environment?.(live.world.horizon?.(sky))
     live.fleet = createFleet(ctx, live)
+    live.fx = createEffects(ctx, live)
     // everything essential is finished before the first picture, the rest streams in
     ctx.runJobs(options.firstBudget ?? 2200)
   }

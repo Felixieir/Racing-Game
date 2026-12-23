@@ -12,7 +12,10 @@ let q = base
 const num = (k, d) => (q.has(k) ? +q.get(k) : d)
 const use = view => {
   q = new URLSearchParams(base)
-  for (const pair of view.split(';')) if (pair) q.set(...pair.split('='))
+  for (const pair of view.split(';')) {
+    const [k, v = ''] = pair.split('=')
+    if (k) q.set(k, v)
+  }
 }
 use(views[0])
 const columns = views.length > 1 ? num('cols', 2) : 1
@@ -105,10 +108,24 @@ views.forEach((v, n) => {
     if (q.has('run')) {
       state.time += 1 / 60
       Object.assign(hero, place(num('s', 30) + (hero.speed * (i + 1)) / 60, num('lateral', 1.5)))
+      if (q.has('slide')) hero.yaw += num('slide', 0.5)
+      // hit=wall|ai1|obstacle|ground: a contact every fifth frame, land=n: touches down n frames before the end
+      state.collisions = []
+      if (q.has('hit') && i % 5 === 0) {
+        const p = hero.position
+        const sd = q.get('hit') === 'ground' ? 0 : num('side', 1)
+        state.collisions.push({ id: 'player', other: q.get('hit'), position: { x: p.x + Math.cos(hero.yaw) * sd, y: p.y, z: p.z - Math.sin(hero.yaw) * sd }, intensity: num('force', 0.6) })
+      }
+      if (q.has('shift')) Object.assign(hero, i > steps - num('shift', 3) ? { rpm: 4300, gear: 5 } : { rpm: 7300, gear: 4 })
+      if (q.has('land')) {
+        const t = (steps - num('land', 12) - i) / 60
+        hero.airborne = t > 0
+        if (t > 0) hero.position.y += 9 * t * (1 - t * 0.2)
+      }
       aim()
       view.update(state, 1 / 60)
     } else view.update(state, 0)
-    if (i === steps - 1 || q.has('run')) {
+    if (i === steps - 1 || q.has('every')) {
       const t = performance.now()
       renderer.render(scene, camera)
       renderer.getContext().finish()

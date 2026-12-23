@@ -31,6 +31,8 @@ export function createContext(THREE, scene, options = {}) {
     canopy: false,
     /** description of the periodic lamps, set by createLamps. */
     rows: null,
+    /** (s, lateral) => irradiance of lamps on the road, set by createLamps. */
+    lampAt: null,
     /** Registers anything with dispose() for release with the view. */
     own(resource) {
       owned.add(resource)

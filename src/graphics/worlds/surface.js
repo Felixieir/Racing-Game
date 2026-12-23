@@ -74,9 +74,20 @@ uniform vec4 uScaleA, uScaleB, uForest;
 uniform vec3 uMean[5];
 uniform vec3 uTintS;
 vec4 gAlb; vec4 gNrm;
+float gTurn = 0.0;
 void layer(float i, vec2 uv, vec2 dx, vec2 dy) {
   gAlb = textureGrad(uLayA, vec3(uv, i), dx, dy);
   gNrm = textureGrad(uLayN, vec3(uv, i), dx, dy);
+  #ifdef FINE
+    // patches with a turned and rescaled copy break up the repetition
+    if (gTurn > 0.01) {
+      const mat2 T = mat2(0.52, 0.61, -0.61, 0.52);
+      vec4 n = textureGrad(uLayN, vec3(T * uv + 0.37, i), T * dx, T * dy);
+      n.rg = (n.rg - 0.5) * T * 1.25 + 0.5;
+      gAlb = mix(gAlb, textureGrad(uLayA, vec3(T * uv + 0.37, i), T * dx, T * dy), gTurn);
+      gNrm = mix(gNrm, n, gTurn);
+    }
+  #endif
 }
 void main() {
   vec3 N = normalize(vN);
@@ -98,14 +109,16 @@ void main() {
   vec3 off = vec3(0.0);
   float rough = 0.0, ao = 0.0, sum = 0.0;
   vec2 dx = dFdx(w.xz), dy = dFdy(w.xz);
+  gTurn = smoothstep(0.44, 0.56, texture2D(uAxNoise, w.xz * 0.031 + 0.57).r);
   if (very < 1.0) {
     vec4 k = vec4((1.0 - g.x) * (1.0 - g.y), g.x * (1.0 - g.y), g.y, 0.0) * (1.0 - rock) * (1.0 - snow);
     // larger second scale hides the repetition once details blur
     float z = mix(1.0, 0.27, step(0.5, far));
+    float soft = 1.0 - 0.65 * far;
     #define LAYER(I, W, S) if (W > 0.02) { \\
       layer(I, w.xz * S * z, dx * S * z, dy * S * z); \\
       float q = W * (0.25 + gAlb.a); q *= q; \\
-      alb += gAlb.rgb * q; off += vec3(gNrm.r - 0.5, 0.0, gNrm.g - 0.5) * q; rough += gNrm.b * q; ao += gNrm.a * q; sum += q; }
+      alb += gAlb.rgb * q; off += vec3(gNrm.r - 0.5, 0.0, gNrm.g - 0.5) * q * soft; rough += gNrm.b * q; ao += mix(gNrm.a, 0.9, 0.9 - 0.9 * soft) * q; sum += q; }
     LAYER(0.0, k.x, uScaleA.x)
     LAYER(1.0, k.y, uScaleA.y)
     LAYER(2.0, k.z, uScaleA.z)
@@ -144,7 +157,7 @@ void main() {
     off = mix(off, bend, very); rough = mix(rough, 0.92, very); ao = mix(ao, clamp(0.86 + ribs * 0.55, 0.35, 1.0), very);
   }
   // colour drift over tens and hundreds of metres
-  alb *= (0.74 + macro.r * 0.52) * (0.86 + meso.r * 0.28) * uTintS;
+  alb *= (0.74 + macro.r * 0.52) * (0.86 + meso.r * 0.28) * (0.87 + 0.26 * texture2D(uAxNoise, w.zx * 0.083 + 0.19).r) * uTintS;
   // distant woodland: dark, bumpy canopy in place of single trees
   float wood = vVis.z * smoothstep(110.0, 260.0, dist) * (1.0 - rock * 0.75);
   if (wood > 0.01) {

@@ -85,7 +85,7 @@ export function createLamps(ctx, path, { lamps, rows, span = path.half + 9, reac
   u.uAxRowB.value.set(r.lateral, r.count, 0.06, 1)
   u.uAxRowC.value.set(...r.radiance)
   ctx.rows = r
-  return {
+  const strip = {
     peak,
     /** Average irradiance on the road at a course position, for quick decisions on the CPU. */
     at(s, lat = 0) {
@@ -95,4 +95,7 @@ export function createLamps(ctx, path, { lamps, rows, span = path.half + 9, reac
       return [map[o], map[o + 1], map[o + 2]]
     }
   }
+  /** Effects light their particles with it. */
+  ctx.lampAt = strip.at
+  return strip
 }

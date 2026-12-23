@@ -223,6 +223,16 @@ function buildWalls(land, kit, stone) {
   }
 }
 
+/** Turns the pattern of planks by 90 degrees, so that the grain follows a sweep. */
+export function lengthwise(g) {
+  for (let i = 0; i < g.nv; i++) {
+    const u = g.uv[i * 2]
+    g.uv[i * 2] = g.uv[i * 2 + 1]
+    g.uv[i * 2 + 1] = u
+  }
+  return g
+}
+
 const RAIL = [[0.06, 0.44], [0.0, 0.47], [0.0, 0.53], [0.075, 0.58], [0.075, 0.63], [0.0, 0.68], [0.0, 0.74], [0.06, 0.77]]
 
 function buildBarriers(land, kit, barrier, posts, stone) {
@@ -251,7 +261,7 @@ function buildBarriers(land, kit, barrier, posts, stone) {
               kit.add(block, steel, at(q, sg, 0.41, 0.6))
             }
           } else if (kind === 'wood') {
-            for (const y of [0.42, 0.78]) kit.add(sweep(path, s, e, sg, [[-0.07, y - 0.08], [-0.07, y + 0.08], [0.07, y + 0.08], [0.07, y - 0.08]], { x0: 0.42 }), { color: [0.3, 0.19, 0.11], rough: 0.85, surf: SURF.planks })
+            for (const y of [0.42, 0.78]) kit.add(lengthwise(sweep(path, s, e, sg, [[-0.07, y - 0.08], [-0.07, y + 0.08], [0.07, y + 0.08], [0.07, y - 0.08]], { x0: 0.42 })), { color: [0.3, 0.19, 0.11], rough: 0.85, surf: SURF.planks })
             for (let q = s + 1.5; q < e; q += 3) kit.add(wood, { color: [0.27, 0.17, 0.1], rough: 0.88, surf: SURF.planks }, M.mul(at(q, sg, 0.6, 0.42), M.rx(Math.PI / 2)))
           } else if (kind === 'concrete') {
             kit.add(sweep(path, s, e, sg, [[0, -0.05], [0.02, 0.08], [0.2, 0.33], [0.26, 0.82], [0.44, 0.82], [0.5, -0.05]], { x0: 0.12 }), { color: [0.42, 0.42, 0.41], rough: 0.85, surf: SURF.concrete })

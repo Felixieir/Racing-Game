@@ -287,10 +287,11 @@ const layerBuilders = {
   grass(seed = 1, palette = [0x2a3519, 0x3d4a27, 0x536036, 0x6f744b, 0x8c8862]) {
     const P = palette.map(hex)
     const height = tileFbm(L, 16, 4, 0.5, seed).map(v => v * 0.25)
-    const tone = tileFbm(L, 8, 4, 0.5, seed + 3)
+    // only fine structure: anything broader would show up as a repeated pattern on slopes
+    const tone = tileFbm(L, 15, 4, 0.55, seed + 3)
     strokes(L, 4600, seed + 9, { len: [6, 16], width: 0.8 }, height, tone)
     const broad = normalize(tileFbm(L, 3, 4, 0.5, seed + 5))
-    return finish(height, 2.2, 0.92, i => ramp(P, tone[i] * 0.62 + broad[i] * 0.3 + (height[i] - 0.5) * 0.25))
+    return finish(height, 2.2, 0.92, i => ramp(P, 0.1 + tone[i] * 0.62 + broad[i] * 0.1 + (height[i] - 0.5) * 0.25))
   },
   forest(seed = 2, palette = [0x2a2519, 0x3d3423, 0x54472b, 0x6a5b38, 0x4c5230]) {
     const P = palette.map(hex)
