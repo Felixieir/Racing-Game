@@ -15,16 +15,21 @@ import {
   importSave,
   unlocked,
 } from './game/profile.js'
-import { createView, qualityOptions } from './view.js'
+import { createView, detailedGraphics, qualityOptions } from './view.js'
 import { controls } from './input.js'
 import { createAudio } from './audio.js'
 import { menu, cups, setup, settings, popup } from './ui/menu.js'
-import { ids, loop, btn } from './ui/common.js'
+import { ids, loop, btn, logo, trackName } from './ui/common.js'
 import { hud, pauseMenu, results } from './ui/hud.js'
 
 const app = document.querySelector('#app')
 const dialog = document.querySelector('#dialog')
 const canvas = document.querySelector('#scene')
+const loading = document.createElement('div')
+loading.id = 'loading'
+loading.setAttribute('role', 'status')
+loading.hidden = true
+document.body.append(loading)
 const audio = createAudio()
 let profile = load()
 const ui = {
@@ -65,7 +70,8 @@ function modal(markup) {
 }
 function graphics() {
   if (view) return true
-  if (!canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' })) {
+  const antialias = !['lite', 'low'].includes(profile.settings.quality)
+  if (!canvas.getContext('webgl2', { antialias, powerPreference: 'high-performance' })) {
     modal(
       popup(
         'WebGL 2 fehlt',
@@ -120,19 +126,46 @@ function setMode(mode, key, value) {
   ui.quick = quickEvent(mode, q.trackId, q.weather, loop(mode) ? q.laps : 1)
   render()
 }
+// Give the browser a paint before synchronous world generation and shader compilation.
+function prepareScene(label, begin) {
+  if (!detailedGraphics || profile.settings.quality === 'lite') return begin()
+  loading.innerHTML = logo + '<strong>' + label + ' wird geladen …</strong><i></i>'
+  loading.hidden = false
+  app.inert = true
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      try {
+        begin()
+      } catch (error) {
+        console.error(error)
+        race = preview = drawHud = null
+        view?.dispose()
+        render('home')
+        modal(
+          popup('Grafikfehler', 'Wähle in den Einstellungen die Grafikstufe „Kompakt“ und starte erneut.'),
+        )
+      } finally {
+        app.inert = false
+        loading.hidden = true
+      }
+    }),
+  )
+}
 function start(e) {
   if (!e || !unlocked(profile, e) || !graphics()) return
   dialog.close()
   input.clear()
-  preview = null
-  event = e
-  race = createRace(e, spec(profile), profile.settings)
-  view.show(race.state, profile.settings)
-  app.className = 'race'
-  drawHud = hud(app, e, race.state, profile.settings)
-  drawHud()
-  acc = 0
-  last = performance.now()
+  prepareScene(trackName(e.trackId), () => {
+    preview = null
+    event = e
+    race = createRace(e, spec(profile), profile.settings)
+    view.show(race.state, profile.settings)
+    app.className = 'race'
+    drawHud = hud(app, e, race.state, profile.settings)
+    drawHud()
+    acc = 0
+    last = performance.now()
+  })
 }
 function pause() {
   const s = race.state
@@ -156,6 +189,7 @@ function select(id) {
 }
 
 function action(command) {
+  if (!loading.hidden) return
   const [cmd, arg] = command.split(':')
   if (race) {
     if (cmd === 'pause') pause()
@@ -185,7 +219,9 @@ function action(command) {
     case 'garage':
     case 'dealer':
       ui.model = profile.carId
-      render(cmd)
+      if ((cmd === 'garage' || cmd === 'dealer') && !preview) {
+        prepareScene(cmd === 'garage' ? 'Garage' : 'Fahrzeughändler', () => render(cmd))
+      } else render(cmd)
       break
     case 'settings':
       modal(settings(profile, qualityOptions))
@@ -336,6 +372,7 @@ canvas.addEventListener('webglcontextlost', (e) => {
 
 function frame(now) {
   requestAnimationFrame(frame)
+  if (!loading.hidden) return
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
   // A 30 Hz turntable leaves headroom for menu interaction on mobile.

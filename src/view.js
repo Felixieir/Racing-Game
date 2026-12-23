@@ -3,6 +3,7 @@ import { createGraphics as fallback } from './fallback/index.js'
 
 const modules = import.meta.glob('./graphics/index.js', { eager: true })
 const art = modules['./graphics/index.js']
+export const detailedGraphics = Boolean(art?.createGraphics)
 export const qualityOptions = { auto: 'Adaptiv', low: 'Niedrig', high: 'Hoch', lite: 'Kompakt' }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 

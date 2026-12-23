@@ -876,3 +876,36 @@ output:not(:empty) {
     clear: both;
   }
 }
+#loading:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.8rem;
+  background:
+    linear-gradient(90deg, #090a0dfa, #090a0d99),
+    url('/hero.webp') center / cover;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 0.8rem;
+}
+#loading i {
+  width: 18rem;
+  height: 3px;
+  overflow: hidden;
+  background: #ffffff24;
+}
+#loading i::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--red);
+  animation: loading-bar 0.9s ease-in-out infinite alternate;
+}
+@keyframes loading-bar {
+  to {
+    transform: translateX(150%);
+  }
+}
