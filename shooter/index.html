@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Nebelwald</title>
+<meta name="claude:search" content="Taktischer Ego-Shooter im Browser mit fotorealistischer 3D-Grafik (Three.js). Man verteidigt eine Burgruine in einem nebligen Kiefernwald bei tief stehender Sonne gegen immer stärkere Wellen gepanzerter Soldaten, mit Sturmgewehr, Leuchtpunktvisier, Granaten und Deckung. Gespielt wird mit Maus und Tastatur, Gamepad oder Touch; Horde- bzw. Wellen-Shooter, FPS-Spiel.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1a1d17">
+<link rel="stylesheet" href="./src/ui/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Spielansicht"></canvas>
+
+<div id="hud" hidden>
+  <canvas id="compass"></canvas>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <svg id="marker" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-14-14-6-6M14-14 6-6M-14 14-6 6M14 14 6 6"/></svg>
+  <div id="dirs"></div>
+  <div id="round"><b id="wave"></b><span id="foes"></span><span id="score"></span></div>
+  <div id="feed" aria-live="off"></div>
+  <div id="life"><div class="row"><b id="hp">100</b><span>Gesundheit</span></div><div class="bar"><i id="hpbar"></i></div><div class="bar thin"><i id="stam"></i></div></div>
+  <div id="arms"><div class="row"><b id="mag">30</b><span id="ammo">120</span></div><p><span id="mode">Dauer</span><span class="nade"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M6 1h5v3h3l1 6h-1.500l-.8-4H11c2 1.200 3 3.200 3 6 0 4-2.500 7-6 7s-6-3-6-7c0-2.800 1-4.800 3-6V1z"/></svg><b id="nades">2</b></span></p></div>
+  <div id="banner"><h2 id="btitle"></h2><p id="btext"></p></div>
+  <div id="prompt" hidden><kbd>F</kbd><span></span></div>
+  <div id="note"></div>
+  <div id="warn" hidden>Zurück ins Einsatzgebiet</div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i id="nub"></i></div>
+  <button data-t="pause" aria-label="Pause" class="sm">II</button>
+  <button data-t="fire" class="big">Feuer</button><button data-t="ads">Visier</button><button data-t="reload">Laden</button><button data-t="toss">Granate</button><button data-t="jump">Sprung</button><button data-t="crouch">Ducken</button><button data-t="use" hidden>Auffüllen</button>
+</div>
+
+<main id="menu">
+  <section id="home" class="pane">
+    <h1>Nebelwald</h1>
+    <p class="lead">Halten Sie die Burgruine. Acht Wellen, ein Gewehr, tief stehende Sonne.</p>
+    <div id="load"><div class="bar"><i id="lbar"></i></div><p id="ltext">Wird geladen</p></div>
+    <div id="ready" hidden>
+      <fieldset id="diff"><legend>Schwierigkeit</legend>
+        <label><input type="radio" name="d" value="leicht"><span>Leicht</span></label><label><input type="radio" name="d" value="normal" checked><span>Normal</span></label><label><input type="radio" name="d" value="schwer"><span>Schwer</span></label>
+      </fieldset>
+      <div class="acts"><button id="go" class="main">Einsatz beginnen</button><button data-go="opts">Einstellungen</button><button data-go="keys">Steuerung</button></div>
+      <p id="best"></p>
+    </div>
+  </section>
+  <section id="pausep" class="pane" hidden>
+    <h2>Pause</h2>
+    <div class="acts col"><button id="resume" class="main">Weiterspielen</button><button data-go="opts">Einstellungen</button><button data-go="keys">Steuerung</button><button id="quit">Einsatz abbrechen</button></div>
+  </section>
+  <section id="end" class="pane" hidden>
+    <h2 id="etitle"></h2><p class="lead" id="etext"></p>
+    <dl id="stats"></dl>
+    <div class="acts"><button id="again" class="main">Neuer Einsatz</button><button id="more" hidden>Endlos weiterkämpfen</button><button id="home2">Zum Hauptmenü</button></div>
+  </section>
+  <section id="opts" class="pane" hidden>
+    <h2>Einstellungen</h2>
+    <label class="f" for="o-q">Grafikqualität<select id="o-q"><option value="auto">Automatisch</option><option value="niedrig">Niedrig</option><option value="mittel">Mittel</option><option value="hoch">Hoch</option><option value="ultra">Ultra</option></select></label>
+    <label class="f" for="o-s">Mausempfindlichkeit<input id="o-s" type="range" min="4" max="60" step="1"></label>
+    <label class="f" for="o-f">Sichtfeld <output id="o-fv"></output><input id="o-f" type="range" min="60" max="95" step="1"></label>
+    <label class="f" for="o-v">Lautstärke<input id="o-v" type="range" min="0" max="100" step="1"></label>
+    <label class="c" for="o-t"><input id="o-t" type="checkbox">Visier per Klick umschalten statt halten</label>
+    <label class="c" for="o-p"><input id="o-p" type="checkbox">Bildrate anzeigen</label>
+    <div class="acts"><button class="main back">Fertig</button><button id="full">Vollbild</button></div>
+  </section>
+  <section id="keys" class="pane" hidden>
+    <h2>Steuerung</h2>
+    <dl id="klist"></dl>
+    <div class="acts"><button class="main back">Fertig</button></div>
+  </section>
+</main>
+<div id="fps" hidden></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

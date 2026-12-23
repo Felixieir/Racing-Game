@@ -235,6 +235,6 @@ await W.write(OUT + '/world.glb', doc); log(OUT + '/world.glb')
   const d = await (await io()).read(SOLDIER)
   for (const m of d.getRoot().listMaterials()) m.setBaseColorTexture(null).setNormalTexture(null)
   for (const a of d.getRoot().listAnimations()) if (a.getName() === 'TPose') continue
-  await d.transform(prune({ keepLeaves: true }), dedup()); d.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE })
+  await d.transform(prune({ keepLeaves: true, keepAttributes: true }), dedup()); d.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE })
   await W.write(OUT + '/soldier.glb', d); log(OUT + '/soldier.glb')
 }

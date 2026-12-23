@@ -40,6 +40,7 @@ export function patchChunks() {
       }
       v /= float(SUN_TAPS);
     } else v = 1.0;
+    #ifndef NO_DYN
     vec3 d = vDirectionalShadowCoord[1].xyz / vDirectionalShadowCoord[1].w;
     if (v > .01 && d.x > .001 && d.x < .999 && d.y > .001 && d.y < .999 && d.z < 1.0) {
       vec2 t2 = 1.0 / directionalLightShadows[1].shadowMapSize; float w = 0.0;
@@ -47,6 +48,7 @@ export function patchChunks() {
       for (int i = 0; i < 6; i++) { float r = sqrt((float(i) + .5) / 6.0) * 1.7, a = float(i) * 2.3999632 + phi; w += sunTap(directionalShadowMap[1], d.xy + vec2(cos(a), sin(a)) * r * t2, z); }
       v *= w / 6.0;
     }
+    #endif
     return v;
   }
 #endif

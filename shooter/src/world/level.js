@@ -47,7 +47,7 @@ export async function buildLevel(renderer, scene, A, q, step) {
     U.uCam.value.copy(cc.position); const pc = new THREE.PerspectiveCamera(90, 1, .3, 400); pc.position.copy(cc.position); pc.updateMatrixWorld(); F.updateTrees(pc, true); F._sig = ''
     casters.visible = true; cc.update(renderer, scene)
     casters.traverse(o => { o.castShadow = false; o.dispose?.() }); scene.remove(casters); T.group.children.forEach(m => m.castShadow = false); P.statics.forEach(m => m.castShadow = false); dyn.shadow.autoUpdate = true
-    const old = scene.environment; scene.environment = pm.fromCubemap(c.texture).texture; scene.environmentIntensity = 1.15; old.dispose(); scene.remove(cc); c.dispose(); pm.dispose()
+    const old = scene.environment; scene.environment = pm.fromCubemap(c.texture).texture; scene.environmentIntensity = 1.45; old.dispose(); scene.remove(cc); c.dispose(); pm.dispose()
   }
   L.update = (cam, dt) => {
     U.uTime.value += dt; U.uCam.value.copy(cam.position); F.update(cam)

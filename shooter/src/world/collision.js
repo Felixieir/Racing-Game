@@ -27,11 +27,11 @@ export class World {
     // Stämme als leicht geneigte Zylinder, Zellen entlang des Strahls
     const len2 = d.x * d.x + d.z * d.z
     if (len2 > 1e-6) { const seen = new Set(), L = Math.sqrt(len2); for (let s = 0; s <= t; s += 2.2 / L) { const cell = this.near(o.x + d.x * s, o.z + d.z * s); for (const c of cell) { if (seen.has(c) || (opts.soft === false && c.soft)) continue; seen.add(c); const ox = o.x - c.x, oz = o.z - c.z, b = ox * d.x + oz * d.z, q = b * b - len2 * (ox * ox + oz * oz - c.r * c.r); if (q < 0) continue; const h2 = (-b - Math.sqrt(q)) / len2; if (h2 < 0 || h2 > t) continue; const y = o.y + d.y * h2; if (y < c.y0 || y > c.y1) continue; t = h2; best = { t, kind: 'wood', normal: new THREE.Vector3(ox + d.x * h2, 0, oz + d.z * h2).normalize() } } } }
-    for (const b of this.dyn) { if (b.dead) continue; const r = b.ray(o, d, t); if (r) { t = r.t; best = r } }
+    for (const b of this.dyn) { if (b.dead || b === opts.skip || (opts.los && !b.barrel)) continue; const r = b.ray(o, d, t); if (r) { t = r.t; best = r } }
     if (best) { best.point = new THREE.Vector3().copy(d).multiplyScalar(t).add(o); if (!best.normal) best.normal = this.T.normal(best.point.x, best.point.z) }
     return best
   }
-  clear(a, b, soft = true) { _d.subVectors(b, a); const l = _d.length(); if (l < .01) return true; _d.multiplyScalar(1 / l); return !this.raycast(a, _d.clone(), l - .05, { soft }) }
+  clear(a, b, soft = true) { _d.subVectors(b, a); const l = _d.length(); if (l < .01) return true; _d.multiplyScalar(1 / l); return !this.raycast(a, _d.clone(), l - .05, { soft, los: true }) }
 
   // Kapsel gegen Umgebung auflösen. feet = Fußpunkt; liefert Bodenkontakt
   resolve(feet, vel, r, h) {

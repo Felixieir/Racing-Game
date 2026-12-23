@@ -81,7 +81,7 @@ export class Forest {
 
   // Bodenbewuchs in Zellen; pro Frame werden nur sichtbare Zellen in gemeinsame Instanzpuffer kopiert
   buildGround(blocked) {
-    const r = rng(77), CS = 8, T = this.T, dens = this.q.grass; this.cells = new Map(); this.CS = CS
+    const r = rng(77), CS = 8, T = this.T, dens = 1.35; this.cells = new Map(); this.CS = CS
     const types = this.types = [
       ...[0, 1, 2, 3].map(i => ({ n: 'grass' + i, mat: 'grass', per: .5, s: [.9, 1.7], w: (x, z, p) => smooth(.42, .7, noise(x * .16 + 9, z * .16)) * smooth(1.2, 2.6, p) * 1.8 + .12 })),
       ...[0, 1, 2].map(i => ({ n: 'fern' + i, mat: 'fern', per: .42, s: [.45, 1.15], w: (x, z, p) => smooth(.46, .68, noise(x * .12 + 40, z * .12 + 4)) * smooth(1.6, 3.4, p) * 2.2 })),
@@ -104,7 +104,7 @@ export class Forest {
       })
       this.cells.set(cx + ',' + cz, { x: (cx + .5) * CS, z: (cz + .5) * CS, y: T.height((cx + .5) * CS, (cz + .5) * CS), lists })
     }
-    const cap = types.map(() => 0), R = this.q.radius + CS
+    const cap = types.map(() => 0), R = 46 + CS
     // Obergrenze: alle Zellen im Sichtradius um den ungünstigsten Punkt
     const sums = types.map((_, i) => { let m = 0; for (const c of this.cells.values()) m = Math.max(m, c.lists[i].length / 16); return m })
     types.forEach((t, i) => { cap[i] = Math.ceil(sums[i] * Math.PI * R * R / (CS * CS) * .8) + 32; t.cap = cap[i]; t.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap[i] * 16), 16).setUsage(THREE.DynamicDrawUsage); t.mesh.count = 0 })
@@ -120,7 +120,7 @@ export class Forest {
       vis.push(c); sig += x + z * 100 + ';'
     }
     if (sig === this._sig) return; this._sig = sig
-    this.types.forEach((t, i) => { const a = t.mesh.instanceMatrix.array; let n = 0; for (const c of vis) { const l = c.lists[i]; if ((n + l.length / 16) > t.cap) break; a.set(l, n * 16); n += l.length / 16 } t.mesh.count = n; t.mesh.visible = n > 0; t.mesh.instanceMatrix.clearUpdateRanges(); t.mesh.instanceMatrix.addUpdateRange(0, n * 16); t.mesh.instanceMatrix.needsUpdate = true })
+    this.types.forEach((t, i) => { const a = t.mesh.instanceMatrix.array; let n = 0; for (const c of vis) { const l = c.lists[i], k = Math.min(l.length / 16, Math.ceil(l.length / 16 * this.q.grass / 1.35)); if (n + k > t.cap) break; a.set(k * 16 === l.length ? l : l.subarray(0, k * 16), n * 16); n += k } t.mesh.count = n; t.mesh.visible = n > 0; t.mesh.instanceMatrix.clearUpdateRanges(); t.mesh.instanceMatrix.addUpdateRange(0, n * 16); t.mesh.instanceMatrix.needsUpdate = true })
   }
   update(cam) { this.updateTrees(cam); this.updateGround(cam) }
 }
