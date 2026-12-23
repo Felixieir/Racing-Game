@@ -157,6 +157,8 @@ export function foliageMaterial(maps, { trans = 1, wind = 1, fade = false, tint,
         vec2 sz = vec2( textureSize( normalMap, 0 ) ), dx = dFdx( vNormalMapUv * sz ), dy = dFdy( vNormalMapUv * sz );
         float mip = max( 0.0, .5 * log2( max( dot( dx, dx ), dot( dy, dy ) ) ) );
         float al = packedN.b * ( 1.0 + mip * .2 );
+        // Karten, die man genau von der Kante sieht, ausblenden
+        al *= smoothstep( .03, .17, abs( dot( normalize( cross( dFdx( vWPf ), dFdy( vWPf ) ) ), normalize( cameraPosition - vWPf ) ) ) );
         #ifdef HARD_ALPHA
           if ( al < ${cutoff.toFixed(2)} ) discard; diffuseColor.a = 1.0;
         #else

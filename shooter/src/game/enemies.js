@@ -83,7 +83,7 @@ export class Enemy {
     // Vom Kopf aus prüfen, damit niemand durch seine eigene Deckung schießt
     const h = g.W.raycast(m, D, 120, { skip: this }), hp = rayCapsule(m, D, V().copy(P.pos).setY(P.pos.y + .25), V().copy(P.eye).setY(P.eye.y - .05), .29); const lim = h ? h.t : 120
     g.fx.muzzle(m, D, false)
-    if (hp >= 0 && hp < lim) { g.fx.tracer(m, _b.copy(m).addScaledVector(D, hp).clone(), true); P.hurt(K.dmg * g.diff.dmg * rand(.85, 1.15) * clamp(1.15 - d * .006, .6, 1.1), this.pos) }
+    if (hp >= 0 && hp < lim) { g.fx.tracer(m, _b.copy(m).addScaledVector(D, hp).clone(), true); P.hurt(K.dmg * g.diff.dmg * Math.min(1.1, .62 + g.wave * .06) * rand(.85, 1.15) * clamp(1.15 - d * .006, .6, 1.1), this.pos) }
     else { const e = h ? h.point : V().copy(m).addScaledVector(D, 120); g.fx.tracer(m, e, true); if (h && h.kind !== 'flesh') { if (h.point.distanceTo(P.eye) < 40) { g.fx.impact(h, D); g.sound.impact(h.kind, h.point) } } const t = _b.subVectors(P.eye, m).dot(D); if (t > 0 && t < lim + 2) { const q = _c.copy(m).addScaledVector(D, t); const mi = q.distanceTo(P.eye); if (mi < 2) { g.sound.whiz(q); P.suppress = Math.min(1, P.suppress + .22 * (2 - mi)) } } }
   }
 }

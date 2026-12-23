@@ -166,7 +166,7 @@ function fir(name, tr, matName, { seed, start, Lmax, scale = 1, dens = 7, deadN 
   const r0 = rng(seed), top = tr.H * 1.02, br = [], sc = v => v.map(a => a * scale); let az = 0
   const n = (top - start) * dens | 0
   for (let i = 0; i < n; i++) { const t = (i + r0() * .8) / n; az += 2.399 + (r0() - .5) * .5; br.push({ y: start + (top - start) * t, t, az, L: (Lmax * Math.pow(1 - t, .72) * (.72 + r0() * .5) + .35) * (t < .08 ? .7 : 1), k: r0(), cell: r0() * 4 | 0, dead: t < .16 && r0() < .3 }) }
-  for (let i = 0; i < deadN; i++) br.push({ y: 1.9 + r0() * (start - 1.6), t: 0, az: r0() * 6.28, L: .7 + r0() * 1.3, k: r0(), cell: r0() < .93 ? 6 : 7, dead: true })
+  for (let i = 0; i < deadN; i++) br.push({ y: 1.9 + r0() * (start - 1.6), t: 0, az: r0() * 6.28, L: .7 + r0() * 1.3, k: r0(), cell: 6, dead: true })
   for (const [lod, seg, keep, grow] of [[0, 3, 1, 1], [1, 1, .62, 1.22], [2, 1, .3, 1.75]]) {
     const g = empty(), r = rng(seed + 9)
     for (const b of br) {

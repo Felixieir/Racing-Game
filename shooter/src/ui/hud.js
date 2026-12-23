@@ -9,7 +9,7 @@ export class Hud {
   reset() { this.feed.textContent = ''; this.dmg.forEach(d => d.el.remove()); this.dmg.length = 0; this.banner.className = ''; this.note.className = '' }
   banner_(t, s) { this.btitle.textContent = t; this.btext.textContent = s || ''; const b = $('banner'); b.classList.remove('on'); void b.offsetWidth; b.classList.add('on') }
   note_(t) { const n = $('note'); n.textContent = t; n.classList.remove('on'); void n.offsetWidth; n.classList.add('on') }
-  hit(head, kill) { const m = this.marker; m.className = ''; void m.getBoundingClientRect(); m.setAttribute('class', 'on' + (head ? ' head' : '') + (kill ? ' kill' : '')) }
+  hit(head, kill) { const m = this.marker; m.setAttribute('class', ''); void m.getBoundingClientRect(); m.setAttribute('class', 'on' + (head ? ' head' : '') + (kill ? ' kill' : '')) }
   feed_(n, p, x) { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = '+' + p; s.textContent = n + (x.length ? ' · ' + x.join(' · ') : ''); d.append(s, b); this.feed.prepend(d); while (this.feed.children.length > 4) this.feed.lastChild.remove(); setTimeout(() => d.remove(), 4200) }
   damage(a) { const el = document.createElement('i'); this.dirs.append(el); this.dmg.push({ a, t: 0, el }); if (this.dmg.length > 5) this.dmg.shift().el.remove() }
   update(g, dt) {

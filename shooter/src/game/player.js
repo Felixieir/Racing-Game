@@ -1,20 +1,24 @@
 import * as THREE from 'three'
 import { ViewModel } from '../char/viewmodel.js'
+import { SoldierView } from '../char/soldier.js'
 import { ARENA } from '../world/terrain.js'
 import { clamp, damp, lerp, rand } from '../world/util.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _a = V(), _b = V(), _e = new THREE.Euler(0, 0, 0, 'YXZ')
 export const MAG = 30, MAX_AMMO = 210, MAX_NADES = 4
 export class Player {
-  constructor(game) { this.g = game; this.vm = new ViewModel(game.assets, game.scene); this.eye = V(); this.pos = V(); this.vel = V(); this.reset() }
+  constructor(game) { this.g = game; this.vm = new ViewModel(game.assets, game.scene); this.eye = V(); this.pos = V(); this.vel = V()
+    // Unsichtbarer Körper, der nur den eigenen Schatten wirft
+    const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); this.shade = new SoldierView(game.assets, m, game.scene); this.shade.world = game.W; this.shade.gun.children.forEach(o => { o.material = m }); this.reset() }
   reset() {
     const x = 1.5, z = 56; this.pos.set(x, this.g.T.height(x, z), z); this.vel.set(0, 0, 0); this.yaw = .12; this.pitch = .04; this.hp = 100; this.dead = false; this.h = 1.78; this.eyeH = 1.66; this.mag = MAG; this.ammo = 120; this.nades = 2; this.stam = 1; this.cool = 0; this.ground = true; this.stride = 0; this.speed = 0; this.crouched = false; this.lean = 0; this.kp = 0; this.kpv = 0; this.ky = 0; this.kyv = 0; this.heat = 0; this.hurtT = 9; this.suppress = 0; this.shake = 0; this.out = 0; this.ads = false; this.fov = 72; this.time = 0; this.deadT = 0; this.stepI = 0; this.heartT = 0; this.sprint = false; this.semi = false; this.held = false; this.burstN = 0; this.eyeY = this.pos.y + 1.66
-    const S = this.vm.S; Object.assign(S, { reload: -1, raise: 0, ads: 0, toss: -1, sprint: 0 }); this.vm.setVisible(true)
+    const S = this.vm.S; Object.assign(S, { reload: -1, raise: 0, ads: 0, toss: -1, sprint: 0 }); this.setVisible(true)
   }
+  setVisible(v) { this.vm.setVisible(v); this.shade.root.visible = this.shade.gun.visible = v }
   get reloading() { return this.vm.S.reload >= 0 }
   hurt(d, from, boom) {
     if (this.dead || this.g.state !== 'play') return; this.hp -= d; this.hurtT = 0; this.kpv += rand(.3, .9) * Math.min(2, d / 9); this.kyv += rand(-1, 1) * Math.min(2, d / 9); this.shake = Math.min(1, this.shake + d * .012); this.g.sound.hurt(); if (from) this.g.hud.damage(Math.atan2(-(from.x - this.pos.x), -(from.z - this.pos.z)))
-    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.vm.setVisible(false); this.g.onDeath() }
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.deadT = 0; this.setVisible(false); this.g.onDeath() }
   }
   reload() { if (this.reloading || this.mag >= MAG + 1 || this.ammo <= 0 || this.dead || this.vm.S.toss >= 0) return; this.vm.reload(this.mag === 0) }
   toss() { if (this.nades <= 0 || this.reloading || this.vm.S.toss >= 0 || this.dead) return; this.nades--; this.vm.toss() }
@@ -55,6 +59,7 @@ export class Player {
     const cam = g.cam; this.eye.set(this.pos.x + c * this.lean * .36, this.eyeY - Math.abs(this.lean) * .07, this.pos.z - s * this.lean * .36); cam.position.copy(this.eye); cam.position.y += -Math.abs(Math.cos(this.stride)) * .034 * bob - S.land * .09; cam.position.addScaledVector(_a.set(c, 0, -s), Math.sin(this.stride) * .017 * bob)
     cam.rotation.set(this.pitch + this.kp * .022 + sh * .05 * Math.sin(T * 47), this.yaw + this.ky * .02 + sh * .05 * Math.sin(T * 39 + 2), -this.lean * .15 - Math.sin(this.stride) * .0035 * bob + sh * .04 * Math.sin(T * 31) - (I.mx || 0) * .008, 'YXZ')
     const f = lerp(I.fov, 48, A) + (this.sprint ? 4 : 0); this.fov = damp(this.fov, f, 14, dt); if (Math.abs(cam.fov - this.fov) > .01) { cam.fov = this.fov; cam.updateProjectionMatrix() } cam.updateMatrixWorld(true)
+    this.shade.update(dt, { pos: _b.copy(this.pos).add(_a.set(s * .12, 0, c * .12)), yaw: this.yaw, speed: this.ground ? this.speed : 0, back: nz > .5, aim: this.dir(_a).clone(), aiming: !this.sprint, crouch: this.crouched })
     const fw = g.W.raycast(this.eye, this.dir(_b), .95, { terrain: false }); this.vm.update(dt, cam, { ads: this.ads, sprint: this.sprint && ml > .1 && this.ground, blocked: fw && fw.kind !== 'flesh' ? 1 - fw.t / .95 : 0, strafe: nx, dx: I.dx, dy: I.dy, grounded: this.ground, speed: this.speed, stride: this.stride, time: T, landed, empty: this.mag === 0 }, e => this.event(e))
   }
   shoot(dt, I) {
