@@ -1,0 +1,53 @@
+export function controls(action, active) {
+  const down=new Set(), touch=new Map()
+  let previous=[]
+  const clear=()=>{
+    down.clear()
+    touch.clear()
+    document.querySelectorAll('.pressed').forEach(el=>el.classList.remove('pressed'))
+  }
+  addEventListener('keydown',e=>{
+    if(!active() || e.ctrlKey || e.metaKey || e.altKey) return
+    e.preventDefault()
+    if(!e.repeat) {
+      const command={Escape:'pause',KeyP:'pause',KeyR:'reset',KeyC:'camera'}[e.code]
+      if(command) action(command)
+    }
+    down.add(e.code)
+  })
+  addEventListener('keyup',e=>down.delete(e.code))
+  addEventListener('blur',clear)
+  addEventListener('pointerdown',e=>{
+    const button=e.target.closest('[data-key]')
+    if(!button || !active()) return
+    e.preventDefault()
+    button.setPointerCapture(e.pointerId)
+    touch.set(e.pointerId,button)
+    button.classList.add('pressed')
+  },{passive:false})
+  function release(e) {
+    const button=touch.get(e.pointerId)
+    touch.delete(e.pointerId)
+    if(button && ![...touch.values()].includes(button)) button.classList.remove('pressed')
+  }
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) addEventListener(name,release)
+  function read(settings) {
+    const pad=navigator.getGamepads?.()?.find(p=>p?.connected)
+    const b=i=>pad?.buttons[i]?.value||0
+    if(b(9) && !previous[9]) action('pause')
+    if(b(3) && !previous[3]) action('reset')
+    if(b(2) && !previous[2]) action('camera')
+    previous=[...Array(10).keys()].map(b)
+    const keys=new Set(down)
+    for(const button of touch.values()) keys.add(button.dataset.key)
+    const key=(...codes)=>Number(codes.some(code=>keys.has(code)))
+    const axis=pad?.axes[0]||0
+    const direction=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA')+(Math.abs(axis)>0.1?axis:0)
+    const brake=Math.max(key('KeyS','ArrowDown'),b(6))
+    const gas=Math.max(key('KeyW','ArrowUp'),b(7),Number(settings.autoGas && !brake))
+    return {steer:Math.max(-1,Math.min(1,direction*settings.sensitivity)),gas,brake,
+      handbrake:Math.max(key('Space'),b(1)),nitro:Math.max(key('ShiftLeft','ShiftRight','KeyN'),b(0)),
+      air:key('ArrowDown','KeyS')-key('ArrowUp','KeyW')+(pad?.axes[1]||0)}
+  }
+  return {read,clear}
+}

@@ -1,22 +1,60 @@
-import * as THREE from 'three'
-const graphics = import.meta.glob('./graphics/index.js', { eager: true })
-const scene = new THREE.Scene()
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 2000)
-const renderer = new THREE.WebGLRenderer({ antialias: true })
-renderer.setSize(innerWidth, innerHeight)
-document.querySelector('#app').append(renderer.domElement)
-const view = graphics['./graphics/index.js']?.createGraphics(THREE, scene)
-const car = { id:'player', vehicleId:'apex-01', position:{x:0,y:0,z:0}, yaw:0,pitch:0,roll:0,speed:0,steer:0,rpm:900,gear:1,brake:0,drift:0,damage:0,nitro:1,boosting:false,airborne:false,color:'#e52535',rims:0,spoiler:0 }
-const state = { phase:'menu', mode:'free', time:0, playerId:'player', camera,
-  weather:{ preset:'sunset',rain:0,fog:0.2 }, cars:[car], collisions:[],
-  track:{id:'preview',closed:false,length:400,width:16,ramps:[],obstacles:[],points:Array.from({length:101},(_,i)=>({x:0,y:0,z:40-i*4,s:i*4,yaw:0}))} }
-camera.position.set(4,2,-6)
-camera.lookAt(0,0.7,0)
-const clock = new THREE.Clock()
-renderer.setAnimationLoop(()=>{
-  const dt = Math.min(clock.getDelta(),0.1)
-  state.time += dt
-  view?.update(state,dt)
-  renderer.render(scene,camera)
-})
-window.addEventListener('pagehide',()=>view?.dispose(),{once:true})
+import {createRace} from './game/sim.js'
+import {load,spec,quickEvent,save,reward} from './game/profile.js'
+import {createView} from './view.js'
+import {controls} from './input.js'
+
+const app=document.querySelector('#app')
+const canvas=document.createElement('canvas')
+canvas.style='position:fixed;inset:0;width:100%;height:100%;z-index:-1'
+document.body.prepend(canvas)
+const view=createView(canvas)
+const profile=load()
+const input=controls(action,()=>race && !race.state.result)
+let race,event,acc=0,last=0
+function start() {
+  input.clear()
+  event=quickEvent('circuit','coast')
+  race=createRace(event,spec(profile),profile.settings)
+  view.show(race.state,profile.settings)
+  app.innerHTML='<button data-action="pause">Pause</button> <strong id="hud"></strong>'
+  acc=0
+  last=performance.now()
+}
+function action(cmd) {
+  if(cmd==='start') start()
+  if(cmd==='pause' && race) {
+    const s=race.state
+    s.phase=s.phase==='paused'?(s.countdown?'countdown':'racing'):'paused'
+    input.clear()
+  }
+  if(cmd==='reset') race?.resetCar()
+  if(cmd==='camera') view.toggle()
+}
+app.onclick=e=>action(e.target.closest('button')?.dataset.action)
+function frame(now) {
+  requestAnimationFrame(frame)
+  if(!race) return
+  const dt=Math.max(0,Math.min(0.1,(now-last)/1000))
+  last=now
+  const s=race.state
+  const keys=input.read(profile.settings)
+  if(s.phase==='paused') return
+  acc+=dt
+  const hits=[]
+  while(acc>=1/120 && !s.result) {
+    race.step(keys,1/120)
+    hits.push(...s.collisions)
+    acc-=1/120
+  }
+  s.collisions=hits
+  view.draw(s,dt)
+  document.querySelector('#hud').textContent=Math.ceil(s.countdown)+' | '+Math.round(s.cars[0].speed*3.6)+' km/h | P'+s.rank
+  if(s.result) {
+    reward(profile,event,s.result)
+    save(profile)
+    app.innerHTML='Platz '+s.rank+' <button data-action="start">Neustart</button>'
+    race=null
+  }
+}
+app.innerHTML='<button data-action="start">Rennen starten</button>'
+requestAnimationFrame(frame)
