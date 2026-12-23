@@ -72,7 +72,7 @@ export function carUniforms(THREE) {
     uAxVis: { value: new THREE.Vector2(1, 1) },
     uCarRow: { value: new THREE.Vector4(0, 0, 0, 0) },
     uCarDir: { value: new THREE.Vector4(0, -1, 0, 0) },
-    uPaint: { value: new THREE.Vector4(0.9, 0.35, 0, 0) }, // flake, pearl shift, stripe, unused
+    uPaint: { value: new THREE.Vector4(0.9, 0.35, 0, 0) }, // flake, pearl shift, stripe, camera in the cabin
     uBody: { value: new THREE.Color(1, 0, 0) },
     uBones: { value: Array.from({ length: 11 }, () => new THREE.Matrix4()) }
   }
@@ -226,8 +226,8 @@ if (axK == ${PAT.carbon}) {
 } else if (axK == ${PAT.fabric}) {
   diffuseColor.rgb *= 0.8 + 0.4 * texture2D(uAxNoise, vPuv * 11.0).a;
 } else if (axK == ${PAT.leather}) {
-  float gr = texture2D(uAxNoise, vObj.zy * 5.0 + vObj.x * 3.1).b * 0.5 + texture2D(uAxNoise, vObj.xz * 4.3).a * 0.5;
-  diffuseColor.rgb *= 0.72 + 0.56 * gr;
+  float gr = texture2D(uAxNoise, vObj.zy * 13.0 + vObj.x * 9.1).a * 0.5 + texture2D(uAxNoise, vObj.xz * 11.3 + vObj.y * 7.7).a * 0.5;
+  diffuseColor.rgb *= 0.86 + 0.28 * gr;
 } else if (axK == ${PAT.screen}) {
   // centre display: scrolling course line, speed in km/h and a boost bar
   vec2 p = vPuv;
@@ -285,7 +285,7 @@ export function trimMaterial(ctx, uniforms, { lite = false } = {}) {
     vertexPars: VPARS + BONES,
     vertexNormal: 'mat4 axBoneM = uBones[int(aBone.x + 0.5)];\nobjectNormal = mat3(axBoneM) * objectNormal;',
     vertexMain: VMAIN + 'transformed = (axBoneM * vec4(transformed, 1.0)).xyz;\nif (aBone.x > 0.5) vObj = transformed;',
-    pars: FPARS + DIRT + 'uniform vec3 uBody;\n' + (lite ? '' : GLYPH_GLSL),
+    pars: FPARS + DIRT + 'uniform vec3 uBody;\nuniform vec4 uPaint;\n' + (lite ? '' : GLYPH_GLSL),
     color: /* glsl */ `
 vec3 axBase = mix(uBody, vPart.rgb, step(0.5, vPart.a));
 diffuseColor.rgb = axBase;
@@ -297,7 +297,17 @@ roughnessFactor = mix(max(vSurf.x, 0.03), 0.95, axD);
 metalnessFactor = vSurf.y * (1.0 - axD);`,
     emissive: /* glsl */ `
 if (vKind.x > 0) totalEmissiveRadiance += axBase * uChan[vKind.x] * axPat;
-totalEmissiveRadiance += axEm * uChan[${CH.dash}];`
+totalEmissiveRadiance += axEm * uChan[${CH.dash}];`,
+    ambient: lite
+      ? ''
+      : /* glsl */ `
+if (uPaint.w > 0.0) {
+  // the eye adapts to the shaded cabin, footwells stay dark
+  float k = 1.0 - smoothstep(1.5, 2.2, distance(vAxW, cameraPosition));
+  k = 1.0 + 2.1 * uPaint.w * k * mix(0.25, 1.0, smoothstep(0.25, 0.85, vObj.y));
+  irradiance *= k;
+  iblIrradiance *= k;
+}`
   })
   return ctx.own(m)
 }

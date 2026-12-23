@@ -2,7 +2,8 @@
 // the distance and replaces it on small devices.
 import { clamp, sat } from '../core/math.js'
 
-export function createShade(ctx, land, set, { size = 1024, strength = 0.62, width = 0.2 } = {}) {
+/** shape(kind, t) optionally gives the radius of a plant at height t, both relative to its height. */
+export function createShade(ctx, land, set, { size = 1024, strength = 0.62, width = 0.2, shape = null } = {}) {
   const { THREE, u } = ctx
   const { near } = land
   const span = Math.max((near.nx - 1) * near.step, (near.nz - 1) * near.step)
@@ -22,7 +23,7 @@ export function createShade(ctx, land, set, { size = 1024, strength = 0.62, widt
     const n = Math.max(1, Math.ceil(l * 0.8))
     for (let q = 0; q <= n; q++) {
       const t = q / n
-      const r = w * (1 - t * 0.8) + 0.45
+      const r = (shape ? h * k * shape(set.kind[i], t) : w * (1 - t * 0.8)) + 0.45
       const cx = x0 + dx * l * t
       const cz = z0 + dz * l * t
       const a = strength * (1 - t * 0.35) * Math.min(1, 1.6 / (n * 0.35 + 1))

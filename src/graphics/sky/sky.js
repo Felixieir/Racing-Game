@@ -175,6 +175,7 @@ export function buildEnvironment(ctx, p, sky, theme, cover) {
   const relief = theme.envHorizon
   const gain = p.envGain ?? 1
   const paint = theme.envPaint
+  const road = p.roadAlbedo
   const field = (x, y) => sampleField(r, N, x, y) * 0.62 + sampleField(g, N, x * 2.7 + 0.31, y * 2.7 + 0.31) * 0.38
   for (let j = 0; j < H; j++) {
     // three samples equirect maps with v = asin(y) / pi + 0.5
@@ -199,8 +200,10 @@ export function buildEnvironment(ctx, p, sky, theme, cover) {
           for (let q = 0; q < 3; q++) L[q] = lerp(L[q], sky.sun[q] * lit + sky.up[q] * 1.15 + sky.horizon[q] * 0.22, a)
         }
       } else {
+        // verge and meadows close to the horizon, the road further down
         const fade = smooth(0, 0.35, -y)
-        L = [0, 1, 2].map(q => lerp(lerp(sky.ground[q], sky.horizon[q], 0.35), sky.ground[q], fade))
+        const near = smooth(0.05, 0.24, -y)
+        L = [0, 1, 2].map(q => lerp(lerp(lerp(sky.ground[q], sky.horizon[q], 0.35), sky.ground[q], fade), (sky.ground[q] / p.groundAlbedo[q]) * road[q], near))
       }
       if (relief) {
         const h = relief(az, y)

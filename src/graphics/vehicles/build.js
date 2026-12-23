@@ -3,13 +3,15 @@
 import { catmull, clamp, curve, lerp, polygonDistance, sat, smooth, TAU } from '../core/math.js'
 import { append, bounds, box, circle, computeNormals, ellipsoid, extrude, Geo, grid, inset, lathe, M, roundedRect, split, transform, tube, V, wall } from '../core/geo.js'
 import { Bucket } from '../core/bucket.js'
-import { cabinCage, lowerCage, prepare, smoothCage } from './cage.js'
-import { band, boundary, lineField, nearest, obliqueRegion, recess, rightHalf, roundPoly, sculpt, symmetric, viewRegion } from './features.js'
+import { cabinCage, lowerCage, prepare, smoothCage, thin } from './cage.js'
+import { band, bezel, boundary, discRegion, lineField, nearest, obliqueRegion, recess, refine, rightHalf, roundPoly, sculpt, seam, slice, symmetric, viewRegion } from './features.js'
 import { buildInterior, steeringWheel } from './interior.js'
 import { buildCaliper, buildWheel } from './wheels.js'
 import { CH, PAT } from './materials.js'
 
 const FLIP = M.s(-1, 1, 1)
+/** Position and normal tolerance of adaptive meshes per level of detail. */
+const LEAN = [[0.0009, 0.05], [0.004, 0.14], [0.011, 0.3], [0.024, 0.6]]
 export const STYLE = {
   paint: { color: [1, 1, 1], rough: 0.4, metal: 0.5 },
   black: { color: [0.012, 0.012, 0.013], rough: 0.32, metal: 0.1 },
@@ -72,13 +74,23 @@ function projector(b, p, n, size, lod, lamp = LAMP.beam) {
   b.add(lathe([[-0.03 * (s / 0.03), s * 0.5], [0, s * 1.02], [0.004, s * 1.06], [0.004, s * 1.16], [-0.012, s * 1.2]], lod ? 12 : 24), STYLE.satin, m)
   b.add(lathe([[-0.016, s * 0.98], [-0.003, s * 0.86], [0.004, s * 0.55], [0.006, 0]], lod ? 12 : 22), lamp, m)
 }
+/** Reflector bowl with a lit core for round lamps, opens along n. */
+function dish(b, p, n, size, depth, lod, lamp = LAMP.beam) {
+  const z = V.mul(V.norm(n), -1)
+  const x = V.norm(V.cross([0, 1, 0], z))
+  const m = M.basis(V.norm(n), V.cross(z, x), x, p)
+  const s = size
+  const seg = lod ? 12 : 28
+  b.add(lathe([[-0.006, s * 1.1], [0.003, s * 1.07], [0.003, s], [-depth * 0.3, s * 0.86], [-depth * 0.7, s * 0.66], [-depth, s * 0.42]], seg), STYLE.chrome, m)
+  b.add(lathe([[-depth, s * 0.46], [-depth * 0.72, s * 0.4], [-depth * 0.62, s * 0.24], [-depth * 0.6, 0]], seg), lamp, m)
+}
 /** Light guide along 3D guide points that hugs the surface patch. */
 function guide(b, patch, points, depth, radius, style, sides = 6, closed = false) {
   const pts = points.map(p => {
     const q = snap(patch, p)
     return V.mad(q.p, q.n, -depth)
   })
-  const line = pts.length > 2 ? catmull(pts, 5, closed) : pts
+  const line = pts.length > 2 ? catmull(pts, sides < 4 ? 3 : 5, closed) : pts
   b.add(tube(line, radius, sides, { closed }), style)
 }
 
@@ -117,7 +129,12 @@ function buildBody(d, lod) {
   const driver = new Bucket()
   const steer = new Bucket()
   const fine = lod === 0
-  const level = [3, 2, 1][lod] ?? 1
+  // `lean: true` in a design: adaptive body meshes and lighter wheels that keep the triangle
+  // budgets (75k, 20k, 6k, 2.5k). Flat panels merge, outlines of all cuts are refined.
+  const { lean } = d
+  const level = (lean ? [3, 3, 2, 2] : [3, 2, 1])[lod] ?? 1
+  const sharpen = lean && lod < 2 ? (g, fn, k = 1) => refine(g, fn, [0.0005, 0.002][lod] * k) : g => g
+  const cutter = lean ? slice : split
   const s = prepare(d)
   const { F, R } = s
   const lowerFull = smoothCage(lowerCage(s), level)
@@ -173,8 +190,8 @@ function buildBody(d, lod) {
     })
   }
 
-  let body = rightHalf(lowerFull)
-  const cabin = rightHalf(cabinFull)
+  let body = lean ? thin(lowerFull, level, ...LEAN[lod]) : rightHalf(lowerFull)
+  const cabin = lean ? thin(cabinFull, level, ...LEAN[lod], 0.004 + lod * 0.004) : rightHalf(cabinFull)
 
   // --- cabin opening ----------------------------------------------------------
   const rim = []
@@ -186,18 +203,20 @@ function buildBody(d, lod) {
   if (lod < 2) {
     // black cowl panel in front of the windscreen
     const zc = d.cabin.front.baseCorner[1] * sz + 0.03
-    const cowl = split(body, (x, y, z, u, v, nx, ny) => (ny < 0.3 || z > zc + 0.2 ? 1 : Math.max(baseDist(x, z) - (d.cowl ?? 0.04), z - zc)))
+    const cowlField = (x, y, z, u, v, nx, ny) => (ny < 0.3 || z > zc + 0.2 ? 1 : Math.max(baseDist(x, z) - (d.cowl ?? 0.04), z - zc))
+    const cowl = cutter(sharpen(body, cowlField, 1.5), cowlField)
     body = cowl.outside
     both(trim, cowl.inside, STYLE.plastic)
   }
 
   // --- wheel arches -------------------------------------------------------------
   for (const a of axles) {
-    const cut = split(body, (x, y, z, u, v, nx) => {
+    const arch = (x, y, z) => {
       if (x < 0.42 || Math.abs(z - a.z) > 0.7) return 1
       const dy = y - a.w.r
       return (dy > 0 ? Math.hypot(z - a.z, dy) : Math.abs(z - a.z)) - a.Ra
-    })
+    }
+    const cut = cutter(sharpen(body, arch, 1.5), arch)
     body = cut.outside
     if (lod < 3) both(paint, wall(body, body.edges, p => [Math.min(p[0], a.lip) - 0.032, p[1], p[2]]), STYLE.paint)
     const seg = [26, 14, 8][lod] ?? 8
@@ -210,40 +229,59 @@ function buildBody(d, lod) {
   const front = d.front || {}
   const rear = d.rear || {}
   const styleOf = (name, fallback) => (typeof name === 'object' ? name : STYLE[name] || fallback)
+  // Light guides are point lists, or for round lamps (`disc`) arcs { ring: share of the
+  // radius, from, to, size, depth, type: LAMP name or style: STYLE name }.
+  const arcs = (local, lid, region, list, style, depth, size) => {
+    for (const e of list) {
+      const full = Math.abs((e.to ?? 360) - (e.from ?? 0)) >= 360
+      guide(local, lid, region.arc(e.ring, e.from, e.to), e.depth ?? depth, e.size ?? size, e.style ? styleOf(e.style) : e.type ? LAMP[e.type] : style, fine ? 6 : 3, full)
+    }
+  }
 
   for (const h of front.lights || []) {
-    const fn = obliqueRegion(h.points, h.dir, h.round ?? 0.02, 0.14)
+    // outline: `points` as a polygon or `disc` for round lamps (see discRegion)
+    const fn = h.disc ? discRegion(h.disc, h.dir) : obliqueRegion(h.points, h.dir, h.round ?? 0.02, 0.14)
     const inward = V.norm(h.dir)
-    const mid = h.points.reduce((a, p) => V.mad(a, p, 1 / h.points.length), [0, 0, 0])
+    const mid = h.disc ? h.disc.at : h.points.reduce((a, p) => V.mad(a, p, 1 / h.points.length), [0, 0, 0])
     if (lod > 1) {
-      const { inside, outside } = split(body, fn)
+      const { inside, outside } = cutter(body, fn)
       body = outside
       // dark lamp unit in daylight, the head channel lights it up at night
       both(trim, inside, { color: [0.2, 0.21, 0.23], rough: 0.12, metal: 0.4, channel: CH.head })
       anchors.head.push(mid)
       continue
     }
-    const r = recess(body, fn, h.depth ?? 0.05, inward)
+    const r = recess(sharpen(body, fn), fn, h.depth ?? 0.05, inward, cutter)
     body = r.rest
     if (!r.lid.ni) continue
     both(trim, r.walls, STYLE.black)
     both(trim, planar(r.floor, 0, 1), styleOf(h.bowl, STYLE.bowl))
     both(glass, inset(r.lid, 0.0015), styleOf(h.cover, STYLE.lens))
     // slim dark seal around the cover
-    if (fine) {
+    if (lean && lod < 2) both(trim, bezel(body, fn, 0.0035), STYLE.gap)
+    else if (fine) {
       const ring = band(body, fn, 0.0035)
       body = ring.rest
       both(trim, ring.band, STYLE.gap)
     }
     const local = new Bucket()
-    for (const [x, y, z, size, kind] of h.lamps || []) {
+    for (const [x, y, z, size, kind] of h.disc ? [] : h.lamps || []) {
       const q = snap(r.lid, [x, y, z])
       const at = V.mad(q.p, inward, (h.depth ?? 0.05) * 0.42)
       projector(local, at, V.norm(V.mix(V.mul(inward, -1), [0, 0, -1], 0.75)), size, lod, kind === 'drl' ? LAMP.drl : LAMP.beam)
       anchors.head.push(V.mad(q.p, q.n, 0.01))
     }
-    for (const line of h.drl || []) guide(local, r.lid, line, h.drlDepth ?? 0.012, h.drlSize ?? 0.0055, LAMP.drl, fine ? 6 : 4)
-    for (const line of h.amber || []) guide(local, r.lid, line, 0.014, 0.005, LAMP.amber, 5)
+    // round lamps hold [across, up, size, 'bowl' | 'drl'] measured from the centre
+    for (const [a, b, size, kind] of (h.disc && h.lamps) || []) {
+      const q = snap(r.lid, fn.local(a, b))
+      const facing = V.norm(V.mix(V.mul(inward, -1), [0, 0, -1], 0.5))
+      if (kind === 'bowl') dish(local, V.mad(q.p, inward, 0.012), facing, size, (h.depth ?? 0.05) * 0.8, lod)
+      else projector(local, V.mad(q.p, inward, (h.depth ?? 0.05) * 0.42), facing, size, lod, kind === 'drl' ? LAMP.drl : LAMP.beam)
+      anchors.head.push(V.mad(q.p, q.n, 0.01))
+    }
+    for (const line of h.drl || []) guide(local, r.lid, line, h.drlDepth ?? 0.012, h.drlSize ?? 0.0055, LAMP.drl, fine ? 6 : lean ? 3 : 4)
+    for (const line of h.amber || []) guide(local, r.lid, line, 0.014, 0.005, LAMP.amber, lean && !fine ? 3 : 5)
+    if (h.disc) arcs(local, r.lid, fn, h.arcs || [], LAMP.drl, 0.012, 0.0055)
     mergeStyled(trim, local)
     if (!h.lamps?.length) anchors.head.push(mid)
   }
@@ -254,7 +292,7 @@ function buildBody(d, lod) {
     const poly = q.center ? symmetric(q.poly) : q.poly
     const fn = viewRegion(view, poly, q.round ?? 0.02, q.where)
     const dir = q.dir || { front: [0, 0, 1], rear: [0, 0, -1], side: [-1, 0, 0], top: [0, -1, 0] }[view]
-    const r = recess(body, fn, q.depth ?? 0.05, lod > 1 ? V.mul(dir, 0.2) : dir)
+    const r = recess(sharpen(body, fn), fn, q.depth ?? 0.05, lod > 1 ? V.mul(dir, 0.2) : dir, cutter)
     body = r.rest
     if (!r.lid.ni) continue
     const axes = { front: [0, 1], rear: [0, 1], side: [2, 1], top: [0, 2] }[view]
@@ -269,7 +307,7 @@ function buildBody(d, lod) {
       both(trim, bars, styleOf(q.slatStyle, STYLE.satin))
     }
     if (q.frame && fine) {
-      const edge = band(body, fn, q.frame)
+      const edge = band(sharpen(body, fn), fn, q.frame, cutter)
       body = edge.rest
       both(trim, inset(edge.band, 0.002), styleOf(q.frameStyle, STYLE.satin))
     }
@@ -277,24 +315,25 @@ function buildBody(d, lod) {
 
   for (const t of rear.lights || []) {
     const poly = t.center ? symmetric(t.poly) : t.poly
-    const fn = t.points ? obliqueRegion(t.points, t.dir, t.round ?? 0.012, 0.14) : viewRegion('rear', poly, t.round ?? 0.012, t.where)
-    const mid = t.anchor || (t.points ? t.points.reduce((a, p) => V.mad(a, p, 1 / t.points.length), [0, 0, 0]) : [d.width * 0.36, (poly[0][1] + poly[1][1]) / 2, d.length / 2 - 0.05])
+    const fn = t.disc ? discRegion(t.disc, t.dir) : t.points ? obliqueRegion(t.points, t.dir, t.round ?? 0.012, 0.14) : viewRegion('rear', poly, t.round ?? 0.012, t.where)
+    const mid = t.anchor || t.disc?.at || (t.points ? t.points.reduce((a, p) => V.mad(a, p, 1 / t.points.length), [0, 0, 0]) : [d.width * 0.36, (poly[0][1] + poly[1][1]) / 2, d.length / 2 - 0.05])
     anchors.tail.push(mid)
     if (lod > 1) {
-      const { inside, outside } = split(body, fn)
+      const { inside, outside } = cutter(body, fn)
       body = outside
       both(trim, inside, { ...LAMP.tail, color: [0.7, 0.02, 0.015] })
       continue
     }
     const depth = t.depth ?? 0.035
     const dir = t.dir ? V.norm(t.dir) : [0, 0, -1]
-    const r = recess(body, fn, depth, dir)
+    const r = recess(sharpen(body, fn), fn, depth, dir, cutter)
     body = r.rest
     if (!r.lid.ni) continue
     both(trim, r.walls, STYLE.black)
     both(trim, planar(r.floor, 0, 1), styleOf(t.bowl, { color: [0.09, 0.004, 0.005], rough: 0.25, metal: 0.5, pattern: PAT.reflector }))
     both(glass, inset(r.lid, 0.0015), styleOf(t.cover, STYLE.smoked))
-    if (fine) {
+    if (lean && lod < 2) both(trim, bezel(body, fn, 0.003), STYLE.gap)
+    else if (fine) {
       const ring = band(body, fn, 0.003)
       body = ring.rest
       both(trim, ring.band, STYLE.gap)
@@ -302,11 +341,15 @@ function buildBody(d, lod) {
     const local = new Bucket()
     for (const e of t.elements || []) {
       const st = LAMP[e.type || 'tail']
-      if (e.line) guide(local, r.lid, e.line, e.depth ?? 0.01, e.size ?? 0.0065, st, fine ? 6 : 4, e.closed)
+      if (e.ring) arcs(local, r.lid, fn, [e], st, 0.01, 0.0065)
+      if (e.line) guide(local, r.lid, e.line, e.depth ?? 0.01, e.size ?? 0.0065, st, fine ? 6 : lean ? 3 : 4, e.closed)
       if (e.disc) {
         const q = snap(r.lid, e.disc)
         const at = V.mad(q.p, dir, e.depth ?? 0.012)
-        const m = M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0], at)
+        // `face`: turn the disc towards the lamp axis instead of straight back
+        const out = V.mul(dir, -1)
+        const side = V.norm(V.cross(out, [0, 1, 0]))
+        const m = e.face ? M.basis(out, V.cross(side, out), side, at) : M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0], at)
         if (e.inner) local.add(lathe([[0, e.size], [0.006, e.size * 0.97], [0.006, e.inner], [0, e.inner * 0.94]], fine ? 28 : 14), st, m)
         else local.add(lathe([[0, e.size], [0.005, e.size * 0.9], [0.008, 0]], fine ? 22 : 12), st, m)
       }
@@ -316,18 +359,31 @@ function buildBody(d, lod) {
 
   // --- shut lines -----------------------------------------------------------------
   if (lod < 2) {
+    // `on: 'cabin'` cuts the line into the greenhouse only, 'all' into both (tailgate);
+    // `center: true` mirrors a half outline given from the centre line outwards
     for (const g of d.gaps || []) {
-      const fn = g.closed ? viewRegion(g.view, roundPoly(g.line, g.round ?? 0.06, 6), 0, null, true) : lineField(g.smooth === false ? g.line : catmull(g.line, 6, false), g.view)
+      if (g.on === 'cabin') continue
+      const fn = gapField(g)
       const mask = g.where
       const keep = d => (d < 0 ? Math.min(d, -0.04) : Math.max(d, 0.04))
-      const q = band(body, mask ? (...a) => (mask(a[0], a[1], a[2], a[5], a[6], a[7]) ? fn(...a) : keep(fn(...a))) : fn, (g.width ?? 0.0045) / 2)
+      const line = mask ? (...a) => (mask(a[0], a[1], a[2], a[5], a[6], a[7]) ? fn(...a) : keep(fn(...a))) : fn
+      line.reach = fn.reach
+      if (lean) {
+        both(trim, seam(sharpen(body, line, 1.8), line, g.width ?? 0.0055, fine ? 0.004 : 0), STYLE.gap)
+        continue
+      }
+      const q = band(body, line, (g.width ?? 0.0045) / 2)
       body = q.rest
       both(trim, inset(q.band, -0.003), STYLE.gap)
     }
     for (const h of d.side?.handles || []) {
       const [z, y, w = 0.17, hh = 0.028] = h
       const fn = viewRegion('side', roundedRect(w, hh, hh * 0.45, 4).map(p => [p[0] + z, p[1] + y]), 0, null, true)
-      const ring = band(body, fn, 0.0025)
+      const ring = lean ? null : band(body, fn, 0.0025)
+      if (lean) {
+        both(trim, seam(sharpen(body, fn), fn, 0.004, fine ? 0.004 : 0), STYLE.gap)
+        continue
+      }
       body = ring.rest
       both(trim, ring.band, STYLE.gap)
     }
@@ -337,7 +393,7 @@ function buildBody(d, lod) {
   const clad = d.cladding ?? { height: 0.05, style: 'black' }
   if (clad) {
     const hc = typeof clad.height === 'number' ? () => clad.height : curve(clad.height)
-    const q = split(body, (x, y, z) => y - (s.sill(z / sz) * sy + hc(z)))
+    const q = cutter(body, (x, y, z) => y - (s.sill(z / sz) * sy + hc(z)))
     body = q.outside
     both(trim, planar(q.inside, 2, 1), styleOf(clad.style, STYLE.black))
   }
@@ -345,13 +401,14 @@ function buildBody(d, lod) {
 
   // --- splitter, side blades, diffuser -------------------------------------------------
   const edge = lowerFull
+  const step = [0.06, 0.12, 0.3][lod]
   if (d.splitter && lod < 3) {
     const { out = 0.035, thick = 0.012, y = 0.115, from = -9, to = F - 0.42, style = 'carbon' } = d.splitter
-    both(trim, planar(skirt(edge, z => z > from && z < to, out, thick, y, 0.22), 0, 2), styleOf(style, STYLE.carbon))
+    both(trim, planar(skirt(edge, z => z > from && z < to, out, thick, y, 0.22, lean && step), 0, 2), styleOf(style, STYLE.carbon))
   }
   if (d.blade && lod < 3) {
     const { out = 0.022, thick = 0.014, y = 0.135, from = F + 0.44, to = R - 0.45, style = 'carbon' } = d.blade
-    both(trim, planar(skirt(edge, (z, x) => z > from && z < to && x > 0.3, out, thick, y, 0.1), 0, 2), styleOf(style, STYLE.carbon))
+    both(trim, planar(skirt(edge, (z, x) => z > from && z < to && x > 0.3, out, thick, y, 0.1, lean && step), 0, 2), styleOf(style, STYLE.carbon))
   }
   if (rear.diffuser && lod < 3) {
     const q = rear.diffuser
@@ -411,7 +468,7 @@ function buildBody(d, lod) {
   }
 
   // --- greenhouse --------------------------------------------------------------------------
-  buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf)
+  buildGlasshouse(d, lod, sharpen(cabin, (x, y, z, u, v) => windowField(d, u, v)), { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt })
 
   // --- attachments ---------------------------------------------------------------------------
   const surf = lowerFull
@@ -419,7 +476,7 @@ function buildBody(d, lod) {
     const [x, y, z] = d.mirror.at
     const w = d.mirror.w ?? 0.19
     const h = d.mirror.h ?? 0.118
-    const cap = box(w, h, 0.105, 0.048, lod ? 2 : 5)
+    const cap = box(w, h, 0.105, 0.048, lean ? [4, 2, 1][lod] : lod ? 2 : 5)
     for (let i = 0; i < cap.nv; i++) {
       const k = i * 3
       const t = cap.pos[k] / w + 0.5
@@ -427,14 +484,17 @@ function buildBody(d, lod) {
       // teardrop towards the front, slimmer root, slightly raked outer end
       cap.pos[k + 1] *= lerp(1.04, 0.78, front) * lerp(0.86, 1.04, smooth(0, 0.6, t)) * lerp(1, 0.84, smooth(0.72, 1, t))
       cap.pos[k + 1] += 0.012 * t
-      cap.pos[k + 2] = cap.pos[k + 2] * lerp(1, 1.35, front) + 0.045 * t * t
+      // flat back for the glass, swept so that it faces the driver
+      const cz = cap.pos[k + 2]
+      cap.pos[k + 2] = (cz > 0 ? Math.min(cz * 1.5, 0.0525) : cz * lerp(1, 1.35, front)) + 0.045 * t
     }
     computeNormals(cap)
     const at = M.t(x + w * 0.5, y + 0.035, z)
     both(d.mirror.style ? trim : paint, cap, d.mirror.style ? styleOf(d.mirror.style) : STYLE.paint, at)
     if (lod < 2) {
-      const pane = extrude(roundedRect(w * 0.84, h * 0.72, 0.03, 5), 0.003)
-      both(trim, pane, STYLE.mirror, M.mul(M.t(x + w * 0.52, y + 0.043, z + 0.066), M.ry(0.2)))
+      const back = M.mul(M.t(x + w * 0.51, y + 0.041, z + 0.0755), M.ry(-Math.atan(0.045 / w)))
+      both(trim, extrude(roundedRect(w * 0.86, h * 0.74, 0.034, 5), 0.003), STYLE.black, back)
+      both(trim, extrude(roundedRect(w * 0.8, h * 0.66, 0.03, 5), 0.003), STYLE.mirror, M.mul(back, M.t(0, 0, 0.0018), M.rx(-0.035)))
     }
     const foot = nearest(surf, x - 0.05, y - 0.05, z - 0.01)
     both(trim, tube([V.mad(foot.p, foot.n, -0.012), [x + 0.005, y - 0.022, z + 0.002], [x + w * 0.22, y + 0.004, z + 0.012]], t => lerp(0.03, 0.02, t), lod > 1 ? 4 : 8, { flat: 0.5 }), STYLE.gloss)
@@ -486,7 +546,7 @@ function buildBody(d, lod) {
   let eye = [-0.36, 1.0, 0.2]
   if (lod < 2) {
     const beltX = curve(d.cabin.beltX)
-    const it = d.interior || {}
+    const it = lean ? { ...d.interior, lean } : d.interior || {}
     const zf = d.cabin.front.base[0] * sz + 0.12
     const zr = it.zRear ?? 0.92
     const m = {
@@ -513,7 +573,7 @@ function buildBody(d, lod) {
     eye = r.eye
     for (const [g, st, mat] of steeringWheel(it, lod)) steer.add(g, st, mat || null)
     // inner skin of pillars and roof
-    const skin = inset(cabin, -0.018)
+    const skin = inset(lean && lod ? thin(cabinFull, level, ...LEAN[2], 0.02) : cabin, -0.018)
     for (let i = 0; i < skin.nv * 3; i++) skin.nor[i] *= -1
     for (let i = 0; i < skin.ni; i += 3) {
       const t = skin.idx[i]
@@ -555,6 +615,12 @@ function mergeStyled(dst, src, m = null, mirrored = true) {
   }
 }
 
+/** Distance field of a shut line. */
+function gapField(g) {
+  if (!g.closed) return lineField(g.smooth === false ? g.line : catmull(g.line, 6, false), g.view)
+  return viewRegion(g.view, roundPoly(g.center ? symmetric(g.line) : g.line, g.round ?? 0.06, 6), 0, null, true)
+}
+
 /** Horizontal slats that follow a patch: thin strips cut from the patch itself. */
 function grid2slats(lid, view, lo, hi, count, depth, size) {
   const out = new Geo()
@@ -574,9 +640,13 @@ function grid2slats(lid, view, lo, hi, count, depth, size) {
 }
 
 /** Thin blade that follows the lower body edge. */
-function skirt(g, keep, out, thick, y, deep) {
+function skirt(g, keep, out, thick, y, deep, quick = false) {
   const pts = []
-  for (const i of new Set(boundary(g, (x, yy, z) => x > -1e-3 && keep(z, x)))) {
+  let rim = []
+  // the lower border of the cage has v = 0
+  if (quick) for (let i = 0; i < g.nv; i++) g.uv[i * 2 + 1] < 1e-6 && keep(g.pos[i * 3 + 2], g.pos[i * 3]) && rim.push(i)
+  else rim = new Set(boundary(g, (x, yy, z) => x > -1e-3 && keep(z, x)))
+  for (const i of rim) {
     if (g.pos[i * 3] >= -1e-6) pts.push([g.pos[i * 3], g.pos[i * 3 + 2], g.uv[i * 2]])
   }
   pts.sort((a, b) => a[2] - b[2])
@@ -586,7 +656,7 @@ function skirt(g, keep, out, thick, y, deep) {
   const run = [0]
   for (let i = 1; i < raw.length; i++) run.push(run[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]))
   const total = run[run.length - 1]
-  const n = Math.max(6, Math.round(total / 0.05))
+  const n = Math.max(6, Math.round(total / (quick || 0.05)))
   const line = []
   for (let i = 0, k = 0; i <= n; i++) {
     const at = (i / n) * total
@@ -661,26 +731,36 @@ function windowField(d, u, v) {
   return best
 }
 
-function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf) {
+function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt }) {
   const g = d.windows || {}
-  const { inside, outside } = split(cabin, (x, y, z, u, v) => windowField(d, u, v))
+  const { lean } = d
+  const skin = cabin.field ? cabin.clone() : cabin
+  const { inside, outside } = cutter(cabin, cabin.field?.fn || ((x, y, z, u, v) => windowField(d, u, v)))
   let shell = outside
   const tint = { color: g.tint || [0.012, 0.016, 0.018], rough: 0.02, metal: 0, alpha: g.alpha ?? 0.42 }
   if (lod > 1) {
     both(trim, inside, { color: [0.01, 0.012, 0.014], rough: 0.05, metal: 0.35 })
   } else {
     // ceramic frit band, clear pane slightly recessed, rubber seal
-    const frit = split(inside, (x, y, z, u, v) => windowField(d, u, v) + (g.frit ?? 0.022))
+    if (lean) both(trim, bezel(shell, (x, y, z, u, v) => windowField(d, u, v), g.seal ?? 0.007), g.sealStyle ? styleOf(g.sealStyle) : STYLE.rubber)
+    const border = (x, y, z, u, v) => windowField(d, u, v) + (g.frit ?? 0.022)
+    const frit = cutter(sharpen(inside, border, 1.5), border)
     let pane = frit.inside
     both(trim, inset(frit.outside, -0.003), STYLE.gloss)
-    if (g.pillar) {
-      const [c, w] = g.pillar
-      const q = split(pane, (x, y, z, u) => (u < 1.05 || u > 1.98 ? 1 : Math.abs(u - c) * 1.7 - w))
+    // pillar: [s, half width] or a list of them for cars with rear doors
+    for (const [c, w] of g.pillar ? (Array.isArray(g.pillar[0]) ? g.pillar : [g.pillar]) : []) {
+      const q = cutter(pane, (x, y, z, u) => (u < 1.05 || u > 1.98 ? 1 : Math.abs(u - c) * 1.7 - w))
       pane = q.outside
       both(trim, inset(q.inside, -0.002), STYLE.gloss)
     }
+    // belt: height of the sill trim along the lower edge of the side windows
+    if (g.belt) {
+      const q = cutter(pane, (x, y, z, u) => (u < 1.02 || u > 1.98 ? 1 : y - deckAt(x, z) - g.belt))
+      pane = q.outside
+      both(trim, inset(q.inside, 0.002), styleOf(g.beltStyle, STYLE.gloss))
+    }
     both(glass, inset(pane, -0.003), tint)
-    if (lod === 0) {
+    if (lod === 0 && !lean) {
       const seal = split(shell, (x, y, z, u, v) => windowField(d, u, v) - (g.seal ?? 0.007))
       shell = seal.outside
       both(trim, seal.inside, g.sealStyle ? styleOf(g.sealStyle) : STYLE.rubber)
@@ -688,12 +768,28 @@ function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf) {
   }
   const roof = d.roof || 'body'
   if (roof !== 'body') {
-    const cut = split(shell, (x, y, z, u, v) => (g.roofLine ?? 0.955) - v)
-    both(trim, planar(cut.inside, 0, 2), styleOf({ black: 'gloss', carbon: 'carbon', glass: 'gloss' }[roof] || 'gloss'))
+    const edge = (x, y, z, u, v) => (g.roofLine ?? 0.955) - v
+    const cut = cutter(shell, edge)
+    // roof may also be a style object of its own, e.g. a white roof
+    both(trim, planar(cut.inside, 0, 2), styleOf(typeof roof === 'object' ? roof : { black: 'gloss', carbon: 'carbon', glass: 'gloss' }[roof] || 'gloss'))
     shell = cut.outside
   }
+  if (lod < 2) for (const q of d.gaps || []) {
+    if (!q.on || q.on === 'body') continue
+    const fn = gapField(q)
+    both(trim, seam(sharpen(shell, fn, 1.8), fn, q.width ?? 0.0055, lod ? 0 : 0.004), STYLE.gap)
+  }
   if (g.pillars === 'black') both(trim, shell, STYLE.gloss)
-  else both(paint, shell, STYLE.paint)
+  else {
+    // blackout: areas of the painted pillars in (s, v) that turn gloss black, e.g. A pillars
+    for (const poly of g.blackout || []) {
+      const field = (x, y, z, u, v) => polygonDistance(poly.scaled ||= poly.map(p => [p[0] * 1.7, p[1] * 0.45]), u * 1.7, v * 0.45)
+      const q = cutter(sharpen(shell, field), field)
+      shell = q.outside
+      both(trim, q.inside, STYLE.gloss)
+    }
+    both(paint, shell, STYLE.paint)
+  }
 }
 
 /** Spoiler variants 0..2: factory lip, raised blade, full wing. */
@@ -751,7 +847,7 @@ export const wheelData = (d, variant, lod) =>
   memo(`w:${d.id}:${variant}:${lod}`, () => {
     const rims = d.rims || [{ style: 'split5', finish: 'silver' }, { style: 'twin10', finish: 'graphite' }, { style: 'mesh', finish: 'bronze' }]
     const spec = rims[clamp(variant | 0, 0, rims.length - 1)]
-    const make = (w, rear) => ({ ...w, rim: w.rim ?? w.r * 0.74, dish: rear ? 0.085 : 0.05, ...d.brakes, ...spec, caliperAngle: rear ? -Math.PI * 0.5 : Math.PI * 0.5 })
+    const make = (w, rear) => ({ ...w, lean: d.lean, rim: w.rim ?? w.r * 0.74, dish: rear ? 0.085 : 0.05, ...d.brakes, ...spec, caliperAngle: rear ? -Math.PI * 0.5 : Math.PI * 0.5 })
     return pack({
       front: buildWheel(make(d.wheels.front, false), lod),
       rear: buildWheel(make(d.wheels.rear, true), lod),

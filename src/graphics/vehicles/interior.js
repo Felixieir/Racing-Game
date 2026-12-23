@@ -10,7 +10,7 @@ const loft = (rows, flipped = false) => {
 }
 
 /** Sport seat facing -z, origin at the hip point on the cabin floor. */
-function seat(style) {
+function seat(style, nu = 12) {
   const shell = new Geo()
   // cushion and backrest as one swept profile, bolsters by lateral height curve
   const path = [
@@ -37,20 +37,20 @@ function seat(style) {
     const back = i > 4
     return [a * w, y + (back ? 0 : lift), z - (back ? lift * 1.15 : 0)]
   }
-  append(shell, grid(12, nv, front, { flipped: true }))
+  append(shell, grid(nu, nv, front, { flipped: true }))
   const rear = (u, v) => {
     const p = front(u, v)
     const i = Math.round(v * nv)
     return i > 4 ? [p[0] * 1.02, p[1], p[2] + 0.075 * (1 - Math.abs(u * 2 - 1) ** 4 * 0.5)] : [p[0] * 1.02, p[1] - 0.085, p[2] + 0.02]
   }
-  append(shell, grid(12, nv, rear))
+  append(shell, grid(nu, nv, rear))
   // rim joining both skins
   for (const u of [0, 1]) {
     append(shell, grid(1, nv, (a, v) => (a < 0.5 ? front(u, v) : rear(u, v)), { flipped: u === 1 }))
   }
-  append(shell, grid(12, 1, (u, a) => (a < 0.5 ? front(u, 1) : rear(u, 1)), { flipped: true }))
-  append(shell, grid(12, 1, (u, a) => (a < 0.5 ? front(u, 0) : rear(u, 0))))
-  const insert = grid(6, nv, (u, v) => {
+  append(shell, grid(nu, 1, (u, a) => (a < 0.5 ? front(u, 1) : rear(u, 1)), { flipped: true }))
+  append(shell, grid(nu, 1, (u, a) => (a < 0.5 ? front(u, 0) : rear(u, 0))))
+  const insert = grid(nu >> 1, nv, (u, v) => {
     const p = front(0.24 + u * 0.52, v)
     return [p[0], p[1] + 0.004, p[2] - 0.004]
   }, { flipped: true })
@@ -61,8 +61,11 @@ function seat(style) {
 }
 
 /** Upper body, arms and helmet of the driver; origin at the hip point. */
-function driver(style, reach) {
+function driver(style, reach, lod = 0) {
   const parts = []
+  // `lean` designs use a simpler figure on the second level of detail
+  const low = style.lean && lod > 0
+  const limb = low ? 5 : 9
   const suit = { color: style.suit || [0.085, 0.09, 0.105], rough: 0.85, metal: 0, pattern: PAT.fabric }
   const torso = loft(
     [
@@ -77,15 +80,15 @@ function driver(style, reach) {
   parts.push([torso, suit])
   for (const s of [-1, 1]) {
     parts.push([
-      tube([[s * 0.185, 0.575, 0.2], [s * 0.25, 0.44, 0.06], [s * 0.225, 0.4, -0.1], [s * 0.17, reach[1] + 0.02, reach[0] + 0.03]], t => lerp(0.058, 0.036, t), 9),
+      tube([[s * 0.185, 0.575, 0.2], [s * 0.25, 0.44, 0.06], [s * 0.225, 0.4, -0.1], [s * 0.17, reach[1] + 0.02, reach[0] + 0.03]], t => lerp(0.058, 0.036, t), limb),
       suit
     ])
-    parts.push([ellipsoid(0.034, 0.045, 0.042, 9, 7), { color: [0.02, 0.02, 0.022], rough: 0.7, metal: 0 }, M.t(s * 0.165, reach[1] + 0.02, reach[0] + 0.01)])
-    parts.push([tube([[s * 0.09, 0.2, 0.08], [s * 0.13, 0.27, -0.24], [s * 0.1, 0.12, -0.5]], t => lerp(0.085, 0.05, t), 9), suit])
+    parts.push([ellipsoid(0.034, 0.045, 0.042, low ? 6 : 9, low ? 4 : 7), { color: [0.02, 0.02, 0.022], rough: 0.7, metal: 0 }, M.t(s * 0.165, reach[1] + 0.02, reach[0] + 0.01)])
+    parts.push([tube([[s * 0.09, 0.2, 0.08], [s * 0.13, 0.27, -0.24], [s * 0.1, 0.12, -0.5]], t => lerp(0.085, 0.05, t), limb), suit])
     // harness
     parts.push([tube([[s * 0.07, 0.655, 0.2], [s * 0.075, 0.5, 0.055], [s * 0.05, 0.27, 0.0]], 0.018, 5, { flat: 0.35 }), { color: style.accent || [0.4, 0.02, 0.02], rough: 0.7, metal: 0 }])
   }
-  const helmet = ellipsoid(0.125, 0.14, 0.15, 24, 16)
+  const helmet = ellipsoid(0.125, 0.14, 0.15, low ? 14 : 24, low ? 8 : 16)
   for (let i = 0; i < helmet.nv; i++) {
     const k = i * 3
     // chin bar and flatter base
@@ -95,13 +98,13 @@ function driver(style, reach) {
   computeNormals(helmet)
   const head = M.t(0, 0.8, 0.185)
   parts.push([helmet, { color: style.helmet || [0.75, 0.76, 0.78], rough: 0.22, metal: 0.1 }, head])
-  const visor = grid(12, 5, (u, v) => {
+  const visor = grid(low ? 7 : 12, low ? 2 : 5, (u, v) => {
     const a = (u - 0.5) * 2.5
     const e = lerp(-0.18, 0.42, v)
     return [Math.sin(a) * Math.cos(e) * 0.1285, Math.sin(e) * 0.1435, -Math.cos(a) * Math.cos(e) * 0.1535]
   }, { flipped: true })
   parts.push([visor, { color: [0.01, 0.012, 0.016], rough: 0.05, metal: 0.8 }, head])
-  const stripe = grid(2, 14, (u, v) => {
+  const stripe = grid(low ? 1 : 2, low ? 8 : 14, (u, v) => {
     const x = (u - 0.5) * 0.05
     const e = lerp(0.55, 2.9, v)
     return [x, Math.sin(e) * 0.1425, -Math.cos(e) * 0.1525]
@@ -113,6 +116,7 @@ function driver(style, reach) {
 /** Steering wheel in its own frame: rotation axis z, rim in the xy plane, driver at +z. */
 export function steeringWheel(style, lod = 0) {
   const parts = []
+  const low = style.lean && lod > 0
   const n = lod ? 18 : 36
   const R = 0.172
   const rim = []
@@ -122,7 +126,7 @@ export function steeringWheel(style, lod = 0) {
     const y = Math.max(Math.sin(a) * R, -R * 0.84)
     rim.push([Math.cos(a) * R, y, 0])
   }
-  parts.push([tube(rim, 0.0155, lod ? 6 : 10, { closed: true }), { color: style.wheel || [0.05, 0.05, 0.054], rough: 0.7, metal: 0, pattern: PAT.leather }])
+  parts.push([tube(rim, 0.0155, low ? 4 : lod ? 6 : 10, { closed: true }), { color: style.wheel || [0.05, 0.05, 0.054], rough: 0.7, metal: 0, pattern: PAT.leather }])
   const dark = { color: [0.16, 0.165, 0.175], rough: 0.34, metal: 0.9 }
   for (const [x, y] of [
     [R, 0.012],
@@ -131,10 +135,10 @@ export function steeringWheel(style, lod = 0) {
   ]) {
     parts.push([tube([[x * 0.2, y * 0.3 - 0.005, -0.014], [x * 0.97, y, 0]], 0.017, 6, { flat: 0.45 }), dark])
   }
-  parts.push([box(0.1, 0.085, 0.04, 0.016, 2), { color: [0.045, 0.045, 0.048], rough: 0.6, metal: 0, pattern: PAT.leather }, M.t(0, -0.004, -0.008)])
+  parts.push([box(0.1, 0.085, 0.04, 0.016, low ? 1 : 2), { color: [0.045, 0.045, 0.048], rough: 0.6, metal: 0, pattern: PAT.leather }, M.t(0, -0.004, -0.008)])
   parts.push([box(0.022, 0.016, 0.004, 0.002, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.3, metal: 0.6 }, M.t(0, 0.002, 0.014)])
   parts.push([box(0.012, 0.03, 0.006, 0.002, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.4, metal: 0 }, M.t(0, R, 0.0)])
-  parts.push([tube([[0, 0, -0.01], [0, -0.01, -0.2]], 0.032, 10), dark])
+  parts.push([tube([[0, 0, -0.01], [0, -0.01, -0.2]], 0.032, low ? 5 : 10), dark])
   return parts
 }
 
@@ -195,7 +199,15 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   if (!lod) {
     b.add(loft([dashRow([0.016, -0.012], 0), dashRow([0.005, -0.048], 0)], true), accent)
     // instrument binnacle and centre display
-    b.add(grid(1, 1, (u, v) => [m.seatX + (u - 0.5) * 0.27, m.dashY - 0.055 + v * 0.105, m.dashZ + 0.0365 - v * 0.02], {}), { color: [0.004, 0.004, 0.005], rough: 0.2, metal: 0, pattern: PAT.gauge })
+    b.add(grid(1, 1, (u, v) => [m.seatX + (u - 0.5) * 0.272, m.dashY - 0.066 + v * 0.115, m.dashZ + 0.062 - v * 0.012], {}), { color: [0.004, 0.004, 0.005], rough: 0.2, metal: 0, pattern: PAT.gauge })
+    // hood that shades the dials: inner skin, lip, outer skin
+    const arch = [[0.05, 0.975], [0.1, 0.985], [0.108, 1.0], [0.104, 1.03], [0.03, 1.055], [-0.05, 1.05]].map(([z, k]) =>
+      Array.from({ length: 21 }, (_, i) => {
+        const a = Math.PI * (1 - i / 20)
+        return [m.seatX + Math.cos(a) * 0.146 * k, m.dashY - 0.075 + Math.sin(a) ** 0.42 * 0.132 * k, m.dashZ + z - Math.abs(Math.cos(a)) * 0.012]
+      })
+    )
+    b.add(loft(arch), soft)
     b.add(box(0.26, 0.15, 0.014, 0.006, 2), { color: [0.006, 0.006, 0.007], rough: 0.12, metal: 0.2 }, M.mul(M.t(0.0, m.dashY - 0.045, m.dashZ + 0.035), M.rx(-0.2)))
     b.add(grid(1, 1, (u, v) => [(u - 0.5) * 0.236, (v - 0.5) * 0.126, 0.0085]), { color: [0.01, 0.01, 0.012], rough: 0.14, metal: 0, pattern: PAT.screen }, M.mul(M.t(0.0, m.dashY - 0.045, m.dashZ + 0.035), M.rx(-0.2)))
     for (const x of [-0.62, 0.17, 0.32, 0.62]) {
@@ -217,7 +229,7 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   // seats
   const seats = m.single ? [m.seatX] : [m.seatX, -m.seatX]
   for (const x of seats) {
-    for (const [g, st] of seat({ leather, insert })) b.add(g, st, M.t(x, m.floor, m.seatZ))
+    for (const [g, st] of seat({ leather, insert }, style.lean && lod ? 6 : 12)) b.add(g, st, M.t(x, m.floor, m.seatZ))
   }
   // bulkhead and parcel shelf
   const w = m.halfWidth(m.zRear) - 0.03
@@ -239,6 +251,6 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   }
   const wheelPos = [m.seatX, m.dashY - 0.065, m.dashZ + 0.215]
   const reach = [wheelPos[2] - m.seatZ, wheelPos[1] - m.floor]
-  if (driverBucket) for (const [g, st, mat] of driver(style, reach)) driverBucket.add(g, st, M.mul(M.t(m.seatX, m.floor, m.seatZ), mat || M.id()))
+  if (driverBucket) for (const [g, st, mat] of driver(style, reach, lod)) driverBucket.add(g, st, M.mul(M.t(m.seatX, m.floor, m.seatZ), mat || M.id()))
   return { steering: { position: wheelPos, tilt: 0.32 }, eye: [m.seatX, m.floor + 0.8, m.seatZ + 0.05] }
 }

@@ -3,6 +3,7 @@
 // filmic output. The renderer itself stays untouched (NoToneMapping per contract).
 
 import { ROWS } from './lamps.js'
+import { ROAD } from './mirror.js'
 
 export const COMMON = /* glsl */ `
 uniform sampler2D uAxSky;
@@ -243,7 +244,7 @@ const once = (text, find, insert) => {
  * options.shadow       receives the sun shadow map
  * options.vis          'attribute' (vec2 aVis: sun, sky) or 'uniform' (uAxVis) or none
  * options.head         lit by headlights
- * options.rows         lit by and mirrors the lamp rows of the course (needs per car uniforms)
+ * options.rows         mirrors the road and the lamp rows of the course (needs per car uniforms)
  * options.vertexPars / vertexMain / pars / color / rough / normal / light / output  GLSL hooks
  * options.uniforms     extra uniforms
  */
@@ -252,6 +253,7 @@ export function patch(ctx, material, options = {}) {
   const { THREE, u } = ctx
   const shadow = o.shadow && ctx.shadowTaps > 0
   const head = o.head && ctx.headlights > 0
+  const road = o.rows && ctx.roadMirror
   const rows = o.rows && ctx.strip
   material.fog = false
   material.onBeforeCompile = shader => {
@@ -291,6 +293,7 @@ ${o.vis === 'attribute' ? 'varying vec2 vAxVis;' : o.vis === 'uniform' ? 'unifor
 ${COMMON}
 ${shadow ? SHADOW : ''}
 ${head ? HEADLIGHTS : ''}
+${road || rows ? ROAD : ''}
 ${rows ? ROWS : ''}
 ${o.pars || ''}`
     )
@@ -313,6 +316,7 @@ ${o.pars || ''}`
       `vec2 axVis = ${vis};
 vec3 axNw = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
 float axSunVis = axVis.x * axCloudShadow(vAxW);
+float axOpen = axSunVis;
 ${shadow ? 'if (axSunVis > 0.001) axSunVis *= axShadow(vAxW, axNw);' : ''}
 ${o.light || ''}
 ${lights}
@@ -335,6 +339,21 @@ ${o.lamps || ''}`
       fs,
       '#include <lights_fragment_maps>',
       `#include <lights_fragment_maps>
+${
+  road
+    ? `{
+  vec3 axQ = axRowLocal(vAxW);
+  vec3 axV = normalize(vAxW - cameraPosition);
+  vec2 axP;
+  vec4 axM = axRoadMirror(axQ, reflect(axV, inverseTransformDirection(geometryNormal, viewMatrix)), material.roughness, axOpen, axP);
+  radiance = mix(radiance, axM.rgb${rows ? ' + axRowLight(vec3(axP.x, 0.0, axP.y)) * uCarRow.w * 0.033' : ''}, axM.a);
+  #ifdef USE_CLEARCOAT
+    axM = axRoadMirror(axQ, reflect(axV, inverseTransformDirection(geometryClearcoatNormal, viewMatrix)), 0.01, axOpen, axP);
+    clearcoatRadiance = mix(clearcoatRadiance, axM.rgb${rows ? ' + axRowLight(vec3(axP.x, 0.0, axP.y)) * uCarRow.w * 0.033' : ''}, axM.a);
+  #endif
+}`
+    : ''
+}
 irradiance *= axVis.y;
 iblIrradiance *= axVis.y;
 radiance *= axVis.y;
@@ -368,7 +387,7 @@ ${o.ambient || ''}`
     shader.vertexShader = defines + vs
     shader.fragmentShader = defines + fs
   }
-  const key = ['ax', o.key || material.type, shadow ? ctx.shadowTaps : 0, head ? ctx.headlights : 0, o.vis || '', rows ? 'rows' : ''].join(':')
+  const key = ['ax', o.key || material.type, shadow ? ctx.shadowTaps : 0, head ? ctx.headlights : 0, o.vis || '', rows ? 'rows' : '', road ? 'road' : ''].join(':')
   material.customProgramCacheKey = () => key
   return material
 }

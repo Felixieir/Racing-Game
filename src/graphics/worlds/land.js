@@ -43,8 +43,11 @@ const cover = (x0, z0, x1, z1, step) => new Field(x0, z0, step, Math.ceil((x1 - 
  *   relief(x, z, f)   natural height; f = { d, y, inside, s, side } (distance to the centre
  *                     line, smoothed road height, -1 outside .. 1 inside of the loop)
  *   verge, blend      level strip beyond the road edge and width of the transition
- *   walls             { max, from } highest retaining wall and relief that needs one, or null
+ *   walls             { max, from, where } highest retaining wall and relief that needs one, or
+ *                     null; where(s, side) optionally limits walls to parts of the course
  *   tunnels           [{ start, end }] course sections covered by the landscape
+ *   bridges           [{ start, end }] sections where the ground below the road stays natural
+ *   floor             lowest visible level (the sea) for light, silhouettes and placement
  *   margin            size of the finely sampled surroundings
  */
 export function createLand(ctx, path, options) {
@@ -121,6 +124,14 @@ export function createLand(ctx, path, options) {
     return k
   }
 
+  const bridges = o.bridges || []
+  /** 1 where the course runs on a bridge, falling to 0 at its abutments. */
+  function spanned(s, soft = 3) {
+    let k = 0
+    for (const b of bridges) k = Math.max(k, smooth(b.start - soft, b.start + soft, s) * smooth(b.end + soft, b.end - soft, s))
+    return k
+  }
+
   // --- retaining walls: signed step of the ground right next to the road -----------------
   const stationStep = 4
   const count = Math.ceil(path.length / stationStep)
@@ -144,6 +155,7 @@ export function createLand(ctx, path, options) {
         const need = Math.abs(rise) - o.walls.from
         raw[i] = free ? Math.sign(rise) * clamp(need * 0.62, 0, o.walls.max) : clamp((f0.y - p.y) * 0.42, -o.walls.max, o.walls.max)
         for (const t of tunnels) if (p.s > t.start - 26 && p.s < t.end + 26) raw[i] = 0
+        if (o.walls.where && !o.walls.where(p.s, sg)) raw[i] = 0
       }
       const out = steps[side]
       for (let i = 0; i <= count; i++) {
@@ -182,6 +194,7 @@ export function createLand(ctx, path, options) {
     if (e > WALL - 0.05 && o.walls) base += stepAt(f.s, f.side)
     const soft = o.blend * (0.55 + 0.9 * noise(x * 0.0021, z * 0.0021))
     let k = smooth(o.verge, o.verge + soft, e)
+    if (bridges.length) k = Math.max(k, spanned(f.s))
     if (tunnels.length) {
       const c = covered(f.s)
       if (c > 0) {
@@ -200,17 +213,19 @@ export function createLand(ctx, path, options) {
     const e = f.d - half
     if (e > 7.6) return h
     if (tunnels.length && covered(f.s, 0.01) > 0.5) return h
+    if (bridges.length && spanned(f.s) > 0.5) return h
     const low = Math.min(f.road, h) - 0.9
     return lerp(low, h, smooth(4.6, 7.6, e))
   }
 
   // --- coarse rasters for light and for placing things ----------------------------------------
   const near = cover(gx0, gz0, box.x1 + o.margin, box.z1 + o.margin, 9)
-  near.fill((x, z) => height(x, z))
+  const visible = o.floor === undefined ? height : (x, z) => Math.max(height(x, z), o.floor)
+  near.fill((x, z) => visible(x, z))
   const cx = path.center.x
   const cz = path.center.z
   const far = cover(cx - o.extent, cz - o.extent, cx + o.extent, cz + o.extent, 72)
-  far.fill((x, z) => (near.inside(x, z) ? near.at(x, z) : height(x, z)))
+  far.fill((x, z) => (near.inside(x, z) ? near.at(x, z) : visible(x, z)))
   const quick = (x, z) => (near.inside(x, z) ? near.at(x, z) : far.at(x, z))
 
   const sun = ctx.u.uAxSun.value
@@ -341,7 +356,7 @@ export function createLand(ctx, path, options) {
   }
   const tmp = [1, 1]
 
-  return { options: o, path, probe, horizon, height, meshHeight, covered, stepAt, WALL, near, far, quick, noise, sunlit, light, visibility, center: [cx, cz] }
+  return { options: o, path, probe, horizon, height, meshHeight, covered, spanned, stepAt, WALL, near, far, quick, noise, sunlit, light, visibility, center: [cx, cz] }
 }
 
 /** True where terrain cells must be left out so that a tunnel stays open. */
@@ -360,8 +375,9 @@ function portalHole(land, f) {
  * Adaptive terrain mesh: quadtree cells become finer towards the course. Leaves are merged
  * into patches, one draw call each.
  * paint(x, y, z, ny, f, out) fills four layer weights 0..1.
+ * skip(x, z, size) leaves out cells nobody can see, e.g. the deep sea bed.
  */
-export function* meshLand(ctx, land, { paint, material, base = 48, onPatch }) {
+export function* meshLand(ctx, land, { paint, material, base = 48, onPatch, skip = null }) {
   const { THREE } = ctx
   const [cx, cz] = land.center
   const root = base * 2 ** Math.ceil(Math.log2((land.options.extent * 2) / base))
@@ -383,6 +399,7 @@ export function* meshLand(ctx, land, { paint, material, base = 48, onPatch }) {
       visit(x + h, z + h, h)
       return
     }
+    if (skip?.(x, z, size)) return
     const P = Math.max(base * 4, size * 2)
     const key = `${P}:${Math.floor((x - cx) / P)}:${Math.floor((z - cz) / P)}`
     if (!patches.has(key)) patches.set(key, [])

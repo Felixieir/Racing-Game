@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createView } from '../core/view.js'
 import { createPath } from '../track/path.js'
 import { TEST_TRACKS } from './fixtures/tracks.js'
+import { createCameraRig } from '../cameras/rig.js'
 
 // views=s=30;orbit=20|s=500 renders several camera set-ups of one scene into a contact sheet.
 const base = new URLSearchParams(location.search)
@@ -64,7 +65,21 @@ function pose() {
 pose()
 
 const view = createView(THREE, scene, { quality: q.get('quality') || 'high', theme: q.get('theme') })
-function aim() {
+// cam=chase|near|hood|cockpit|rear|garage uses the camera rig, start, jump and results follow the state
+let rig = createCameraRig()
+function aim(dt = 0) {
+  if (q.has('cam')) {
+    const pose = rig.update(state, dt, { mode: q.get('cam'), focus: q.get('focus'), aspect: W / H })
+    camera.position.copy(pose.position)
+    camera.up.copy(pose.up)
+    camera.lookAt(pose.target.x, pose.target.y, pose.target.z)
+    camera.fov = pose.fov
+    camera.near = pose.near
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    return
+  }
+  camera.up.set(0, 1, 0)
   if (q.has('orbit') || menu) {
     const a = (num('orbit', 40) * Math.PI) / 180
     const e = (num('pitch', 12) * Math.PI) / 180
@@ -101,6 +116,8 @@ if (views.length > 1) {
 let frameMs = 0
 views.forEach((v, n) => {
   use(v)
+  if (q.has('phase')) state.phase = q.get('phase')
+  rig = createCameraRig()
   pose()
   aim()
   const steps = num('steps', 2)
@@ -122,7 +139,7 @@ views.forEach((v, n) => {
         hero.airborne = t > 0
         if (t > 0) hero.position.y += 9 * t * (1 - t * 0.2)
       }
-      aim()
+      aim(1 / 60)
       view.update(state, 1 / 60)
     } else view.update(state, 0)
     if (i === steps - 1 || q.has('every')) {

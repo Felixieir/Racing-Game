@@ -22,6 +22,9 @@ const C = {
 }
 export const FINISH = C
 
+// spokes without bevels, set while coarse levels of `lean` wheels are built
+let plain = false
+
 /** One spoke as a bevelled beam following fn(t) = { r, a, w, z, h }. */
 function beam(steps, fn) {
   const g = new Geo()
@@ -33,10 +36,10 @@ function beam(steps, fn) {
       const q = a + Math.asin(clamp(off / Math.max(r, 0.01), -0.9, 0.9))
       return [x - depth, Math.cos(q) * r, Math.sin(q) * r]
     }
-    rings.push([at(-w * 1.05, h), at(-w, b * 1.2), at(-w + b, 0), at(w - b, 0), at(w, b * 1.2), at(w * 1.05, h)])
+    rings.push(plain ? [at(-w * 1.05, h), at(-w, 0), at(w, 0), at(w * 1.05, h)] : [at(-w * 1.05, h), at(-w, b * 1.2), at(-w + b, 0), at(w - b, 0), at(w, b * 1.2), at(w * 1.05, h)])
   }
   // separate strips keep the bevels crisp
-  for (let e = 0; e < 5; e++) {
+  for (let e = 0; e < rings[0].length - 1; e++) {
     const base = g.nv
     for (let i = 0; i <= steps; i++) {
       for (const p of [rings[i][e], rings[i][e + 1]]) g.v(p[0], p[1], p[2], 0, 0, 0, i / steps, e / 5)
@@ -154,13 +157,14 @@ export const RIM_STYLES = Object.keys(RIMS)
 
 /**
  * spec: { r, w, rim (radius of the rim), style, finish, accent, disc, ceramic, center }
+ * lean (set by `lean` designs): fewer segments, simplified tread and backside.
  * Returns the spinning assembly for the right hand side (outer face +x), centred on the hub.
  */
 export function buildWheel(spec, lod = 0) {
   const b = new Bucket()
-  const { r, w } = spec
+  const { r, w, lean } = spec
   const R = spec.rim ?? r * 0.735
-  const seg = [64, 36, 20][lod] ?? 14
+  const seg = (lean ? [56, 26, 14, 10] : [64, 36, 20])[lod] ?? 14
   const h = w / 2
   const f = h - 0.012
   const side = (1 - R / r) * r
@@ -173,8 +177,9 @@ export function buildWheel(spec, lod = 0) {
     [dir * (h - 0.008), R + side * 0.82],
     [dir * (h - 0.022), r - 0.006]
   ]
-  const wallProfile = sw(1)
-  const inner = sw(-1).reverse()
+  const thinner = (p, keep) => (lean && lod > 0 ? p.filter((_, i) => keep.includes(i)) : p)
+  const wallProfile = thinner(sw(1), lod > 1 ? [0, 5] : [0, 2, 4, 5])
+  const inner = lean ? sw(-1).filter((_, i) => i === 0 || i === 3 || i === 5).reverse() : sw(-1).reverse()
   const g1 = lathe(wallProfile.slice().reverse(), seg)
   // v runs from tread to rim, the pattern expects 0 at the rim
   for (let i = 0; i < g1.nv; i++) {
@@ -186,38 +191,44 @@ export function buildWheel(spec, lod = 0) {
   const tw = h - 0.022
   let tread = []
   if (lod === 0) {
-    const grooves = spec.slick ? [] : [-0.55, -0.19, 0.19, 0.55]
+    const grooves = spec.slick ? [] : lean ? [-0.42, 0.42] : [-0.55, -0.19, 0.19, 0.55]
     tread.push([-tw, r - 0.006], [-tw + 0.012, r - 0.001])
     for (const k of grooves) {
       const c = k * tw
       tread.push([c - 0.006, r, true], [c - 0.0045, r - 0.008, true], [c + 0.0045, r - 0.008, true], [c + 0.006, r, true])
     }
     tread.push([tw - 0.012, r - 0.001], [tw, r - 0.006])
-  } else tread = [[-tw, r - 0.006], [-tw * 0.8, r], [tw * 0.8, r], [tw, r - 0.006]]
+  } else tread = lean && lod > 1 ? [[-tw, r - 0.002], [tw, r - 0.002]] : [[-tw, r - 0.006], [-tw * 0.8, r], [tw * 0.8, r], [tw, r - 0.006]]
   b.add(lathe(tread, seg), spec.slick ? C.rubber : C.tread)
   // barrel and lip
   const main = C[spec.finish] || C.silver
   const accent = C[spec.accent] || main
-  b.add(
-    lathe(
-      [
-        [-h + 0.02, R + 0.004],
-        [-h + 0.02, R - 0.012],
-        [-h * 0.3, R - 0.03],
-        [f - 0.05, R - 0.03],
-        [f - 0.02, R - 0.014],
-        [f - 0.003, R - 0.009],
-        [f + 0.004, R - 0.002],
-        [f, R + 0.005]
-      ].reverse(),
-      seg
-    ),
-    lod > 1 ? main : { ...accent }
-  )
+  const barrel = [
+    [-h + 0.02, R + 0.004],
+    [-h + 0.02, R - 0.012],
+    [-h * 0.3, R - 0.03],
+    [f - 0.05, R - 0.03],
+    [f - 0.02, R - 0.014],
+    [f - 0.003, R - 0.009],
+    [f + 0.004, R - 0.002],
+    [f, R + 0.005]
+  ]
+  b.add(lathe(thinner(barrel, lod > 1 ? [3, 6] : [2, 4, 6, 7]).reverse(), seg), lod > 1 ? main : { ...accent })
   const hub = f - (spec.dish ?? 0.05)
+  if (lean && lod > 1) {
+    // from afar: flat spokes in front of the brake disc, or one plain face
+    const dark = { color: main.color.map(c => c * 0.3), rough: 0.5, metal: 0.6 }
+    b.add(lathe([[f - 0.05, R - 0.03], [f - 0.05, 0]], seg), lod > 2 ? { color: main.color.map(c => c * 0.55), rough: 0.4, metal: 0.8 } : dark)
+    plain = true
+    if (lod < 3) for (const [g] of (RIMS[spec.style] || RIMS.split5)(R, f, hub, 1)) b.add(topFaces(g), main)
+    plain = false
+    return b
+  }
   if (lod < 3) {
     const design = RIMS[spec.style] || RIMS.split5
-    for (const [g, role] of design(R, f, hub, [7, 4, 2][lod] ?? 2)) b.add(g, role === 'accent' ? accent : main)
+    plain = !!lean && lod > 0
+    for (const [g, role] of design(R, f, hub, (lean ? [6, 2] : [7, 4, 2])[lod] ?? 2)) b.add(g, role === 'accent' ? accent : main)
+    plain = false
   }
   // hub, lug nuts or centre lock
   b.add(lathe([[hub - 0.05, 0.075], [hub - 0.012, 0.07], [hub + 0.004, 0.058], [hub + 0.007, 0.036]], Math.max(12, seg >> 1)), main)
@@ -239,9 +250,22 @@ export function buildWheel(spec, lod = 0) {
   b.add(lathe([[dx - 0.015, dr * 0.58], [dx - 0.015, dr]], Math.max(16, seg >> 1)), face)
   if (lod < 2) b.add(lathe([[dx + 0.013, dr * 0.6], [dx + 0.03, dr * 0.52], [dx + 0.05, 0.075]], seg >> 1), C.hat)
   // backing plate hides the hollow barrel from inside
-  b.add(lathe([[-h + 0.034, R - 0.028], [-h + 0.034, 0.02]], 24), C.dark)
-  if (lod < 2) b.add(lathe([[-h + 0.03, 0.02], [-h + 0.03, R - 0.028]], 24), C.dark)
+  const back = lean && lod ? 12 : 24
+  b.add(lathe([[-h + 0.034, R - 0.028], [-h + 0.034, 0.02]], back), C.dark)
+  if (lod < 2) b.add(lathe([[-h + 0.03, 0.02], [-h + 0.03, R - 0.028]], back), C.dark)
   return b
+}
+
+/** Keeps only the outward facing strips of rim spokes. */
+function topFaces(g) {
+  const out = new Geo()
+  for (let i = 0; i < g.ni; i += 3) {
+    const t = [g.idx[i], g.idx[i + 1], g.idx[i + 2]]
+    if (t.every(v => g.nor[v * 3] < 0.6)) continue
+    const q = t.map(v => out.v(...[0, 1, 2].map(k => g.pos[v * 3 + k]), 1, 0, 0))
+    out.tri(...q)
+  }
+  return out
 }
 
 /** Calipers and hubs do not spin. Right hand side, sits behind the axle. */

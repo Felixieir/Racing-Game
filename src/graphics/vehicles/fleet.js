@@ -15,6 +15,10 @@ export function createFleet(ctx, { path, world, shadows, lighting }) {
   const order = []
   const lightScale = 1 / lighting.exposure
   const matrix = new THREE.Matrix4()
+  const m4 = new THREE.Matrix4()
+  const turn = new THREE.Quaternion()
+  const euler = new THREE.Euler()
+  const one = new THREE.Vector3(1, 1, 1)
   const v = new THREE.Vector3()
   const d = new THREE.Vector3()
   const live = new Set()
@@ -107,6 +111,14 @@ void main() {
     }
   }
 
+  /** true while the camera sits in the cabin of the car. */
+  function inside(car, s, cam) {
+    const b = car.design
+    m4.compose(v.set(finite(s.position?.x), finite(s.position?.y), finite(s.position?.z)), turn.setFromEuler(euler.set(finite(s.pitch), finite(s.yaw), finite(s.roll), 'YXZ')), one).invert()
+    v.copy(cam).applyMatrix4(m4)
+    return Math.abs(v.x) < b.width * 0.42 && v.y > 0.25 && v.y < b.height && Math.abs(v.z) < b.length * 0.33
+  }
+
   const fleet = {
     cars,
     order,
@@ -150,10 +162,10 @@ void main() {
         // dirt builds up with speed on dusty or wet ground
         const rate = (world.surface?.dirt ?? 0.004) * Math.min(Math.abs(finite(s.speed)) / 40, 1.4)
         car.dirt = clamp(car.dirt + rate * dt * (1 - car.dirt), 0, world.surface?.dirtMax ?? 0.6)
-        if (ctx.rows) {
+        if (path && (ctx.rows || ctx.roadMirror)) {
           const r = path.project(px, pz, rel)
           const here = path.at(r.s, spot)
-          car.uniforms.uCarRow.value.set(r.s, r.lateral, r.y, ctx.rows.share ? ctx.rows.share(r.s, r.lateral) : 1)
+          car.uniforms.uCarRow.value.set(r.s, r.lateral, r.y, ctx.rows ? (ctx.rows.share ? ctx.rows.share(r.s, r.lateral) : 1) : 0)
           car.uniforms.uCarDir.value.set(here.fx, here.fz, px, pz)
         }
         const lamps = clamp(Math.max(lighting.headlights, 1 - car.sky * 1.6), 0, 1)
@@ -163,7 +175,7 @@ void main() {
           headlights: lamps,
           lightScale,
           player,
-          cockpit: distance < 1.15,
+          cockpit: distance < 3 && inside(car, s, cam),
           roughness: world.surface?.roughness ?? 0.25
         })
         car.root.updateMatrixWorld(true)

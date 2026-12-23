@@ -227,6 +227,7 @@ export function createCar(ctx, garage, id) {
     // --- surface state
     u.uCarA.value.set(car.dirt, sat(finite(s.damage)), smooth(8, 34, Math.abs(speed)), sat((finite(s.rpm, 900) - 700) / 7800))
     u.uCarB.value.set(Math.abs(speed), env.time, car.plate, 0)
+    u.uPaint.value.w = env.cockpit ? 1 : 0
     car.setColor(s.color)
   }
   car.dispose = () => {

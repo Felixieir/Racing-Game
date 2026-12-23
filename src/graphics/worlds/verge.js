@@ -108,7 +108,7 @@ export function createVerge(ctx, land, { material, paint, kit, barrier, stone = 
       }
       for (let i = 0; i < n - 1; i++) {
         const mid = (S[from + i] + S[from + i + 1]) / 2
-        if (land.covered(mid, 0.01) > 0.5) continue
+        if (land.covered(mid, 0.01) > 0.5 || land.spanned(mid, 0.01) > 0.5) continue
         for (let k = 0; k < COLS - 1; k++) {
           const a = base + i * COLS + k
           const b = a + 1
@@ -274,7 +274,7 @@ function buildBarriers(land, kit, barrier, posts, stone) {
     }
     if (posts) {
       for (let s = 12; s < path.length - 6; s += 25) {
-        if (type(s) !== 'none' || land.covered(s, 0.01) > 0.4) continue
+        if (type(s) !== 'none' || land.covered(s, 0.01) > 0.4 || land.spanned(s) > 0) continue
         const m = at(s, sg, 0.75, 0.42)
         kit.add(box(0.11, 0.95, 0.09, 0.02), { color: [0.72, 0.72, 0.7], rough: 0.5 }, m)
         kit.add(box(0.115, 0.16, 0.1), { color: [0.02, 0.02, 0.02], rough: 0.5 }, M.mul(m, M.t(0, 0.24, 0)))

@@ -25,6 +25,8 @@ export function createContext(THREE, scene, options = {}) {
     shadowTaps: quality.tier.shadowTaps,
     shadowNear: quality.tier.shadowNear,
     headlights: 0,
+    /** polished car parts mirror the road below them. */
+    roadMirror: quality.tier.water > 0,
     /** true once lamps of the world are baked into the light strip texture. */
     strip: false,
     /** true for worlds with baked tree shadows. */
@@ -124,6 +126,9 @@ export function createContext(THREE, scene, options = {}) {
     uAxRowA: v4(12, 7, 1, 0.2),
     uAxRowB: v4(4, 2, 0.06, 0),
     uAxRowC: v3(0, 0, 0),
+    uAxRoadA: v4(9, 8.65, 0.08, 0),
+    uAxRoadC: v3(0.02, 0.02, 0.02),
+    uAxRoadS: v3(0.05, 0.05, 0.05),
     uAxHeadP: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     uAxHeadD: { value: [new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7)] }
   }

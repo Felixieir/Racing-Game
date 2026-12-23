@@ -2,7 +2,7 @@
 // the greenhouse. Vehicle space: front -z, right +x, up +y, origin on the ground between
 // the axles (see CONTRACT.md).
 import { clamp, curve, lerp, sat, smooth } from '../core/math.js'
-import { catmullClark, creaseKey, quadsToGeo } from '../core/geo.js'
+import { catmullClark, creaseKey, Geo, quadsToGeo } from '../core/geo.js'
 
 /**
  * Open bottom box lattice, mirrored across x = 0. place(i, j, k) is asked for i >= 0 only
@@ -66,7 +66,118 @@ export function boxCage(I, J, K, place, sharp = null) {
 }
 
 export function smoothCage(cage, levels) {
-  return quadsToGeo(catmullClark(cage.verts, cage.quads, levels, 5, cage.creases))
+  const fine = catmullClark(cage.verts, cage.quads, levels, 5, cage.creases)
+  const g = quadsToGeo(fine)
+  g.quads = fine.quads
+  return g
+}
+
+/**
+ * Adaptive right half (x >= 0) of a smoothed cage. The subdivision levels form a quad tree;
+ * faces merge while the surface stays within `tol` metres and normals within `bend` radians.
+ * `slide` also limits the drift along the surface, needed where cuts are made in (s, v).
+ */
+export function thin(g, levels, tol, bend = 0.03, slide = Infinity) {
+  const { quads, pos, nor, uv } = g
+  // vertex c of face q on level l; children keep the corner of their parent as vertex 0
+  const vert = (l, q, c) => {
+    for (; l < levels; l++) {
+      q = q * 4 + c
+      c = 0
+    }
+    return quads[q * 4 + c]
+  }
+  const limit = Math.cos(bend)
+  const drift = (m, a, b) => {
+    const p = m * 3
+    const i = a * 3
+    const j = b * 3
+    const dx = pos[p] - (pos[i] + pos[j]) / 2
+    const dy = pos[p + 1] - (pos[i + 1] + pos[j + 1]) / 2
+    const dz = pos[p + 2] - (pos[i + 2] + pos[j + 2]) / 2
+    const nx = nor[p]
+    const ny = nor[p + 1]
+    const nz = nor[p + 2]
+    const h = Math.abs(dx * nx + dy * ny + dz * nz)
+    if (h > tol) return h
+    const t = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - h * h))
+    // open edges keep their outline
+    if (t > (uv[m * 2 + 1] < 1e-6 ? tol : slide)) return Infinity
+    const ex = nor[i] + nor[j]
+    const ey = nor[i + 1] + nor[j + 1]
+    const ez = nor[i + 2] + nor[j + 2]
+    return ex * nx + ey * ny + ez * nz < limit * Math.hypot(ex, ey, ez) ? Infinity : h
+  }
+  const roots = quads.length / 4 / 4 ** levels
+  const error = []
+  for (let l = levels - 1; l >= 0; l--) {
+    const n = roots * 4 ** l
+    const e = new Float32Array(n)
+    const finer = error[l + 1]
+    for (let q = 0; q < n; q++) {
+      let sum = 0
+      if (finer) sum = Math.max(finer[q * 4], finer[q * 4 + 1], finer[q * 4 + 2], finer[q * 4 + 3])
+      if (sum <= tol) {
+        const c = [0, 1, 2, 3].map(k => vert(l, q, k))
+        let own = 0
+        for (let k = 0; k < 4 && own <= tol; k++) own = Math.max(own, drift(vert(l + 1, q * 4 + k, 1), c[k], c[(k + 1) & 3]))
+        if (own <= tol) {
+          const m = vert(l + 1, q * 4, 2)
+          own = Math.max(own, Math.min(drift(m, c[0], c[2]), drift(m, c[1], c[3])))
+        }
+        sum += own
+      }
+      e[q] = sum
+    }
+    error[l] = e
+  }
+  const leaves = []
+  const used = new Uint8Array(g.nv)
+  const visit = (l, q) => {
+    if (l < levels && error[l][q] > tol) {
+      for (let c = 0; c < 4; c++) visit(l + 1, q * 4 + c)
+      return
+    }
+    leaves.push(l, q)
+    for (let c = 0; c < 4; c++) used[vert(l, q, c)] = 1
+  }
+  for (let q = 0; q < roots; q++) if (pos[vert(0, q, 0) * 3] + pos[vert(0, q, 1) * 3] + pos[vert(0, q, 2) * 3] + pos[vert(0, q, 3) * 3] > 1e-3) visit(0, q)
+  const out = new Geo(leaves.length, leaves.length * 4)
+  const map = new Int32Array(g.nv).fill(-1)
+  const add = i => (map[i] < 0 ? (map[i] = out.v(Math.max(0, pos[i * 3]), pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1])) : map[i])
+  // vertices of finer neighbours between corner e and e + 1
+  const between = (l, q, e, list) => {
+    if (l >= levels) return
+    const m = vert(l + 1, q * 4 + e, 1)
+    if (!used[m]) return
+    between(l + 1, q * 4 + e, 0, list)
+    list.push(m)
+    between(l + 1, q * 4 + ((e + 1) & 3), 3, list)
+  }
+  const gap = (a, b) => (pos[a * 3] - pos[b * 3]) ** 2 + (pos[a * 3 + 1] - pos[b * 3 + 1]) ** 2 + (pos[a * 3 + 2] - pos[b * 3 + 2]) ** 2
+  for (let i = 0; i < leaves.length; i += 2) {
+    const l = leaves[i]
+    const q = leaves[i + 1]
+    const ring = []
+    let hang = 0
+    for (let e = 0; e < 4; e++) {
+      ring.push(vert(l, q, e))
+      const n = ring.length
+      between(l, q, e, ring)
+      if (ring.length > n) hang = n
+    }
+    const n = ring.length
+    if (n === 4) {
+      const k = gap(ring[0], ring[2]) <= gap(ring[1], ring[3]) ? 0 : 1
+      out.quad(add(ring[k]), add(ring[k + 1]), add(ring[k + 2]), add(ring[(k + 3) & 3]))
+    } else if (n === 5) {
+      for (let k = 1; k < 4; k++) out.tri(add(ring[hang]), add(ring[(hang + k) % 5]), add(ring[(hang + k + 1) % 5]))
+    } else {
+      const m = add(vert(l + 1, q * 4, 2))
+      for (let k = 0; k < n; k++) out.tri(m, add(ring[k]), add(ring[(k + 1) % n]))
+    }
+  }
+  return out
 }
 
 const c = knots => (typeof knots === 'number' ? () => knots : typeof knots === 'function' ? knots : curve(knots))

@@ -2,19 +2,13 @@
 // the road, cars additionally mirror the periodic lamp rows analytically.
 import { clamp } from './math.js'
 
-/** GLSL for materials of cars: course coordinates come from per car uniforms. */
+/** GLSL for materials of cars, needs ROAD (core/mirror.js) for the course coordinates. */
 export const ROWS = /* glsl */ `
 uniform vec4 uAxRowA; // period, height, half length, half width of a lamp
 uniform vec4 uAxRowB; // lateral position of the outer rows, count of rows, softness, strength
 uniform vec3 uAxRowC; // lamp radiance
-uniform vec4 uCarRow; // course position of the car: s, lateral, ground height, share of lamp light
-uniform vec4 uCarDir; // forward xz, position xz
 uniform sampler2D uAxStrip;
 uniform vec4 uAxStripP;
-vec3 axRowLocal(vec3 w) {
-  vec2 d = w.xz - uCarDir.zw;
-  return vec3(uCarRow.y + dot(d, vec2(-uCarDir.y, uCarDir.x)), w.y - uCarRow.z, uCarRow.x + dot(d, uCarDir.xy));
-}
 vec3 axRowLight(vec3 q) {
   float k = abs(q.x) / uAxStripP.y;
   return textureLod(uAxStrip, vec2(q.z * uAxStripP.x, q.x / uAxStripP.y * 0.5 + 0.5), 0.0).rgb * uAxStripP.z * (1.0 - smoothstep(0.9, 1.6, k));

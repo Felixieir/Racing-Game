@@ -2,10 +2,13 @@
 // variation against tiling, distance simplification, wetness and snow.
 import { cached, terrainLayer, TERRAIN_LAYER_SIZE as L } from '../core/texgen.js'
 import { shaderMaterial } from '../core/shaderlib.js'
+import { WASH } from './water.js'
 
 /**
  * layers: five [builder, seed, palette] entries: base, second, loose, rock, top (snow).
  * scales: metres per repetition of each layer.
+ * shore: { level, reach } makes the top layer a beach: wet sand and the wash of the waves
+ * above the water level.
  */
 export function createSurface(ctx, options) {
   const { THREE } = ctx
@@ -16,6 +19,7 @@ export function createSurface(ctx, options) {
     forest: [0.02, 0.034, 0.018], // colour of distant tree cover
     snowline: 1e5,
     tint: [1, 1, 1],
+    shore: null,
     ...options
   }
   const key = o.layers.map(l => l.flat().join('.')).join('|')
@@ -43,13 +47,14 @@ export function createSurface(ctx, options) {
     uForest: { value: new THREE.Vector4(...o.forest, o.snowline) },
     uTintS: { value: new THREE.Vector3(...o.tint) }
   }
+  if (o.shore) uniforms.uShore = { value: new THREE.Vector2(o.shore.level, o.shore.reach ?? 1) }
   const material = ctx.own(
     shaderMaterial(ctx, {
       surface: true,
       shadow: true,
       head: true,
       uniforms,
-      defines: ctx.quality.tier.shadowTaps > 1 ? { FINE: 1 } : {},
+      defines: { ...(ctx.quality.tier.shadowTaps > 1 ? { FINE: 1 } : {}), ...(o.shore ? { SHORE: 1 } : {}) },
       vertex: /* glsl */ `
 attribute vec4 aW;
 attribute vec4 aVis;
@@ -73,6 +78,10 @@ uniform sampler2DArray uLayA, uLayN;
 uniform vec4 uScaleA, uScaleB, uForest;
 uniform vec3 uMean[5];
 uniform vec3 uTintS;
+#ifdef SHORE
+${WASH}
+uniform vec2 uShore;
+#endif
 vec4 gAlb; vec4 gNrm;
 float gTurn = 0.0;
 void layer(float i, vec2 uv, vec2 dx, vec2 dy) {
@@ -171,6 +180,18 @@ void main() {
   float wet = uAxWet.x * (1.0 - snow);
   alb *= 1.0 - wet * 0.45;
   rough = mix(rough, rough * 0.62, wet);
+  #ifdef SHORE
+    alb *= 1.0 - uAxWet.x * snow * 0.42;
+    float above = w.y - uShore.x;
+    if (above < 1.6 * uShore.y) {
+      // sand keeps the water of the last waves, the wash itself runs across it as a thin film
+      vec3 q = axWash(w.xz, above / uShore.y, uAxTime);
+      q *= mix(0.4, 1.0, snow);
+      alb = mix(alb * (1.0 - 0.5 * q.x), vec3(0.72), q.z);
+      rough = mix(mix(rough, 0.3, q.x * snow), mix(0.12, 0.8, q.z), max(q.y, q.z));
+      n = normalize(mix(n, N, q.x * 0.75));
+    }
+  #endif
   vec3 c = axShade(w, n, alb, clamp(rough, 0.2, 1.0), mix(0.03, 0.05, wet), vec2(vVis.x, vVis.y * ao), vec3(0.0));
   gl_FragColor = vec4(axTone(axFog(c, w)), 1.0);
   #include <colorspace_fragment>

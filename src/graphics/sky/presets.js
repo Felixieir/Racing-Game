@@ -16,6 +16,7 @@ const BASE = {
   sunTint: [1, 1, 1],
   skyTint: [1, 1, 1],
   groundAlbedo: [0.16, 0.17, 0.12],
+  roadAlbedo: [0.105, 0.106, 0.11],
   overcast: 0,
   overcastLevel: 0.6,
   overcastTint: [0.92, 0.97, 1.05],

@@ -29,6 +29,14 @@ export function createView(THREE, scene, options = {}) {
     live = { path, theme, lighting, sky, shadows }
     live.world = theme.build({ ctx, path, state, lighting, sky, shadows, theme })
     sky.environment?.(live.world.horizon?.(sky))
+    if (theme.studio) ctx.roadMirror = false
+    else {
+      const { uAxRoadA, uAxRoadC, uAxRoadS, uAxUp, uAxSunCol } = ctx.u
+      const albedo = lighting.roadAlbedo
+      uAxRoadA.value.set(path.half, path.half - 0.35, 0.08, 1)
+      uAxRoadC.value.copy(uAxUp.value).multiply({ x: albedo[0], y: albedo[1], z: albedo[2] })
+      uAxRoadS.value.copy(uAxSunCol.value).multiply({ x: albedo[0], y: albedo[1], z: albedo[2] }).multiplyScalar(Math.max(lighting.sunDir[1], 0) / Math.PI)
+    }
     live.fleet = createFleet(ctx, live)
     live.fx = createEffects(ctx, live)
     // everything essential is finished before the first picture, the rest streams in

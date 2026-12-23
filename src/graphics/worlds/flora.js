@@ -7,7 +7,8 @@ import { cached, normalize, tileFbm } from '../core/texgen.js'
 const CELL = 256
 const COLS = 4
 const ROWS = 2
-export const LEAF = { spruce: 0, larch: 1, leaves: 2, bark: 3, grass: 4, flowers: 5, palm: 6, shrub: 7 }
+// slots are shared by foliage that never grows in the same world
+export const LEAF = { spruce: 0, larch: 1, leaves: 2, bark: 3, grass: 4, flowers: 5, palm: 6, shrub: 7, fan: 0, agave: 1, rings: 2, needle: 4, blossom: 5 }
 
 class Sheet {
   constructor(size) {
@@ -177,6 +178,85 @@ const PAINT = {
     }
     s.stroke(0, mid, S - 12, mid, 5, 2, [0.42, 0.4, 0.2])
   },
+  /** Fan palm leaf: stalk from the left edge, blades radiate from its end and split at the tips. */
+  fan(s, rand) {
+    const S = s.size
+    const mid = S / 2
+    const c0 = 66
+    for (const pass of [0, 1]) {
+      for (let i = 0; i < 38; i++) {
+        const t = (i + 0.5) / 38
+        const a = lerp(-1.62, 1.62, pass ? t : (i * 0.618) % 1)
+        const l = Math.min(S - c0 - 8, (mid - 5) / Math.max(0.1, Math.abs(Math.sin(a)))) * (0.86 + rand() * 0.14) * lerp(1, 0.72, Math.abs(a) / 1.62)
+        const c = mixc([0.12, 0.19, 0.07], [0.46, 0.52, 0.22], sat(rand() * 0.6 + pass * 0.3))
+        const [x, y] = [c0 + Math.cos(a) * l * 0.66, mid + Math.sin(a) * l * 0.66]
+        s.stroke(c0, mid, x, y, pass ? 3 : 9, pass ? 6 : 12, c)
+        for (const d of [-0.09, 0.09]) s.stroke(x, y, c0 + Math.cos(a + d) * l, mid + Math.sin(a + d) * l, 5, 0.8, shade(c, 1.12))
+      }
+    }
+    s.stroke(0, mid, c0 + 12, mid, 6, 4, [0.4, 0.4, 0.2])
+  },
+  /** Bark of palms: pale, with the scars of old leaves as rings. */
+  rings(s, rand) {
+    const S = s.size
+    s.a.fill(1)
+    const f = normalize(tileFbm(S, 8, 5, 0.6, 77))
+    for (let i = 0; i < S * S; i++) s.rgb.set(mixc([0.3, 0.26, 0.21], [0.56, 0.51, 0.43], f[i]), i * 3)
+    for (let y = 0; y < S; y += 9 + rand() * 9) {
+      const c = shade([0.33, 0.28, 0.22], 0.5 + rand() * 0.6)
+      let py = y
+      for (let x = 0; x < S; x += 16) {
+        const ny = y + (rand() - 0.5) * 5
+        s.stroke(x, py, x + 16, ny, 1.4 + rand() * 1.8, 1.4, c)
+        py = ny
+      }
+    }
+    for (let i = 0; i < 120; i++) {
+      const [x, y] = [rand() * S, rand() * S]
+      s.stroke(x, y, x + (rand() - 0.5) * 3, y + 6 + rand() * 16, 1.4, 0.6, shade([0.4, 0.35, 0.29], 0.45 + rand()))
+    }
+  },
+  /** One fleshy blade with pale margins, tip to the right. */
+  agave(s) {
+    const S = s.size
+    const mid = S / 2
+    for (let i = 0; i <= 60; i++) {
+      const q = (i / 60) * 2 - 1
+      const k = Math.abs(q)
+      const x1 = lerp(S - 8, S * 0.3, k ** 1.9)
+      const c = mixc(mixc([0.27, 0.37, 0.31], [0.44, 0.55, 0.47], 1 - k * 1.1), [0.66, 0.66, 0.42], smooth(0.7, 0.82, k))
+      s.stroke(0, mid + q * S * 0.27, x1, mid + q * S * 0.03, 6, 2.4, c)
+    }
+    s.stroke(S - 26, mid, S - 3, mid, 4, 1, [0.16, 0.1, 0.06])
+  },
+  /** Bundles of needles for pines and cypresses. */
+  needle(s, rand) {
+    const S = s.size
+    for (let i = 0; i < 120; i++) {
+      const t = i / 120
+      const b = rand() * TAU
+      const r = Math.sqrt(rand()) * S * 0.36
+      const x = S / 2 + Math.cos(b) * r
+      const y = S / 2 + Math.sin(b) * r
+      const base = mixc([0.055, 0.085, 0.045], [0.25, 0.32, 0.14], sat(t * 0.8 + rand() * 0.25))
+      for (let k = 0; k < 17; k++) {
+        const a = b + (rand() - 0.5) * 3.4
+        const l = 15 + rand() * 15
+        s.stroke(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l, 2.6, 0.9, shade(base, 0.75 + rand() * 0.5))
+      }
+    }
+  },
+  /** Bougainvillea: papery bracts over a few green leaves. */
+  blossom(s, rand) {
+    const S = s.size
+    for (let i = 0; i < 420; i++) {
+      const a = rand() * TAU
+      const r = Math.sqrt(rand()) * S * 0.42
+      const t = i / 420
+      const c = rand() < 0.42 ? mixc([0.12, 0.19, 0.07], [0.36, 0.44, 0.2], rand()) : mixc([0.38, 0.05, 0.2], [0.82, 0.25, 0.48], sat(t * 0.6 + rand() * 0.4))
+      s.leaf(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r, a + (rand() - 0.5) * 2.6, 9 + rand() * 7, 9 + rand() * 4, c)
+    }
+  },
   shrub(s, rand) {
     const S = s.size
     for (let i = 0; i < 46; i++) {
@@ -333,7 +413,7 @@ class Plant {
     this.idx.push(a, b, c, a, c, d)
   }
   /** Tapered trunk through points [x, y, z, radius]. */
-  trunk(path, sides = 6, repeat = 0.35, ao = [0.45, 0.8]) {
+  trunk(path, sides = 6, repeat = 0.35, ao = [0.45, 0.8], cell = 'bark') {
     let row = null
     let along = 0
     path.forEach((p, i) => {
@@ -342,7 +422,7 @@ class Plant {
       for (let k = 0; k <= sides; k++) {
         const a = (k / sides) * TAU
         const n = [Math.cos(a), 0.05, Math.sin(a)]
-        next.push(this.v([p[0] + n[0] * p[3], p[1], p[2] + n[2] * p[3]], n, uvOf('bark', (k / sides) * 0.98, (along * repeat) % 1), lerp(ao[0], ao[1], i / (path.length - 1)), p[1] / 20))
+        next.push(this.v([p[0] + n[0] * p[3], p[1], p[2] + n[2] * p[3]], n, uvOf(cell, (k / sides) * 0.98, (along * repeat) % 1), lerp(ao[0], ao[1], i / (path.length - 1)), p[1] / 20))
       }
       if (row) for (let k = 0; k < sides; k++) this.quad(row[k], next[k], next[k + 1], row[k + 1])
       row = next
@@ -440,7 +520,7 @@ export const PLANTS = {
   broad: {
     cells: ['leaves', 'bark'],
     aspect: 1,
-    build(rand, { crown = 0.34, base = 0.62, clusters = 34, flat = 0.82, trunk = 0.026 } = {}) {
+    build(rand, { crown = 0.34, base = 0.62, clusters = 34, flat = 0.82, trunk = 0.026, cell = 'leaves' } = {}) {
       const p = new Plant()
       p.trunk([[0, -0.02, 0, trunk], [0.01, 0.2, 0, trunk * 0.72], [0.02, base * 0.75, 0.01, trunk * 0.5], [0, base + 0.12, 0, trunk * 0.16]], 6, 3)
       for (let b = 0; b < 5; b++) {
@@ -470,7 +550,7 @@ export const PLANTS = {
           const q = [0, 1, 2].map(j => c[j] + (x[j] * u + y[j] * w) * s)
           const o = [q[0], (q[1] - base) / flat, q[2]]
           const depth = Math.hypot(...o) / crown
-          return p.v(q, [o[0] * 1.4, o[1] + 0.12, o[2] * 1.4], uvOf('leaves', u * 0.5 + 0.5, w * 0.5 + 0.5), smooth(0.1, 1.15, depth) * lerp(0.62, 1, sat((q[1] - base + crown) / (2 * crown))), q[1])
+          return p.v(q, [o[0] * 1.4, o[1] + 0.12, o[2] * 1.4], uvOf(cell, u * 0.5 + 0.5, w * 0.5 + 0.5), smooth(0.1, 1.15, depth) * lerp(0.62, 1, sat((q[1] - base + crown) / (2 * crown))), q[1])
         })
         p.quad(...vs)
       }
@@ -536,6 +616,72 @@ export const PLANTS = {
       }
       return p
     }
+  },
+  /** Tall slender fan palm with a skirt of dry leaves. */
+  fanPalm: {
+    cells: ['fan', 'rings', 'bark'],
+    aspect: 0.5,
+    build(rand) {
+      const p = new Plant()
+      const [lx, lz] = [(rand() - 0.5) * 0.09, (rand() - 0.5) * 0.09]
+      const path = [[0, 0.019], [0.05, 0.0135], [0.3, 0.0112], [0.6, 0.0098], [0.87, 0.0092]].map(([y, r]) => [lx * y * y, y - 0.015, lz * y * y, r])
+      p.trunk(path, 7, 5, [0.6, 0.85], 'rings')
+      const [tx, ty, tz] = path[4]
+      p.trunk([[tx, ty - 0.13, tz, 0.017], [tx, ty - 0.08, tz, 0.031], [tx, ty - 0.02, tz, 0.029], [tx, ty + 0.012, tz, 0.008]], 7, 9, [0.3, 0.55])
+      const n = 34
+      for (let k = 0; k < n; k++) {
+        const t = k / (n - 1)
+        const a = k * 2.39996 + rand() * 0.3
+        const lift = lerp(1.35, -1.05, Math.pow(t, 0.85)) + (rand() - 0.5) * 0.24
+        const l = 0.156 * (0.88 + rand() * 0.24) * lerp(0.86, 1, t)
+        const [dx, dz] = [Math.cos(a), Math.sin(a)]
+        const at = q => [tx + dx * l * q * Math.cos(lift), ty + l * (Math.sin(lift) * q - 0.32 * q * q), tz + dz * l * q * Math.cos(lift)]
+        frond(p, [at(0.04), at(0.5), at(1)], 0.07, 'fan', { fold: 0.34, up: Math.abs(lift) > 1.2 ? [dx, 0.4, dz] : [0, 1, 0], radial: [dx * Math.cos(lift), Math.sin(lift) + 0.35, dz * Math.cos(lift)], ao: [lerp(0.55, 0.22, t), lerp(1, 0.6, t)], bend: 0.6 })
+      }
+      return p
+    }
+  },
+  /** Stout date palm with a dense, arching crown. */
+  datePalm: {
+    cells: ['palm', 'rings'],
+    aspect: 1,
+    build(rand) {
+      const p = new Plant()
+      p.trunk([[0, -0.02, 0, 0.05], [0, 0.08, 0, 0.041], [0, 0.4, 0, 0.038], [0, 0.49, 0, 0.055], [0, 0.56, 0, 0.022]], 8, 7, [0.6, 0.6], 'rings')
+      const n = 36
+      for (let k = 0; k < n; k++) {
+        const t = k / (n - 1)
+        const a = k * 2.39996 + rand() * 0.3
+        const lift = lerp(1.42, -0.28, Math.pow(t, 0.9)) + (rand() - 0.5) * 0.16
+        const l = 0.46 * (0.9 + rand() * 0.18)
+        const [dx, dz] = [Math.cos(a), Math.sin(a)]
+        const at = q => [dx * l * q * Math.cos(lift * (1 - q * 0.45)), 0.54 + l * (Math.sin(lift) * q - 0.78 * q * q), dz * l * q * Math.cos(lift * (1 - q * 0.45))]
+        frond(p, [at(0.03), at(0.34), at(0.68), at(1)], 0.068, 'palm', { fold: 0.62, radial: [dx * 0.7, 0.8, dz * 0.7], ao: [0.3, lerp(1, 0.72, t)], bend: 0.45 })
+      }
+      return p
+    }
+  },
+  /** Wind shaped umbrella pine. */
+  pine: { cells: ['needle', 'bark'], aspect: 1, build: rand => PLANTS.broad.build(rand, { cell: 'needle', crown: 0.4, base: 0.71, clusters: 40, flat: 0.42, trunk: 0.021 }) },
+  bougainvillea: { cells: ['blossom', 'bark'], aspect: 1, build: rand => PLANTS.broad.build(rand, { cell: 'blossom', crown: 0.42, base: 0.44, clusters: 30, flat: 0.95, trunk: 0.012 }) },
+  cypress: { cells: ['needle', 'bark'], aspect: 0.5, build: rand => PLANTS.spruce.build(rand, { cell: 'needle', slim: 0.085, whorls: 15, base: 0.03, width: 0.95, core: 1.5 }) },
+  /** Rosette of thick blades. */
+  agave: {
+    cells: ['agave'],
+    aspect: 1,
+    build(rand) {
+      const p = new Plant()
+      for (let k = 0; k < 22; k++) {
+        const t = k / 21
+        const a = k * 2.39996
+        const lift = lerp(1.4, 0.3, Math.sqrt(t)) + (rand() - 0.5) * 0.14
+        const l = lerp(0.46, 0.56, t) * (0.9 + rand() * 0.18)
+        const [dx, dz] = [Math.cos(a), Math.sin(a)]
+        const at = q => [dx * (0.02 + l * q * Math.cos(lift)), l * (Math.sin(lift) * q + 0.1 * q * (1 - q)) - 0.02, dz * (0.02 + l * q * Math.cos(lift))]
+        frond(p, [at(0), at(0.5), at(1)], 0.17, 'agave', { fold: -0.42, up: Math.abs(lift) > 1.2 ? [-dx, 0.3, -dz] : [0, 1, 0], radial: [dx * 0.5, 1, dz * 0.5], ao: [0.3, 1], bend: 0.35 })
+      }
+      return p
+    }
   }
 }
 /** Mean linear colour of the opaque part of an atlas cell. */
@@ -578,8 +724,8 @@ export const plantMesh = (name, seed) =>
 export const impostorAtlas = (entries, cells) =>
   cached('impostor:' + entries.map(e => e.name + e.seed).join(), () => {
     const atlas = foliageAtlas(cells)
-    const W = 1024
     const H = 256
+    const W = Math.max(1024, 2 ** Math.ceil(Math.log2(entries.reduce((n, e) => n + Math.round(H * PLANTS[e.name].aspect), 0))))
     const colour = new Uint8Array(W * H * 4)
     const shape = new Uint8Array(W * H * 4)
     const rects = []
