@@ -411,7 +411,7 @@ void main() {
   if (glow == ${GLOW.start}) {
     // starting lights: uv.x holds the lamp index
     float on = step(uv.x + 0.5, uStart.x) * uStart.y;
-    glowCol = vec3(1.0, 0.02, 0.01) * on * 6.0 + vec3(0.03, 1.0, 0.1) * uStart.z * 5.0 * step(uv.x + 0.5, 90.0);
+    glowCol = vec3(1.0, 0.012, 0.004) * on * 1.7 + vec3(0.02, 1.0, 0.16) * uStart.z * 1.6 * step(uv.x + 0.5, 90.0);
     albedo = vec3(0.03);
   }
   vec3 n = normalize(N + (T * bump.x + B * bump.y) * (1.0 / (1.0 + dist * 0.02)));

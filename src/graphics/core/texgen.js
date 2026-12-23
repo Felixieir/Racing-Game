@@ -292,7 +292,7 @@ const layerBuilders = {
     const broad = normalize(tileFbm(L, 3, 4, 0.5, seed + 5))
     return finish(height, 2.2, 0.92, i => ramp(P, tone[i] * 0.62 + broad[i] * 0.3 + (height[i] - 0.5) * 0.25))
   },
-  forest(seed = 2, palette = [0x1d1a12, 0x2e271a, 0x41371f, 0x564a2c, 0x3f4524]) {
+  forest(seed = 2, palette = [0x2a2519, 0x3d3423, 0x54472b, 0x6a5b38, 0x4c5230]) {
     const P = palette.map(hex)
     const height = normalize(tileFbm(L, 8, 6, 0.55, seed)).map(v => v * 0.5)
     const tone = tileFbm(L, 8, 4, 0.5, seed + 3)

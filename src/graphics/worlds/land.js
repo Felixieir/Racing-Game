@@ -245,7 +245,7 @@ export function createLand(ctx, path, options) {
       for (const t of [14, 34, 80]) top = Math.max(top, (near.at(x + dx * t, z + dz * t) - h) / t)
       sum += 1 - top / Math.sqrt(1 + top * top)
     }
-    return (sum / 6) * (1 - 0.42 * (o.canopy ? o.canopy(x, z, h) : 0))
+    return (sum / 6) * (1 - 0.3 * (o.canopy ? o.canopy(x, z, h) : 0))
   })
   const skyFar = far.like().fill((x, z, i) => {
     const h = far.data[i]

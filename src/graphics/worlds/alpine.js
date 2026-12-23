@@ -6,7 +6,7 @@ import { tiled } from '../core/texgen.js'
 import { createRoad } from '../track/road.js'
 import { createLand, meshLand } from './land.js'
 import { createSurface } from './surface.js'
-import { createPlants, Items } from './scatter.js'
+import { createPlants, createTufts, Items } from './scatter.js'
 import { createShade } from './shade.js'
 import { createKit } from './kit.js'
 import { createVerge } from './verge.js'
@@ -21,7 +21,7 @@ import { createLake, createWaterfall, waterMaterial } from './water.js'
 
 export const alpine = {
   id: 'alpine',
-  lighting: { base: { altitude: 900, groundAlbedo: [0.11, 0.14, 0.08] } },
+  lighting: { base: { altitude: 900, groundAlbedo: [0.11, 0.14, 0.08] }, sunset: { sunElevation: 15, sunAzimuth: 52 } },
   /** Tells the renderer early whether headlights are needed in daylight. */
   tunnels: path => plan(path).tunnels.length > 0,
   build({ ctx, path, lighting, shadows }) {
@@ -171,7 +171,7 @@ export const alpine = {
         items.add(px, y - 0.15, pz, lerp(8.5, 21, Math.pow(size, 0.8)), turn * 6.28, kind, tint, vis[0], vis[1])
       }
     }
-    const plants = createPlants(ctx, items, [{ name: 'spruce', seed: 1 }, { name: 'spruce', seed: 2 }, { name: 'larch', seed: 1 }], { cells: ['spruce', 'larch', 'bark'], shadows, radius: 64 })
+    const plants = createPlants(ctx, items, [{ name: 'spruce', seed: 1 }, { name: 'spruce', seed: 2 }, { name: 'larch', seed: 1 }], { cells: ['spruce', 'larch', 'bark'], shadows, radius: 64, tint: [1.75, 1.75, 1.7] })
     createShade(ctx, land, plants.set)
     timing.trees = performance.now() - t3
     timing.count = plants.count
@@ -263,6 +263,47 @@ export const alpine = {
       createWaterfall(ctx, { path: list, side: [fall.ax, 0, fall.az], visibility: land.light(fall.x - fall.bx * 10, fall.z - fall.bz * 10) })
     }
 
+    // --- grass and flowers next to the road, built during the countdown ---------------------
+    let tufts = null
+    if (ctx.quality.tier.grass > 0) {
+      const sow = function* () {
+        const r = makeRng('tufts')
+        const herbs = new Items()
+        const g = {}
+        const v = [1, 1]
+        const per = 1.25 / ctx.quality.tier.grass
+        let n = 0
+        for (let s = 0; s < path.length; s += 1) {
+          path.at(s, g)
+          for (const side of [-1, 1]) {
+            if (land.covered(s, 0.01) > 0.3) continue
+            const [ox, oz, rx, rz] = [g.x, g.z, g.rx * side, g.rz * side]
+            const wall = Math.abs(land.stepAt(s, side)) > 0.3
+            for (let e = wall ? 2.4 : 1.5; e < 21; e += per * (1 + e * 0.05)) {
+              const q = half + e + (r() - 0.5) * per
+              const j = (r() - 0.5) * 1.3
+              const x = ox + rx * q + g.fx * j
+              const z = oz + rz * q + g.fz * j
+              const [a, b, c, d] = [r(), r(), r(), r()]
+              const wood = canopy(x, z, g.y)
+              if (a > lerp(1, 0.25, wood) * smooth(0.9, 3.4, e + b * 1.6)) continue
+              const f2 = {}
+              const y = land.height(x, z, f2)
+              if (f2.d < half + 1.2 || y < lake + 0.5) continue
+              land.light(x, z, v)
+              const bloom = noise(x / 60 + 0.3, z / 60) > 0.56 && c > 0.72 && e > 3
+              herbs.add(x, y - 0.02, z, 0.62 + b * 0.62, d * 6.28, bloom ? 2 : c > 0.5 ? 1 : 0, a, v[0], v[1])
+            }
+          }
+          if (++n % 12 === 0) yield
+        }
+        yield
+        tufts = createTufts(ctx, herbs, [{ name: 'grass', seed: 1 }, { name: 'grass', seed: 2 }, { name: 'flowers', seed: 1, keep: 0.75 }], { ground: mean[0], radius: 40, capacity: 1700 })
+        timing.tufts = tufts.count
+      }
+      ctx.job(sow(), 2)
+    }
+
     // --- boulders ---------------------------------------------------------------------------
     const stones = []
     const pr = makeRng('alpine-stones')
@@ -300,7 +341,7 @@ export const alpine = {
           const rock = smooth(0.24, 0.46, 1 - up)
           const snow = smooth(560, 760, h) * (1 - rock)
           const wood = canopy(x, z, h) * (1 - rock)
-          return [0, 1, 2].map(c => lerp(lerp(lerp(mean[0][c], [0.014, 0.026, 0.013][c], wood), mean[3][c], rock), mean[4][c], snow))
+          return [0, 1, 2].map(c => lerp(lerp(lerp(mean[0][c], [0.02, 0.034, 0.018][c], wood), mean[3][c], rock), mean[4][c], snow))
         }),
       land,
       tris,
@@ -311,6 +352,7 @@ export const alpine = {
       surface: { dirt: 0.004 },
       update(frame) {
         plants.update(frame.camera)
+        tufts?.update(frame.camera)
         for (const fn of move) fn(frame.time)
         startLights(kit, frame.state)
       }

@@ -94,7 +94,7 @@ export function createSky(ctx, p, theme = {}) {
   // multiple scattering between ground and haze takes some of the blue out of the shadows
   const soften = (c, k) => {
     const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
-    return c.map(v => lerp(v, l, k) * fill)
+    return c.map((v, i) => lerp(v, l, k) * fill * (p.fillTint ? p.fillTint[i] : 1))
   }
   u.uAxUp.value.set(...soften(sky.up, 0.32))
   u.uAxHorizon.value.set(...soften(sky.horizon, 0.4))
@@ -145,6 +145,7 @@ export function createSky(ctx, p, theme = {}) {
       env = buildEnvironment(ctx, p, sky, { envHorizon: relief, envPaint: theme.envPaint }, cover)
       ctx.scene.environment = env
       u.uAxEnv.value = env
+      u.uAxEnvGain.value = 1 / (p.envGain ?? 1)
     },
     update(time) {
       cloud.value.z = time * 0.00035
@@ -172,6 +173,7 @@ export function buildEnvironment(ctx, p, sky, theme, cover) {
   const sx = (s[0] / len) * 0.03
   const sz = (s[2] / len) * 0.03
   const relief = theme.envHorizon
+  const gain = p.envGain ?? 1
   const paint = theme.envPaint
   const field = (x, y) => sampleField(r, N, x, y) * 0.62 + sampleField(g, N, x * 2.7 + 0.31, y * 2.7 + 0.31) * 0.38
   for (let j = 0; j < H; j++) {
@@ -206,9 +208,9 @@ export function buildEnvironment(ctx, p, sky, theme, cover) {
       }
       if (paint) paint(d, L)
       const o = (j * W + i) * 4
-      data[o] = half(clamp(L[0], 0, 80))
-      data[o + 1] = half(clamp(L[1], 0, 80))
-      data[o + 2] = half(clamp(L[2], 0, 80))
+      data[o] = half(clamp(L[0] * gain, 0, 80))
+      data[o + 1] = half(clamp(L[1] * gain, 0, 80))
+      data[o + 2] = half(clamp(L[2] * gain, 0, 80))
       data[o + 3] = 15360
     }
   }

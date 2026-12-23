@@ -96,6 +96,7 @@ export function createContext(THREE, scene, options = {}) {
   ctx.u = {
     uAxSky: { value: null },
     uAxEnv: { value: null },
+    uAxEnvGain: { value: 1 },
     uAxNoise: { value: noiseTex },
     uAxGlyph: { value: ctx.texture(glyphAtlas(), ATLAS.size, ATLAS.size, { format: THREE.RedFormat, clamp: true, mipmaps: false }) },
     uAxFog: v4(0, 0.004, 0, 0),

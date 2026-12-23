@@ -13,7 +13,7 @@ export function createSurface(ctx, options) {
     scales: [3.2, 4.4, 3.6, 12, 7],
     rock: [0.24, 0.46], // steepness where rock begins and dominates
     bump: 1,
-    forest: [0.012, 0.024, 0.012], // colour of distant tree cover
+    forest: [0.02, 0.034, 0.018], // colour of distant tree cover
     snowline: 1e5,
     tint: [1, 1, 1],
     ...options
@@ -128,9 +128,9 @@ void main() {
   }
   if (very > 0.0) {
     // gullies and ribs run down the slope, two scales
-    vec2 fall = vec2(dot(w.xz, normalize(vec2(-N.z, N.x) + 1e-4)), w.y);
-    vec4 r1 = texture2D(uAxNoise, fall * vec2(0.0105, 0.0026));
-    vec4 r2 = texture2D(uAxNoise, fall * vec2(0.034, 0.0095) + 0.37);
+    float ax = smoothstep(0.35, 0.65, abs(N.x) / (abs(N.x) + abs(N.z) + 1e-4));
+    vec4 r1 = mix(texture2D(uAxNoise, w.xy * vec2(0.0105, 0.0026)), texture2D(uAxNoise, w.zy * vec2(0.0105, 0.0026) + 0.17), ax);
+    vec4 r2 = mix(texture2D(uAxNoise, w.xy * vec2(0.034, 0.0095) + 0.37), texture2D(uAxNoise, w.zy * vec2(0.034, 0.0095) + 0.71), ax);
     vec4 b1 = texture2D(uAxNoise, w.xz * 0.0072 + 0.61);
     float ribs = (r1.r - 0.5) * 1.1 + (r2.r - 0.5) * 0.7;
     float slope = smoothstep(0.08, 0.4, steep);

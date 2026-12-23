@@ -8,6 +8,8 @@ const BASE = {
   mie: 1,
   energy: 4.2,
   fill: 1.9, // brightens ambient light on the ground, the sky itself is unaffected
+  fillTint: [1, 1, 1],
+  envGain: 1.25, // reflections on cars
   sunElevation: 40,
   sunAzimuth: 140, // degrees, relative to the start heading, 0 = straight ahead, positive = right
   sunScale: 1,
@@ -43,7 +45,9 @@ const PRESETS = {
     sunAzimuth: 42,
     mie: 2.1,
     energy: 4.6,
-    fill: 2,
+    fill: 3.1,
+    fillTint: [1.16, 0.98, 0.86],
+    envGain: 1.7,
     sunScale: 1.15,
     sunTint: [1.06, 0.93, 0.78],
     skyTint: [1.08, 0.95, 1.12],
@@ -58,6 +62,9 @@ const PRESETS = {
     lamps: 0.5
   },
   sunrise: {
+    fill: 2.8,
+    fillTint: [1.12, 0.98, 0.9],
+    envGain: 1.6,
     sunElevation: 7,
     sunAzimuth: -55,
     mie: 1.5,
@@ -73,12 +80,14 @@ const PRESETS = {
     lamps: 0.4
   },
   night: {
-    fill: 2.1,
+    fill: 13,
+    fillTint: [0.82, 0.98, 1.12],
+    envGain: 7,
     sunElevation: 34,
     sunAzimuth: 60,
     night: 1,
     energy: 4.2,
-    sunScale: 0.03,
+    sunScale: 0.1,
     sunTint: [0.62, 0.8, 1.25],
     nightScale: [0.012, 0.018, 0.028],
     nightBase: [0.0018, 0.003, 0.0062],
@@ -93,15 +102,16 @@ const PRESETS = {
     shadow: 0.85
   },
   rain: {
-    fill: 1.25,
+    fill: 1.5,
+    envGain: 1.3,
     sunElevation: 48,
     overcast: 1,
     overcastLevel: 0.5,
     sunScale: 0.1,
     energy: 4.2,
-    exposure: 1.55,
-    contrast: 1.08,
-    saturation: 0.94,
+    exposure: 1.7,
+    contrast: 1.06,
+    saturation: 1.04,
     fogDensity: 0.0009,
     fogFalloff: 0.0025,
     cloudCover: 0.8,

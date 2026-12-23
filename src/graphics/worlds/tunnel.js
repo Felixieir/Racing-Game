@@ -75,7 +75,7 @@ function profile(half, extra = 0) {
   return list
 }
 
-export function createTunnel(ctx, land, kit, t, { power = 1, stone = [0.42, 0.39, 0.34], accent = [0.55, 0.03, 0.03] } = {}) {
+export function createTunnel(ctx, land, kit, t, { power = 1, stone = [0.27, 0.25, 0.22], accent = [0.55, 0.03, 0.03] } = {}) {
   const { THREE } = ctx
   const { path } = land
   const { half } = path
@@ -314,7 +314,7 @@ function portal(kit, path, s, dir, { stone }) {
     const w = i === (steps - 1) / 2 ? 1.35 : 0.85
     const poly = [a, b, [b[0] + nx * w, b[1] + ny * w], [a[0] + nx * w, a[1] + ny * w]]
     const k = 0.9 + ((i * 7) % 5) * 0.05
-    kit.add(extrude(poly.reverse(), 0.34, 0.03), { color: [0.46 * k, 0.45 * k, 0.42 * k], rough: 0.88, surf: SURF.concrete }, M.mul(o, M.t(0, 0, 0.12)))
+    kit.add(extrude(poly.reverse(), 0.34, 0.03), { color: [0.33 * k, 0.32 * k, 0.29 * k], rough: 0.88, surf: SURF.concrete }, M.mul(o, M.t(0, 0, 0.12)))
   }
   // buttresses
   for (const sg of [-1, 1]) kit.add(block(1.5, top + 0.4, 0.9), masonry, M.mul(o, M.t(sg * (W - 1.2), top / 2 - 0.4, 0.3)))

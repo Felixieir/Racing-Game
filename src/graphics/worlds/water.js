@@ -46,10 +46,11 @@ varying float vDepth;
 varying vec2 vVis;
 varying vec3 vWave;
 uniform sampler2D uWater, uAxEnv;
+uniform float uAxEnvGain;
 uniform vec3 uShallow, uDeep;
 uniform vec4 uWaterP;
 vec3 surroundings(vec3 r, float lod) {
-  return textureLod(uAxEnv, vec2(atan(r.z, r.x) * 0.15915494 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5), 0.0).rgb;
+  return textureLod(uAxEnv, vec2(atan(r.z, r.x) * 0.15915494 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5), 0.0).rgb * uAxEnvGain;
 }
 void main() {
   vec3 w = vAxW;

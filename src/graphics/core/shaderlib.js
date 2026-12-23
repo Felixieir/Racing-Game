@@ -135,7 +135,7 @@ float axHead(int i, vec3 w, out vec3 l) {
   float cut = 1.0 - smoothstep(-0.012, 0.03 + 0.05 * step(0.0, x) * smoothstep(0.0, 0.3, x / z), y);
   float vert = exp(min(y, 0.0) * 9.0);
   l = normalize(P.xyz - w);
-  return P.w * (side * vert * cut + 0.012) / max(z * z, 6.0);
+  return P.w * (side * vert * cut * smoothstep(0.15, 1.6, z) + 0.007 * smoothstep(1.0, 9.0, z)) / max(z * z, 6.0);
 }
 `
 

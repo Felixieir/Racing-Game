@@ -21,7 +21,7 @@ const FACES = {
   }],
   start: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, RED)
-    r.text('START  FINISH', x + w / 2, y + 68, 40, WHITE, { align: 0.5, weight: 0.62, tracking: 3, slant: 0.15 })
+    r.text('START  FINISH', x + w / 2 - 4, y + 64, 36, WHITE, { align: 0.5, weight: 0.62, tracking: 2.2, slant: 0.15, fit: w - 60 })
   }],
   checker: [256, 64, (r, x, y, w, h) => {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 16; i++) r.rect(x + i * 16, y + j * 16, 16, 16, (i + j) % 2 ? INK : WHITE)

@@ -16,7 +16,7 @@ function* rows(path, step) {
  * options.barrier(s, side) returns 'rail' | 'wall' | 'wood' | 'concrete' | 'none'
  * options.covered(s) > 0 inside of tunnels, where no strip is needed
  */
-export function createVerge(ctx, land, { material, paint, kit, barrier, stone = [0.33, 0.32, 0.3], posts = true, step = 4, section = 96 }) {
+export function createVerge(ctx, land, { material, paint, kit, barrier, stone = [0.235, 0.222, 0.198], posts = true, step = 4, section = 96 }) {
   const { THREE } = ctx
   const { path, WALL } = land
   const { half } = path
@@ -140,7 +140,7 @@ export function createVerge(ctx, land, { material, paint, kit, barrier, stone = 
   }
   if (kit) {
     if (land.options.walls) buildWalls(land, kit, stone)
-    if (barrier) buildBarriers(land, kit, barrier, posts)
+    if (barrier) buildBarriers(land, kit, barrier, posts, stone)
   }
 }
 
@@ -225,7 +225,7 @@ function buildWalls(land, kit, stone) {
 
 const RAIL = [[0.06, 0.44], [0.0, 0.47], [0.0, 0.53], [0.075, 0.58], [0.075, 0.63], [0.0, 0.68], [0.0, 0.74], [0.06, 0.77]]
 
-function buildBarriers(land, kit, barrier, posts) {
+function buildBarriers(land, kit, barrier, posts, stone) {
   const { path } = land
   const { half } = path
   const p = {}
@@ -257,7 +257,7 @@ function buildBarriers(land, kit, barrier, posts) {
             kit.add(sweep(path, s, e, sg, [[0, -0.05], [0.02, 0.08], [0.2, 0.33], [0.26, 0.82], [0.44, 0.82], [0.5, -0.05]], { x0: 0.12 }), { color: [0.42, 0.42, 0.41], rough: 0.85, surf: SURF.concrete })
           } else {
             // low stone parapet with a cap
-            kit.add(sweep(path, s, e, sg, [[0, -0.2], [0.02, 0.62], [-0.04, 0.62], [-0.04, 0.74], [0.5, 0.74], [0.5, 0.62], [0.44, 0.62], [0.46, -0.4]], { x0: 0.24 }), { color: [0.33, 0.32, 0.3], rough: 0.9, surf: SURF.stone })
+            kit.add(sweep(path, s, e, sg, [[0, -0.2], [0.02, 0.62], [-0.04, 0.62], [-0.04, 0.74], [0.5, 0.74], [0.5, 0.62], [0.44, 0.62], [0.46, -0.4]], { x0: 0.24 }), { color: stone, rough: 0.9, surf: SURF.stone })
           }
         }
       }

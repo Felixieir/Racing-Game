@@ -398,6 +398,19 @@ export const PLANTS = {
       p.trunk([[0, -0.02, 0, 0.016], [0, 0.4, 0, 0.011], [0, 0.97, 0, 0.002]], 5, 3)
       const whorls = o.whorls || 17
       const base = o.base ?? 0.07
+      // dark inner cone: closes the view between the whorls
+      let last = null
+      for (let i = 0; i <= 5; i++) {
+        const t = i / 5
+        const r = (slim * Math.pow(1 - t, 0.8) * 0.5 + 0.004) * (o.core ?? 1)
+        const row = []
+        for (let k = 0; k <= 7; k++) {
+          const a = (k / 7) * TAU + i * 0.45
+          row.push(p.v([Math.cos(a) * r, lerp(base + 0.02, 0.95, t) - (k % 2) * 0.02, Math.sin(a) * r], [Math.cos(a), 0.4, Math.sin(a)], uvOf(cell, 0.18 + (k % 2) * 0.5, 0.3 + (i % 2) * 0.4), 0.16 + t * 0.3, 0))
+        }
+        if (last) for (let k = 0; k < 7; k++) p.quad(last[k], row[k], row[k + 1], last[k + 1])
+        last = row
+      }
       const gap = (0.96 - base) / whorls
       for (let w = 0; w < whorls; w++) {
         const t = (w + 0.2) / whorls
@@ -469,6 +482,25 @@ export const PLANTS = {
     aspect: 0.5,
     build: rand => PLANTS.broad.build(rand, { crown: 0.21, base: 0.62, clusters: 26, flat: 1.7, trunk: 0.013 })
   },
+  /** Tuft of three crossed cards, one unit wide. */
+  grass: {
+    cells: ['grass'],
+    aspect: 1,
+    build(rand, cell = 'grass', tall = 0.58) {
+      const p = new Plant()
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI + rand() * 0.4
+        const c = Math.cos(a) * 0.5
+        const s = Math.sin(a) * 0.5
+        const lean = (rand() - 0.5) * 0.24
+        const q = [[-c, -0.04, -s], [c, -0.04, s], [c - s * lean, tall, s + c * lean], [-c - s * lean, tall, -s + c * lean]]
+        const uv = [[0, 0], [1, 0], [1, 1], [0, 1]]
+        p.quad(...q.map((v, i) => p.v(v, [v[0] * 0.4, 1, v[2] * 0.4], uvOf(cell, ...uv[i]), i > 1 ? 1 : 0.3, i > 1 ? 1 : 0)))
+      }
+      return p
+    }
+  },
+  flowers: { cells: ['flowers'], aspect: 1, build: rand => PLANTS.grass.build(rand, 'flowers', 0.62) },
   shrub: {
     cells: ['shrub'],
     aspect: 1,
@@ -506,6 +538,24 @@ export const PLANTS = {
     }
   }
 }
+/** Mean linear colour of the opaque part of an atlas cell. */
+export function cellColour(atlas, name) {
+  const id = LEAF[name]
+  const x0 = (id % COLS) * CELL
+  const y0 = Math.floor(id / COLS) * CELL
+  const d = atlas.levels[0].data
+  const sum = [0, 0, 0, 0]
+  for (let y = 0; y < CELL; y += 3) {
+    for (let x = 0; x < CELL; x += 3) {
+      const o = ((y0 + y) * atlas.width + x0 + x) * 4
+      if (d[o + 3] < 128) continue
+      for (let c = 0; c < 3; c++) sum[c] += (d[o + c] / 255) ** 2.2
+      sum[3]++
+    }
+  }
+  return sum.slice(0, 3).map(v => v / Math.max(1, sum[3]))
+}
+
 /** Cached plant variants: name plus seed. */
 export const plantMesh = (name, seed) =>
   cached(`plant:${name}:${seed}`, () => {

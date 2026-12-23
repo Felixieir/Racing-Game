@@ -2,8 +2,8 @@
 // call for everything); items close to the camera are swapped for detailed meshes through
 // small dynamic instance buffers. Both sides cross fade with a dither pattern.
 import { clamp } from '../core/math.js'
-import { shaderMaterial } from '../core/shaderlib.js'
-import { foliageAtlas, impostorAtlas, plantMesh } from './flora.js'
+import { SHADOW, shaderMaterial } from '../core/shaderlib.js'
+import { cellColour, foliageAtlas, impostorAtlas, plantMesh } from './flora.js'
 
 const BIN = 32
 
@@ -59,7 +59,7 @@ export class Items {
 }
 
 /** Instance buffers that follow the camera. meshes[k] shows items of kind k. */
-export function createNearSet(ctx, set, meshes, { radius, capacity, behind = 14 }) {
+export function createNearSet(ctx, set, meshes, { radius, capacity, behind = 14, sorted = true, stride = 1.2 }) {
   const { THREE } = ctx
   const views = meshes.map(({ geometry, material, order = 25 }) => {
     const g = ctx.own(new THREE.InstancedBufferGeometry())
@@ -90,7 +90,7 @@ export function createNearSet(ctx, set, meshes, { radius, capacity, behind = 14 
       const fx = -e[8] / l
       const fz = -e[10] / l
       const { x, z } = camera.position
-      if (Math.hypot(x - last.x, z - last.z) < 1.2 && fx * last.fx + fz * last.fz > 0.998 && reach === last.reach) return
+      if (Math.hypot(x - last.x, z - last.z) < stride && fx * last.fx + fz * last.fz > 0.998 && reach === last.reach) return
       Object.assign(last, { x, z, fx, fz, reach })
       picks.length = 0
       const i0 = Math.max(0, Math.floor((x - reach - set.x0) / BIN))
@@ -115,7 +115,7 @@ export function createNearSet(ctx, set, meshes, { radius, capacity, behind = 14 
       // front to back keeps overdraw low and drops the farthest ones when space runs out
       const order = []
       for (let i = 0; i < picks.length; i += 2) order.push(i)
-      order.sort((p, q) => picks[p] - picks[q])
+      if (sorted) order.sort((p, q) => picks[p] - picks[q])
       for (const v of views) v.n = 0
       for (const p of order) {
         const k = picks[p + 1]
@@ -133,6 +133,134 @@ export function createNearSet(ctx, set, meshes, { radius, capacity, behind = 14 
         v.iA.needsUpdate = v.iB.needsUpdate = true
       }
     }
+  }
+}
+
+/** Uploads an atlas together with its coverage preserving mip chain. */
+function chainTexture(ctx, levels, srgb) {
+  const t = ctx.texture(levels[0].data, levels[0].width, levels[0].height, { srgb, clamp: true, aniso: 4, mipmaps: false })
+  t.mipmaps = levels
+  t.minFilter = ctx.THREE.LinearMipmapLinearFilter
+  return t
+}
+
+/**
+ * Grass, herbs and flowers around the camera. They take the colour of the ground they grow
+ * on. entries: [{ name, seed, keep }], keep = share of the painted colour.
+ */
+export function createTufts(ctx, items, entries, { ground, radius = 36, capacity = 1500, tint = [1, 1, 1] }) {
+  const { THREE } = ctx
+  const set = items.finish()
+  const cells = [...new Set(entries.map(e => e.name))]
+  const atlas = foliageAtlas(cells)
+  const leaves = chainTexture(ctx, atlas.levels, true)
+  const uReach = { value: new THREE.Vector2(radius * 0.7, radius) }
+  const shadow = ctx.shadowTaps > 0
+  const near = createNearSet(
+    ctx,
+    set,
+    entries.map(e => {
+      const m = plantMesh(e.name, e.seed)
+      const g = ctx.own(new THREE.BufferGeometry())
+      g.setAttribute('position', new THREE.BufferAttribute(m.position, 3))
+      g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2))
+      g.setAttribute('aAo', new THREE.BufferAttribute(m.ao, 2))
+      g.setIndex(new THREE.BufferAttribute(m.index, 1))
+      const material = ctx.own(
+        shaderMaterial(ctx, {
+          head: true,
+          uniforms: {
+            uLeaves: { value: leaves },
+            uReach,
+            uGroundCol: { value: new THREE.Vector4(...ground.map((v, i) => v * tint[i]), e.keep ?? 0.2) },
+            uCellCol: { value: new THREE.Vector3(...cellColour(atlas, e.name)) }
+          },
+          defines: { ...(shadow ? { AX_SHADOW: 1 } : {}), ...(ctx.canopy ? { AX_CANOPY: 1 } : {}) },
+          vertex: /* glsl */ `
+attribute vec4 iA, iB;
+attribute vec2 aAo;
+varying vec2 vUv, vShade;
+varying vec4 vTone;
+uniform vec2 uReach;
+uniform sampler2D uAxNoise;
+${shadow ? SHADOW : ''}
+#ifdef AX_CANOPY
+uniform sampler2D uAxCanopy;
+uniform vec4 uAxCanopyP;
+#endif
+void main() {
+  float a = iB.x * 6.2831853;
+  float c = cos(a), s = sin(a);
+  float d = distance(iA.xz, cameraPosition.xz);
+  float grow = 1.0 - smoothstep(uReach.x, uReach.y, d);
+  vec3 p = position * iA.w * vec3(1.0, (0.75 + iB.y * 0.6) * grow, 1.0);
+  p.xz = mat2(c, -s, s, c) * p.xz;
+  float gust = sin(uAxTime * 1.9 + iA.x * 0.23 + iA.z * 0.17) * 0.6 + sin(uAxTime * 4.3 + iA.x * 1.3) * 0.25;
+  p.xz += vec2(0.09, 0.05) * gust * aAo.y * iA.w;
+  vec4 w = vec4(iA.xyz + p, 1.0);
+  vAxW = w.xyz;
+  vUv = uv;
+  vec4 macro = textureLod(uAxNoise, iA.xz * 0.0023, 0.0);
+  vec4 meso = textureLod(uAxNoise, iA.xz * 0.017 + 0.3, 0.0);
+  vTone.rgb = vec3((0.74 + macro.r * 0.52) * (0.86 + meso.r * 0.28)) * vec3(0.9 + iB.y * 0.25, 0.95 + iB.y * 0.12, 0.95);
+  vTone.a = aAo.x;
+  vShade = iB.zw;
+  #ifdef AX_CANOPY
+    float shade = textureLod(uAxCanopy, (iA.xz - uAxCanopyP.xy) * uAxCanopyP.z, 0.0).r;
+  #else
+    float shade = 1.0;
+  #endif
+  #ifdef AX_SHADOW
+    float live = axShadow(iA.xyz + vec3(0.0, 0.25, 0.0), vec3(0.0, 1.0, 0.0));
+    shade = mix(shade, live, axShEdge);
+  #endif
+  vShade.x *= shade;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`,
+          fragment: /* glsl */ `
+varying vec2 vUv, vShade;
+varying vec4 vTone;
+uniform sampler2D uLeaves;
+uniform vec4 uGroundCol;
+uniform vec3 uCellCol;
+void main() {
+  vec4 t = texture2D(uLeaves, vUv);
+  float a = clamp((t.a - 0.4) / max(fwidth(t.a), 0.1) + 0.5, 0.0, 1.0);
+  if (a < 0.25) discard;
+  float l = dot(t.rgb, vec3(0.3, 0.5, 0.2)) / dot(uCellCol, vec3(0.3, 0.5, 0.2));
+  vec3 alb = mix(uGroundCol.rgb * l, t.rgb, uGroundCol.a) * vTone.rgb;
+  vec3 v = normalize(cameraPosition - vAxW);
+  float s = vShade.x * axCloudShadow(vAxW);
+  float back = pow(clamp(dot(-v, uAxSun), 0.0, 1.0), 4.0) * 0.8;
+  float ao = vTone.a;
+  vec3 c = alb * uAxSunCol * 0.31831 * s * (max(uAxSun.y, 0.12) * (0.35 + 0.75 * ao) + back * ao * vec3(1.1, 1.15, 0.6));
+  c += alb * axAmbient(vec3(0.0, 1.0, 0.0)) * vShade.y * (0.4 + 0.6 * ao);
+  #ifdef AX_HEAD
+    for (int i = 0; i < AX_HEAD; i++) { vec3 h; float q = axHead(i, vAxW, h); if (q > 0.0005) c += alb * q * vec3(1.0, 0.95, 0.86) * 0.14 * ao; }
+  #endif
+  gl_FragColor = vec4(axTone(axFog(c, vAxW)), a);
+  #include <colorspace_fragment>
+}`,
+          side: THREE.DoubleSide,
+          alphaToCoverage: true
+        })
+      )
+      return { geometry: g, material, order: 24 }
+    }),
+    { radius, capacity, behind: 6, sorted: false, stride: 1.6 }
+  )
+  for (const m of near.meshes) {
+    m.name = 'tufts'
+    ctx.root.add(m)
+  }
+  return {
+    count: set.count,
+    update(camera) {
+      const reach = radius * ctx.quality.detail
+      uReach.value.set(reach * 0.7, reach)
+      near.update(camera, reach)
+    },
+    stats: () => near.total
   }
 }
 
@@ -168,14 +296,8 @@ export function createPlants(ctx, items, entries, { cells, radius = 62, tint = [
   const set = items.finish()
   const atlas = foliageAtlas(cells)
   const imp = impostorAtlas(entries, cells)
-  const chain = (levels, srgb) => {
-    const t = ctx.texture(levels[0].data, levels[0].width, levels[0].height, { srgb, clamp: true, aniso: 4, mipmaps: false })
-    t.mipmaps = levels
-    t.minFilter = THREE.LinearMipmapLinearFilter
-    return t
-  }
-  const leaves = chain(atlas.levels, true)
-  const colour = chain(imp.colour, true)
+  const leaves = chainTexture(ctx, atlas.levels, true)
+  const colour = chainTexture(ctx, imp.colour, true)
   const shape = ctx.texture(imp.shape, imp.width, imp.height, { clamp: true })
   const uFade = { value: new THREE.Vector2(radius - 14, radius - 2) }
   const uTint = { value: new THREE.Vector3(...tint) }

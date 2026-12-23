@@ -7,8 +7,8 @@ import { STEEL } from './props.js'
 const WOOD = { color: [0.2, 0.115, 0.062], rough: 0.85, surf: SURF.planks }
 const WOOD_OLD = { color: [0.19, 0.155, 0.125], rough: 0.92, surf: SURF.planks }
 const BEAM = { color: [0.15, 0.085, 0.045], rough: 0.85, surf: SURF.planks }
-const STONE = { color: [0.42, 0.39, 0.34], rough: 0.92, surf: SURF.stone }
-const PLASTER = { color: [0.68, 0.64, 0.56], rough: 0.9, surf: SURF.plaster }
+const STONE = { color: [0.28, 0.26, 0.23], rough: 0.92, surf: SURF.stone }
+const PLASTER = { color: [0.5, 0.47, 0.41], rough: 0.9, surf: SURF.plaster }
 const SHINGLE = { color: [0.17, 0.145, 0.125], rough: 0.9, surf: SURF.shingles }
 
 function window_(kit, m, w, h, shutter) {
@@ -41,6 +41,7 @@ export function chalet(kit, m, { w = 10.5, d = 12, seed = 0, shutter = [0.34, 0.
   window_(kit, at(0, H1 + H2 + rise * 0.36, z + 0.17), 0.8, 0.8, null)
   for (const x of [-0.3, 0.3]) window_(kit, at(x * w, 1.45, z + 0.02), 1.0, 1.0, shutter)
   kit.add(block(1.15, 2.1, 0.1), { color: [0.23, 0.13, 0.06], rough: 0.7, surf: SURF.planks }, at(0, 1.05, z + 0.02))
+  for (const x of [-0.28, 0.28]) window_(kit, at(x * w, H1 + 1.42, -z - 0.17, Math.PI), 0.9, 1.05, shutter)
   for (const s of [-1, 1]) for (const q of [-0.28, 0.1]) window_(kit, at((s * (w + 0.5)) / 2, H1 + 1.42, q * d, (s * Math.PI) / 2), 0.9, 1.05, shutter)
   kit.add(block(0.85, 2.2, 0.85), STONE, at(w * 0.22, H1 + H2 + rise * 0.7, -d * 0.18))
   kit.add(block(1.05, 0.14, 1.05), { color: [0.3, 0.29, 0.27], rough: 0.9, surf: SURF.concrete }, at(w * 0.22, H1 + H2 + rise * 0.7 + 1.16, -d * 0.18))
@@ -60,7 +61,7 @@ export function barn(kit, m, { w = 6, d = 7.5 } = {}) {
 /** White chapel with a needle spire, visible from far away. */
 export function chapel(kit, m) {
   const at = (x, y, z, ry = 0) => M.mul(m, M.t(x, y, z), M.ry(ry))
-  const wall = { color: [0.74, 0.72, 0.66], rough: 0.9, surf: SURF.plaster }
+  const wall = { color: [0.55, 0.54, 0.5], rough: 0.9, surf: SURF.plaster }
   const roof = { color: [0.12, 0.125, 0.14], rough: 0.7, surf: SURF.shingles }
   kit.add(block(6, 7.5, 10), wall, at(0, 1.75, 0))
   for (const s of [1, -1]) kit.add(gableWall(6, 3.6), wall, at(0, 5.5, s * 5, s > 0 ? 0 : Math.PI))
