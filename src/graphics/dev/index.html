@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>APEX Grafiklabor</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c10; color: #e9edf2; font: 13px/1.45 system-ui, sans-serif; overflow: hidden }
+  canvas { display: block; touch-action: none }
+  #panel { position: fixed; top: 10px; left: 10px; width: 236px; padding: 12px; background: #10131acc; border: 1px solid #ffffff1c; border-radius: 10px; backdrop-filter: blur(8px) }
+  #panel h1 { margin: 0 0 8px; font-size: 14px; letter-spacing: .08em }
+  #panel label { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 8px; margin: 5px 0 }
+  #panel select, #panel input { width: 100%; box-sizing: border-box; background: #1b2029; color: inherit; border: 1px solid #ffffff24; border-radius: 6px; padding: 4px }
+  #panel input[type=color] { padding: 0; height: 24px }
+  #stats { margin-top: 8px; font-variant-numeric: tabular-nums; color: #aeb8c6; white-space: pre-line }
+  #help { position: fixed; right: 10px; bottom: 10px; color: #aeb8c6; background: #10131a99; padding: 6px 10px; border-radius: 8px }
+  body.shot #panel, body.shot #help { display: none }
+</style>
+</head>
+<body>
+<form id="panel" onsubmit="return false"></form>
+<div id="help">Pfeile/WASD fahren · Leertaste Handbremse · Shift Nitro · C Kamera · Maus zieht Orbit</div>
+<script type="module" src="./lab.js"></script>
+</body>
+</html>
