@@ -70,16 +70,27 @@ export function createHall(ctx, p, paint) {
     }
   }
   const env = ctx.texture(data, W, H, { type: THREE.HalfFloatType, mipmaps: false, wrapT: THREE.ClampToEdgeWrapping, mapping: THREE.EquirectangularReflectionMapping })
-  const previous = ctx.scene.environment
-  ctx.scene.environment = env
   u.uAxEnv.value = env
-  return {
+  let scene = null
+  let previous = null
+  const self = {
     preset: p,
     light,
     env,
     update() {},
+    attach(next) {
+      scene = next
+      previous = scene.environment
+      scene.environment = env
+    },
+    detach() {
+      if (scene?.environment === env) scene.environment = previous
+      scene = previous = null
+    },
     dispose() {
-      if (ctx.scene.environment === env) ctx.scene.environment = previous
+      self.detach()
     }
   }
+  self.attach(ctx.scene)
+  return self
 }

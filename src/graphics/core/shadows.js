@@ -3,7 +3,7 @@
 // into an own target, so the renderer configuration stays as it is and no built in shadow
 // maps are required.
 export function createShadows(ctx) {
-  const { THREE, scene, u } = ctx
+  const { THREE, u } = ctx
   const size = ctx.quality.tier.shadowSize
   const range = ctx.quality.tier.shadowRange
   const near = ctx.shadowNear ? size >> 1 : 0
@@ -39,7 +39,8 @@ export function createShadows(ctx) {
   const focus = new THREE.Vector3()
   let pending = false
   let enabled = true
-  const previous = scene.onBeforeRender
+  let scene = null
+  let previous = null
   const hook = function (renderer, s, camera, rt) {
     previous?.call(this, renderer, s, camera, rt)
     if (!pending || !enabled || ctx.disposed) return
@@ -66,12 +67,11 @@ export function createShadows(ctx) {
     renderer.xr.enabled = oldXr
     renderer.shadowMap.autoUpdate = oldShadow
   }
-  scene.onBeforeRender = hook
   u.uAxShMap.value = depth
   u.uAxShP.value.set(1 / width, (range / size) * 2.4, 0, 1.25)
   u.uAxShA.value.set(size / width, near / width, near / size, 1 / size)
 
-  return {
+  const shadows = {
     casters,
     material,
     range,
@@ -107,9 +107,21 @@ export function createShadows(ctx) {
       }
       pending = true
     },
+    attach(next) {
+      scene = next
+      previous = scene.onBeforeRender
+      scene.onBeforeRender = hook
+    },
+    detach() {
+      if (scene?.onBeforeRender === hook) scene.onBeforeRender = previous
+      scene = previous = null
+      pending = false
+    },
     dispose() {
-      if (scene.onBeforeRender === hook) scene.onBeforeRender = previous
+      shadows.detach()
       casters.clear()
     }
   }
+  shadows.attach(ctx.scene)
+  return shadows
 }

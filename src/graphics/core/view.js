@@ -1,7 +1,9 @@
 // Ties one session together. The scenery is chosen and built on the first update because
-// the factory of the contract receives no state.
+// the factory of the contract receives no state. Worlds of finished sessions are parked
+// without any GPU memory, so restarting a race does not generate the scenery again.
 import { finite } from './math.js'
 import { createContext } from './context.js'
+import { createQuality } from './quality.js'
 import { createShadows } from './shadows.js'
 import { createPath } from '../track/path.js'
 import { resolveLighting } from '../sky/presets.js'
@@ -11,22 +13,38 @@ import { resolveTheme } from '../worlds/registry.js'
 import { createFleet } from '../vehicles/fleet.js'
 import { createEffects } from '../fx/effects.js'
 
-export function createView(THREE, scene, options = {}) {
-  const ctx = createContext(THREE, scene, options)
-  const frame = { time: 0, dt: 0, count: 0, camera: null, focus: new THREE.Vector3() }
-  let live = null
+/** One showroom and one course stay in memory (plain arrays, no GPU resources). */
+const parked = { studio: null, course: null }
+const discard = slot => {
+  const old = parked[slot]
+  parked[slot] = null
+  if (!old) return
+  old.world.dispose?.()
+  old.ctx.dispose()
+}
+/** Drops parked worlds, for example when memory gets tight. */
+export function releaseParked() {
+  discard('studio')
+  discard('course')
+}
 
-  function start(state) {
+export function createView(THREE, scene, options = {}) {
+  const frame = { time: 0, dt: 0, count: 0, camera: null, focus: new THREE.Vector3() }
+  let ctx = null
+  let live = null
+  let ended = false
+
+  function build(state, theme, quality, weather) {
+    ctx = createContext(THREE, scene, { quality })
     const path = createPath(state.track)
-    const theme = resolveTheme(state, options.theme)
-    const lighting = resolveLighting(options.weather || state.weather, theme, path.yaw[0])
+    const lighting = resolveLighting(weather, theme, path.yaw[0])
     // decided before any material is compiled, the beam count is part of the shaders
     const dark = lighting.headlights > 0.05
     ctx.headlights = theme.studio ? 0 : dark ? ctx.quality.tier.headlights : theme.tunnels?.(path) ? 1 : 0
     const sky = theme.hall ? createHall(ctx, lighting, theme.hall) : createSky(ctx, lighting, theme)
     const shadows = lighting.shadow > 0.02 ? createShadows(ctx) : null
     shadows?.setStrength(lighting.shadow)
-    live = { path, theme, lighting, sky, shadows }
+    live = { ctx, path, theme, lighting, sky, shadows }
     live.world = theme.build({ ctx, path, state, lighting, sky, shadows, theme })
     sky.environment?.(live.world.horizon?.(sky))
     if (theme.studio) ctx.roadMirror = false
@@ -37,20 +55,45 @@ export function createView(THREE, scene, options = {}) {
       uAxRoadC.value.copy(uAxUp.value).multiply({ x: albedo[0], y: albedo[1], z: albedo[2] })
       uAxRoadS.value.copy(uAxSunCol.value).multiply({ x: albedo[0], y: albedo[1], z: albedo[2] }).multiplyScalar(Math.max(lighting.sunDir[1], 0) / Math.PI)
     }
-    live.fleet = createFleet(ctx, live)
-    live.fx = createEffects(ctx, live)
-    // everything essential is finished before the first picture, the rest streams in
-    ctx.runJobs(options.firstBudget ?? 2200)
+  }
+
+  function start(state) {
+    const quality = createQuality(options.quality)
+    const theme = resolveTheme(state, options.theme)
+    const weather = options.weather || state.weather
+    const slot = theme.studio ? 'studio' : 'course'
+    const key = [quality.name, theme.id, state.mode, JSON.stringify(weather), theme.studio ? '' : JSON.stringify(state.track)].join('|')
+    const old = parked[slot]
+    if (old && old.key === key && old.ctx.THREE === THREE && !options.fresh) {
+      parked[slot] = null
+      live = old
+      ctx = live.ctx
+      ctx.attach(scene)
+      live.sky.attach(scene)
+      live.shadows?.attach(scene)
+    } else {
+      // the parked world of another course would only cost memory while a new one is built
+      if (old) discard(slot)
+      build(state, theme, quality, weather)
+      live.key = key
+      live.slot = slot
+    }
+    // cars and effects belong to this session alone
+    live.session = ctx.fork('session')
+    live.fleet = createFleet(live.session, live)
+    live.fx = createEffects(live.session, live)
   }
 
   return {
-    ctx,
     frame,
+    get ctx() {
+      return ctx
+    },
     get live() {
       return live
     },
     update(state, dt = 0) {
-      if (ctx.disposed || !state) return
+      if (ended || !state) return
       dt = Math.min(Math.max(finite(dt), 0), 0.1)
       if (!live) start(state)
       const { world, fleet, sky, shadows, fx } = live
@@ -61,7 +104,7 @@ export function createView(THREE, scene, options = {}) {
       frame.camera = state.camera
       frame.state = state
       ctx.u.uAxTime.value = frame.time % 3600
-      if (ctx.pending) ctx.runJobs(state.phase === 'racing' ? 5 : 12)
+      if (ctx.pending) ctx.runJobs(frame.count === 1 ? 0 : state.phase === 'racing' ? 5 : 12)
       ctx.quality.tick(dt)
       sky.update(frame.time)
       fleet.update(state, dt, frame)
@@ -80,19 +123,22 @@ export function createView(THREE, scene, options = {}) {
     },
     /** Completes all streaming work at once (tests and screenshots). */
     finish() {
-      while (ctx.pending) ctx.runJobs(1000)
+      while (ctx?.pending) ctx.runJobs(1000)
     },
     dispose() {
-      if (ctx.disposed) return
-      if (live) {
-        live.fx?.dispose?.()
-        live.fleet.dispose()
-        live.world.dispose?.()
-        live.shadows?.dispose()
-        live.sky.dispose()
-      }
-      ctx.dispose()
-      live = null
+      if (ended) return
+      ended = true
+      if (!live) return
+      live.fx?.dispose?.()
+      live.fleet.dispose()
+      live.session.dispose()
+      live.shadows?.detach()
+      live.sky.detach()
+      ctx.release()
+      discard(live.slot)
+      live.session = live.fleet = live.fx = null
+      parked[live.slot] = live
+      live = ctx = null
     }
   }
 }

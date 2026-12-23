@@ -160,6 +160,7 @@ export function createPath(track) {
   // spatial hash over the segments
   const size = 32
   const map = new Map()
+  const around = new Map()
   const key = (a, b) => a * 73856093 + b
   for (let i = 0; i < segments; i++) {
     const j = (i + 1) % n
@@ -180,12 +181,18 @@ export function createPath(track) {
     near(x, z) {
       const a = Math.floor(x / size)
       const b = Math.floor(z / size)
-      let out = null
-      for (let i = -1; i <= 1; i++) {
-        for (let j = -1; j <= 1; j++) {
-          const hit = map.get(key(a + i, b + j))
-          if (hit) out = out ? out.concat(hit) : hit
+      const k = key(a, b)
+      let out = around.get(k)
+      if (out === undefined) {
+        const set = new Set()
+        for (let i = -1; i <= 1; i++) {
+          for (let j = -1; j <= 1; j++) {
+            const hit = map.get(key(a + i, b + j))
+            if (hit) for (const q of hit) set.add(q)
+          }
         }
+        out = set.size ? Int32Array.from(set) : null
+        around.set(k, out)
       }
       return out
     }

@@ -84,15 +84,11 @@ export const skyRowY = v => {
   const t = v * 2 - 1
   return Math.sign(t) * t * t
 }
-const uvOf = d => {
-  const y = clamp(d[1], -1, 1)
-  return [Math.atan2(d[2], d[0]) / (Math.PI * 2) + 0.5, 0.5 + 0.5 * Math.sign(y) * Math.sqrt(Math.abs(y))]
-}
 /** Bilinear lookup in a map produced by buildSky. */
-export function sampleSky(sky, d) {
-  const [u, v] = uvOf(d)
-  const x = u * SKY_W - 0.5
-  const y = clamp(v * SKY_H - 0.5, 0, SKY_H - 1.001)
+export function sampleSky(sky, d, out = [0, 0, 0]) {
+  const h = clamp(d[1], -1, 1)
+  const x = (Math.atan2(d[2], d[0]) / (Math.PI * 2) + 0.5) * SKY_W - 0.5
+  const y = clamp((0.5 + 0.5 * Math.sign(h) * Math.sqrt(Math.abs(h))) * SKY_H - 0.5, 0, SKY_H - 1.001)
   const x0 = Math.floor(x)
   const y0 = Math.floor(y)
   const tx = x - x0
@@ -102,7 +98,8 @@ export function sampleSky(sky, d) {
   const r0 = y0 * SKY_W * 3
   const r1 = Math.min(SKY_H - 1, y0 + 1) * SKY_W * 3
   const m = sky.map
-  return [0, 1, 2].map(c => lerp(lerp(m[r0 + a + c], m[r0 + b + c], tx), lerp(m[r1 + a + c], m[r1 + b + c], tx), ty))
+  for (let c = 0; c < 3; c++) out[c] = lerp(lerp(m[r0 + a + c], m[r0 + b + c], tx), lerp(m[r1 + a + c], m[r1 + b + c], tx), ty)
+  return out
 }
 
 /**

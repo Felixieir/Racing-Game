@@ -11,10 +11,33 @@ export function createContext(THREE, scene, options = {}) {
   const root = new THREE.Group()
   root.name = 'apex-graphics'
   scene.add(root)
-  const quality = createQuality(options.quality)
+  const quality = options.quality?.tier ? options.quality : createQuality(options.quality)
   const jobs = []
   const v4 = (...a) => ({ value: new THREE.Vector4(...a) })
   const v3 = (...a) => ({ value: new THREE.Vector3(...a) })
+
+  const makeTexture = (data, width, height, o = {}) => {
+    const t = o.depth
+      ? new THREE.DataArrayTexture(data, width, height, o.depth)
+      : new THREE.DataTexture(data, width, height, o.format ?? THREE.RGBAFormat, o.type ?? THREE.UnsignedByteType)
+    if (o.depth) {
+      t.format = o.format ?? THREE.RGBAFormat
+      t.type = o.type ?? THREE.UnsignedByteType
+    }
+    const wrap = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping
+    t.wrapS = o.wrapS ?? wrap
+    t.wrapT = o.wrapT ?? wrap
+    t.magFilter = o.nearest ? THREE.NearestFilter : THREE.LinearFilter
+    t.generateMipmaps = o.mipmaps ?? !o.nearest
+    t.minFilter = o.nearest ? THREE.NearestFilter : t.generateMipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
+    t.anisotropy = o.aniso ?? 1
+    if (o.srgb) t.colorSpace = THREE.SRGBColorSpace
+    if (o.mapping) t.mapping = o.mapping
+    t.needsUpdate = true
+    return t
+  }
+  /** Frees buffers of instanced meshes, which belong to the object and not to its geometry. */
+  const freeInstances = group => group.traverse(o => o.isInstancedMesh && o.dispose())
 
   const ctx = {
     THREE,
@@ -45,25 +68,42 @@ export function createContext(THREE, scene, options = {}) {
       owned.delete(resource)
       resource.dispose?.()
     },
-    texture(data, width, height, o = {}) {
-      const t = o.depth
-        ? new THREE.DataArrayTexture(data, width, height, o.depth)
-        : new THREE.DataTexture(data, width, height, o.format ?? THREE.RGBAFormat, o.type ?? THREE.UnsignedByteType)
-      if (o.depth) {
-        t.format = o.format ?? THREE.RGBAFormat
-        t.type = o.type ?? THREE.UnsignedByteType
+    texture(data, width, height, o) {
+      return ctx.own(makeTexture(data, width, height, o))
+    },
+    /**
+     * Scope for things that live for one session only (cars, effects) while the world may be
+     * used again: same interface, own root group, own resources, own jobs.
+     */
+    fork(name) {
+      const group = new THREE.Group()
+      group.name = name
+      root.add(group)
+      const mine = new Set()
+      const started = []
+      const sub = Object.create(ctx)
+      sub.root = group
+      sub.own = r => (mine.add(r), r)
+      sub.free = r => {
+        if (!r) return
+        mine.delete(r)
+        r.dispose?.()
       }
-      const wrap = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping
-      t.wrapS = o.wrapS ?? wrap
-      t.wrapT = o.wrapT ?? wrap
-      t.magFilter = o.nearest ? THREE.NearestFilter : THREE.LinearFilter
-      t.generateMipmaps = o.mipmaps ?? !o.nearest
-      t.minFilter = o.nearest ? THREE.NearestFilter : t.generateMipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
-      t.anisotropy = o.aniso ?? 1
-      if (o.srgb) t.colorSpace = THREE.SRGBColorSpace
-      if (o.mapping) t.mapping = o.mapping
-      t.needsUpdate = true
-      return ctx.own(t)
+      sub.texture = (...a) => sub.own(makeTexture(...a))
+      sub.job = (generator, priority) => {
+        const entry = ctx.job(generator, priority)
+        started.push(entry)
+        return entry
+      }
+      sub.dispose = () => {
+        for (const e of started) e.cancelled = true
+        freeInstances(group)
+        for (const r of mine) r.dispose?.()
+        mine.clear()
+        root.remove(group)
+        group.clear()
+      }
+      return sub
     },
     /** Queues a generator; it is advanced within the per frame budget. */
     job(generator, priority = 0) {
@@ -84,12 +124,26 @@ export function createContext(THREE, scene, options = {}) {
     get pending() {
       return jobs.length
     },
+    /** Brings a released context into another scene. */
+    attach(next) {
+      ctx.scene = next
+      ctx.disposed = false
+      next.add(root)
+    },
+    /** Frees all GPU memory but keeps the objects; three uploads them again when needed. */
+    release() {
+      ctx.disposed = true
+      freeInstances(root)
+      for (const r of owned) r.dispose?.()
+      ctx.scene.remove(root)
+    },
     dispose() {
       ctx.disposed = true
       jobs.length = 0
+      freeInstances(root)
       for (const r of owned) r.dispose?.()
       owned.clear()
-      scene.remove(root)
+      ctx.scene.remove(root)
       root.clear()
     }
   }

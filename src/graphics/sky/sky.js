@@ -133,19 +133,49 @@ export function createSky(ctx, p, theme = {}) {
   ctx.root.add(dome)
 
   let env = null
-  const previousEnv = ctx.scene.environment
+  let scene = null
+  let previousEnv = null
+  const show = texture => {
+    env = texture
+    u.uAxEnv.value = env
+    u.uAxEnvGain.value = 1 / (p.envGain ?? 1)
+    if (scene) scene.environment = env
+  }
 
-  return {
+  const self = {
     ...sky,
     preset: p,
     light,
     dome,
     /** Builds the reflection map once the silhouette of the world is known. */
     environment(relief) {
-      env = buildEnvironment(ctx, p, sky, { envHorizon: relief, envPaint: theme.envPaint }, cover)
-      ctx.scene.environment = env
-      u.uAxEnv.value = env
-      u.uAxEnvGain.value = 1 / (p.envGain ?? 1)
+      const options = { envHorizon: relief, envPaint: theme.envPaint }
+      const full = ctx.quality.tier.env
+      // a small map serves the first frames, the sharp one is painted in slices
+      let first = paintEnvironment(ctx, p, sky, options, cover, Math.min(full, 256))
+      let r = first.next()
+      while (!r.done) r = first.next()
+      show(r.value)
+      if (full > 256) {
+        ctx.job(
+          (function* () {
+            const sharp = yield* paintEnvironment(ctx, p, sky, options, cover, full)
+            const old = env
+            show(sharp)
+            ctx.free(old)
+          })(),
+          2
+        )
+      }
+    },
+    attach(next) {
+      scene = next
+      previousEnv = scene.environment
+      if (env) scene.environment = env
+    },
+    detach() {
+      if (scene && scene.environment === env) scene.environment = previousEnv
+      scene = previousEnv = null
     },
     update(time) {
       cloud.value.z = time * 0.00035
@@ -154,15 +184,19 @@ export function createSky(ctx, p, theme = {}) {
       u.uAxCloud.value.z = time * 0.0005
     },
     dispose() {
-      if (ctx.scene.environment === env) ctx.scene.environment = previousEnv
+      self.detach()
     }
   }
+  self.attach(ctx.scene)
+  return self
 }
 
-/** Equirectangular radiance for image based lighting: sky, clouds, horizon relief, ground. */
-export function buildEnvironment(ctx, p, sky, theme, cover) {
+/**
+ * Equirectangular radiance for image based lighting: sky, clouds, horizon relief, ground.
+ * Generator that yields every few rows and finally returns the texture.
+ */
+function* paintEnvironment(ctx, p, sky, theme, cover, W) {
   const { THREE } = ctx
-  const W = ctx.quality.tier.env
   const H = W >> 1
   const half = THREE.DataUtils.toHalfFloat
   const data = new Uint16Array(W * H * 4)
@@ -176,23 +210,40 @@ export function buildEnvironment(ctx, p, sky, theme, cover) {
   const gain = p.envGain ?? 1
   const paint = theme.envPaint
   const road = p.roadAlbedo
+  const slice = Math.max(4, Math.round(4096 / W))
   const field = (x, y) => sampleField(r, N, x, y) * 0.62 + sampleField(g, N, x * 2.7 + 0.31, y * 2.7 + 0.31) * 0.38
+  const cosA = new Float64Array(W)
+  const sinA = new Float64Array(W)
+  for (let i = 0; i < W; i++) {
+    const az = ((i + 0.5) / W - 0.5) * Math.PI * 2
+    cosA[i] = Math.cos(az)
+    sinA[i] = Math.sin(az)
+  }
+  const d = [0, 0, 0]
+  const L = [0, 0, 0]
+  const base = [0, 0, 0]
   for (let j = 0; j < H; j++) {
     // three samples equirect maps with v = asin(y) / pi + 0.5
     const el = ((j + 0.5) / H - 0.5) * Math.PI
     const y = Math.sin(el)
     const c = Math.cos(el)
+    if (y < 0) {
+      // verge and meadows close to the horizon, the road further down
+      const fade = smooth(0, 0.35, -y)
+      const near = smooth(0.05, 0.24, -y)
+      for (let q = 0; q < 3; q++) base[q] = lerp(lerp(lerp(sky.ground[q], sky.horizon[q], 0.35), sky.ground[q], fade), (sky.ground[q] / p.groundAlbedo[q]) * road[q], near)
+    }
+    const k = 0.115 / (y + 0.14)
+    const veil = smooth(0.004, 0.09, y) * 0.95
     for (let i = 0; i < W; i++) {
-      const az = ((i + 0.5) / W - 0.5) * Math.PI * 2
-      const d = [Math.cos(az) * c, y, Math.sin(az) * c]
-      let L
+      d[0] = cosA[i] * c
+      d[1] = y
+      d[2] = sinA[i] * c
       if (y >= 0) {
-        L = sampleSky(sky, d)
-        const k = 1 / (y + 0.14)
-        const px = d[0] * k * 0.115
-        const pz = d[2] * k * 0.115
-        const n = field(px, pz)
-        const a = smooth(cover, cover + 0.12, n) * smooth(0.004, 0.09, y) * 0.95
+        sampleSky(sky, d, L)
+        const px = d[0] * k
+        const pz = d[2] * k
+        const a = smooth(cover, cover + 0.12, field(px, pz)) * veil
         if (a > 0) {
           const dens = Math.max(field(px + sx, pz + sz) - cover, 0) * 8
           const sd = Math.max(0, d[0] * s[0] + y * s[1] + d[2] * s[2])
@@ -200,13 +251,12 @@ export function buildEnvironment(ctx, p, sky, theme, cover) {
           for (let q = 0; q < 3; q++) L[q] = lerp(L[q], sky.sun[q] * lit + sky.up[q] * 1.15 + sky.horizon[q] * 0.22, a)
         }
       } else {
-        // verge and meadows close to the horizon, the road further down
-        const fade = smooth(0, 0.35, -y)
-        const near = smooth(0.05, 0.24, -y)
-        L = [0, 1, 2].map(q => lerp(lerp(lerp(sky.ground[q], sky.horizon[q], 0.35), sky.ground[q], fade), (sky.ground[q] / p.groundAlbedo[q]) * road[q], near))
+        L[0] = base[0]
+        L[1] = base[1]
+        L[2] = base[2]
       }
       if (relief) {
-        const h = relief(az, y)
+        const h = relief(((i + 0.5) / W - 0.5) * Math.PI * 2, y)
         if (h) for (let q = 0; q < 3; q++) L[q] = lerp(L[q], h[q], h[3])
       }
       if (paint) paint(d, L)
@@ -216,6 +266,7 @@ export function buildEnvironment(ctx, p, sky, theme, cover) {
       data[o + 2] = half(clamp(L[2] * gain, 0, 80))
       data[o + 3] = 15360
     }
+    if (j % slice === slice - 1) yield
   }
   return ctx.texture(data, W, H, {
     type: THREE.HalfFloatType,
