@@ -1,0 +1,8 @@
+{
+  "name": "nebelwald-shooter",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview", "test": "node --test" },
+  "dependencies": { "three": "0.180.0", "three-mesh-bvh": "0.9.1" },
+  "devDependencies": { "vite": "7.3.8" }
+}
