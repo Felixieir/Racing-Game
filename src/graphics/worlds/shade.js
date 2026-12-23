@@ -2,8 +2,12 @@
 // the distance and replaces it on small devices.
 import { clamp, sat } from '../core/math.js'
 
-/** shape(kind, t) optionally gives the radius of a plant at height t, both relative to its height. */
-export function createShade(ctx, land, set, { size = 1024, strength = 0.62, width = 0.2, shape = null } = {}) {
+/**
+ * shape(kind, t) optionally gives the radius of a plant at height t, both relative to its height.
+ * blocks: buildings and roofs [{ x, z, turn, w, d, y0, y1, k }], heights above the ground around
+ * them, k = share of the light they take away.
+ */
+export function createShade(ctx, land, set, { size = 1024, strength = 0.62, width = 0.2, shape = null, blocks = [] } = {}) {
   const { THREE, u } = ctx
   const { near } = land
   const span = Math.max((near.nx - 1) * near.step, (near.nz - 1) * near.step)
@@ -40,6 +44,21 @@ export function createShade(ctx, land, set, { size = 1024, strength = 0.62, widt
       }
     }
   }
+  for (const b of blocks) {
+    // a box throws the convex hull of its footprint, moved by the shadow of both heights
+    const c = Math.cos(b.turn || 0)
+    const s = Math.sin(b.turn || 0)
+    const pts = []
+    for (const y of [b.y0 || 0, b.y1]) {
+      const l = Math.min(y * (flat / Math.max(sun.y, 0.05)), 130)
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const p = (u * b.w) / 2
+        const q = (v * b.d) / 2
+        pts.push([(b.x + p * c + q * s + dx * l - near.x0) * k, (b.z - p * s + q * c + dz * l - near.z0) * k])
+      }
+    }
+    fillHull(map, size, pts, 1 - (b.k ?? 0.8))
+  }
   const data = new Uint8Array(size * size)
   for (let i = 0; i < data.length; i++) data[i] = clamp(map[i], 0.24, 1) * 255
   u.uAxCanopy.value = ctx.texture(data, size, size, { format: THREE.RedFormat, clamp: true })
@@ -48,5 +67,44 @@ export function createShade(ctx, land, set, { size = 1024, strength = 0.62, widt
     const i = Math.floor((x - near.x0) * k)
     const j = Math.floor((z - near.z0) * k)
     return i < 0 || j < 0 || i >= size || j >= size ? 1 : data[j * size + i] / 255
+  }
+}
+
+/** Darkens the convex hull of some points, soft by about one texel. */
+function fillHull(map, size, pts, keep) {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const half = list => {
+    const out = []
+    for (const p of list) {
+      while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop()
+      out.push(p)
+    }
+    out.pop()
+    return out
+  }
+  const hull = [...half(pts), ...half([...pts].reverse())]
+  if (hull.length < 3) return
+  let x0 = Infinity
+  let x1 = -Infinity
+  let z0 = Infinity
+  let z1 = -Infinity
+  for (const [x, z] of hull) {
+    x0 = Math.min(x0, x)
+    x1 = Math.max(x1, x)
+    z0 = Math.min(z0, z)
+    z1 = Math.max(z1, z)
+  }
+  const edges = hull.map((a, i) => {
+    const b = hull[(i + 1) % hull.length]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return [a[0], a[1], -(b[1] - a[1]) / l, (b[0] - a[0]) / l]
+  })
+  for (let z = Math.max(0, Math.floor(z0 - 1)); z <= Math.min(size - 1, z1 + 1); z++) {
+    for (let x = Math.max(0, Math.floor(x0 - 1)); x <= Math.min(size - 1, x1 + 1); x++) {
+      let d = 1
+      for (const e of edges) d = Math.min(d, (x + 0.5 - e[0]) * e[2] + (z + 0.5 - e[1]) * e[3] + 0.5)
+      if (d > 0) map[z * size + x] *= 1 - (1 - keep) * d
+    }
   }
 }

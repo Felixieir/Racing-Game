@@ -21,7 +21,10 @@ const DEFAULTS = {
   curb: 0, // width of painted curbs inside the drivable limit
   curbColors: [[0.62, 0.03, 0.03], [0.7, 0.7, 0.68]],
   start: true,
-  grid: true
+  grid: true,
+  marks: null, // paint and rubber of one world: { glsl, uniforms }, glsl defines void roadMarks(...), see ROAD_MARKS below
+  zebra: null, // pedestrian crossings: [[course position, length], ...]
+  mirror: null // reflections of a lit street: { glsl, uniforms, defines, at(s) => [led r, g, b, lamp warmth, share of the underpass] }
 }
 
 /** Preferred lateral position of a fast driver, used for rubber marks. */
@@ -58,6 +61,8 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
   const normal = new Float32Array(n * m * 3)
   const road = new Float32Array(n * m * 4)
   const vis = new Uint8Array(n * m * 2)
+  const dir = o.mirror && new Float32Array(n * m * 4)
+  const led = o.mirror && new Uint8Array(n * m * 4)
   const p = {}
   const index = []
   for (let i = 0; i < n; i++) {
@@ -69,6 +74,8 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     const y = p.y + (path.closed && i === n - 1 ? 0 : path.rampAt(s))
     const l = Math.hypot(1, slope)
     const curve = Math.abs(path.bend(s, 30))
+    const street = o.mirror?.at(s)
+    const turn = street ? path.bend(s, 24) : 0
     for (let k = 0; k < m; k++) {
       const v = i * m + k
       const x = p.x + p.rx * lat[k]
@@ -79,6 +86,10 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
       const q = visibility ? visibility(x, y + 0.5, z, s, lat[k]) : [1, 1]
       vis[v * 2] = Math.round(sat(q[0]) * 255)
       vis[v * 2 + 1] = Math.round(sat(q[1]) * 255)
+      if (street) {
+        dir.set([p.fx, p.fz, turn, street[4]], v * 4)
+        for (let c = 0; c < 4; c++) led[v * 4 + c] = Math.round(sat(street[c]) * 255)
+      }
     }
     if (i < n - 1) {
       const gap = path.ramps.some(r => stations[i] < r.end && stations[i + 1] >= r.end - 1e-9 && stations[i + 1] - stations[i] < 1e-3)
@@ -100,7 +111,10 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     uCenterCol: { value: new THREE.Vector3(...o.centerColor) },
     uEdgeCol: { value: new THREE.Vector3(...o.edgeColor) },
     uDirt: { value: new THREE.Vector3(...o.dirt) },
-    uCurb: { value: o.curbColors.map(c => new THREE.Vector3(...c)) }
+    uCurb: { value: o.curbColors.map(c => new THREE.Vector3(...c)) },
+    ...(o.zebra?.length ? { uZebra: { value: o.zebra.map(z => new THREE.Vector2(...z)) } } : {}),
+    ...o.mirror?.uniforms,
+    ...o.marks?.uniforms
   }
   const material = ctx.own(
     shaderMaterial(ctx, {
@@ -108,9 +122,9 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
       shadow: true,
       head: true,
       uniforms,
-      defines: { ...(o.curb > 0 ? { ROAD_CURB: 1 } : {}), ...(ctx.quality.tier.shadowTaps > 1 ? { ROAD_FINE: 1 } : {}) },
+      defines: { ...(o.curb > 0 ? { ROAD_CURB: 1 } : {}), ...(ctx.quality.tier.shadowTaps > 1 ? { ROAD_FINE: 1 } : {}), ...(o.zebra?.length ? { ROAD_ZEBRA: o.zebra.length } : {}), ...(o.mirror ? { ROAD_MIRROR: 1, ...o.mirror.defines } : {}), ...(o.marks ? { ROAD_MARKS: 1 } : {}) },
       vertex: ROAD_VERT,
-      fragment: ROAD_FRAG + (o.emissive || '') + ROAD_MAIN
+      fragment: ROAD_FRAG + (o.marks?.glsl || '') + (o.mirror?.glsl || '') + (o.emissive || '') + ROAD_MAIN
     })
   )
   // chunked index ranges allow frustum culling without extra vertex data
@@ -120,7 +134,8 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     position: new THREE.BufferAttribute(position, 3),
     normal: new THREE.BufferAttribute(normal, 3),
     aRoad: new THREE.BufferAttribute(road, 4),
-    aVis: new THREE.BufferAttribute(vis, 2, true)
+    aVis: new THREE.BufferAttribute(vis, 2, true),
+    ...(o.mirror ? { aDir: new THREE.BufferAttribute(dir, 4), aLed: new THREE.BufferAttribute(led, 4, true) } : {})
   }
   const per = (m - 1) * 6 * 90
   for (let from = 0; from < index.length; from += per) {
@@ -147,7 +162,15 @@ attribute vec2 aVis;
 varying vec4 vRoad;
 varying vec2 vVis;
 varying vec3 vN;
+#ifdef ROAD_MIRROR
+attribute vec4 aDir, aLed;
+varying vec4 vDir, vLed;
+#endif
 void main() {
+  #ifdef ROAD_MIRROR
+    vDir = aDir;
+    vLed = aLed;
+  #endif
   vec4 w = modelMatrix * vec4(position, 1.0);
   vAxW = w.xyz;
   vRoad = aRoad;
@@ -165,6 +188,13 @@ uniform sampler2D uAsphalt;
 uniform vec4 uRoadA, uRoadB, uRoadC, uRoadD;
 uniform vec3 uAlbedo, uCenterCol, uEdgeCol, uDirt;
 uniform vec3 uCurb[2];
+#ifdef ROAD_ZEBRA
+uniform vec2 uZebra[ROAD_ZEBRA];
+#endif
+#ifdef ROAD_MIRROR
+varying vec4 vDir; // forward xz, curvature, share of the underpass
+varying vec4 vLed; // light line of the barrier, warmth of the lamps
+#endif
 float band(float x, float w, float fw) { return clamp((w * 0.5 - abs(x)) / fw + 0.5, 0.0, 1.0) * min(1.0, w / fw + 0.15); }
 float dashes(float s, float on, float period, float fw) {
   float q = abs(mod(s, period) - period * 0.5);
@@ -225,10 +255,10 @@ void main() {
       rough = mix(rough, 0.55, seam);
     }
     float cr = abs(texture2D(uAxNoise, uv * vec2(0.036, 0.041)).r - 0.5 + (mid.g - 0.5) * 0.12);
-    float crack = (1.0 - smoothstep(0.0012, 0.0042 + fx * 0.03, cr)) * smoothstep(0.56, 0.72, big.g) * uRoadC.y;
+    float crack = (1.0 - smoothstep(0.0012, 0.0042 + fx * 0.03, cr)) * smoothstep(0.62, 0.8, big.g) * uRoadC.y;
     crack *= 1.0 - smoothstep(25.0, 70.0, dist);
-    albedo = mix(albedo, vec3(0.016), crack * 0.9);
-    rough = mix(rough, 0.45, crack * 0.8);
+    albedo = mix(albedo, vec3(0.02), crack * 0.5);
+    rough = mix(rough, 0.55, crack * 0.6);
   }
   // rubber along the racing line and polished wheel tracks
   float rl = exp(-pow((x - vRoad.z) / 1.7, 2.0)) * vRoad.w * uRoadC.x;
@@ -272,6 +302,15 @@ void main() {
     rough = mix(rough, 0.6, on);
     paint *= 1.0 - on;
   #endif
+  #ifdef ROAD_ZEBRA
+    for (int i = 0; i < ROAD_ZEBRA; i++) {
+      float in_ = band(s - uZebra[i].x, uZebra[i].y, fs);
+      if (in_ <= 0.0) continue;
+      float c = in_ * dashes(x, 0.5, 1.0, fx) * step(abs(x), half_ - uRoadA.y - 0.4);
+      ink = mix(ink, vec3(0.72), step(0.001, in_));
+      paint = mix(paint, c, in_);
+    }
+  #endif
   // start line and grid boxes
   if (uRoadD.z > 0.5) {
     float ds = uRoadD.y > 0.5 ? mod(s + uRoadD.x * 0.5, uRoadD.x) - uRoadD.x * 0.5 : s - 6.0;
@@ -293,6 +332,9 @@ void main() {
       paint = max(paint, c);
     }
   }
+  #ifdef ROAD_MARKS
+    roadMarks(s, x, fs, fx, mid, albedo, rough, ink, paint);
+  #endif
   paint *= uRoadB.w * mix(1.0, wear, 0.8);
   albedo = mix(albedo, ink * (0.8 + grain * 0.3), paint);
   rough = mix(rough, 0.55, paint);
@@ -301,6 +343,7 @@ void main() {
   // --- water ----------------------------------------------------------------------------
   float wet = uAxWet.x * clamp(vVis.y * 2.2 - 0.5, 0.0, 1.0);
   float spec = 0.035;
+  float gloss = 0.0;
   vec3 n = normalize(vN);
   if (wet > 0.0) {
     float low = 1.0 - a0.a;
@@ -311,6 +354,7 @@ void main() {
     rough = mix(rough, 0.05, pool * wet);
     bump *= mix(1.0, 0.45, film) * (1.0 - pool * wet);
     spec = mix(spec, 0.05, wet);
+    gloss = pool * wet;
     #ifdef ROAD_FINE
     if (uAxWet.y > 0.05 && dist < 34.0) slope = mix(slope, ripples(uv, uAxTime) * 2.4, pool * 0.8 + 0.2), bump = max(bump, 0.12 * uAxWet.y * (1.0 - dist / 34.0));
     #endif
@@ -320,7 +364,11 @@ void main() {
   #ifdef AX_STRIP
     extra = axStrip(vec2(s, x));
   #endif
+  #ifdef ROAD_MIRROR
+    vec3 c = axShade(vAxW, n, albedo, 1.0, 0.0, vVis, extra) + roadMirror(s, x, n, wet, gloss, rough, paint);
+  #else
   vec3 c = axShade(vAxW, n, albedo, clamp(rough, 0.04, 1.0), spec, vVis, extra);
+  #endif
   #ifdef ROAD_GLOW
     c += roadGlow(s, x, fs, fx);
   #endif

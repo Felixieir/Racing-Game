@@ -1,7 +1,8 @@
 // Bolt on parts shared by the designs: emblems, logotypes, start numbers, hatch spoilers
 // and wheel arch flares. Pure geometry in vehicle space (front -z, right +x, up +y).
 import { lerp, sat, smooth } from '../core/math.js'
-import { append, computeNormals, extrude, Geo, grid, lathe, M, V } from '../core/geo.js'
+import { append, computeNormals, extrude, Geo, grid, lathe, M, split, V } from '../core/geo.js'
+import { glyphDistance, glyphWidth } from '../core/font.js'
 
 const FLAT = M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0])
 
@@ -9,14 +10,15 @@ const FLAT = M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0])
  * Brand emblem in the xy plane facing +z. shapes: point lists (counter clockwise) or
  * { ring: [outer, inner], at: [x, y] }, all in metres.
  */
-export function emblem(shapes, depth = 0.005) {
+export function emblem(shapes, depth = 0.005, lod = 0) {
   const out = new Geo()
   for (const s of shapes) {
-    if (!s.ring) append(out, extrude(s, depth, 0.0012))
+    if (!s.ring) append(out, extrude(s, depth, lod ? 0 : 0.0012))
     else {
       const [a, b] = s.ring
       const [x, y] = s.at || [0, 0]
-      append(out, lathe([[0, a], [depth * 0.7, a], [depth, a - 0.0015], [depth, b + 0.0015], [depth * 0.7, b], [0, b]], a > 0.03 ? 32 : 18), M.mul(M.t(x, y, 0), FLAT))
+      const section = lod ? [[0, a], [depth, a], [depth, b]] : [[0, a], [depth * 0.7, a], [depth, a - 0.0015], [depth, b + 0.0015], [depth * 0.7, b], [0, b]]
+      append(out, lathe(section, lod ? 12 : a > 0.03 ? 32 : 18), M.mul(M.t(x, y, 0), FLAT))
     }
   }
   return out
@@ -58,6 +60,24 @@ export function strokes(lines, w, step = 0.05) {
     }
   }
   return g
+}
+
+/** Flat text in the xy plane with the APEX alphabet, for start numbers. weight in glyph units. */
+export function lettering(text, height, weight = 0.62, cell = 0.5) {
+  const out = new Geo()
+  const k = height / 6
+  let x0 = 0
+  for (const ch of String(text)) {
+    const w = glyphWidth(ch)
+    if (ch !== ' ') {
+      const [a, b] = [w + weight * 2, 6 + weight * 2]
+      const g = grid(Math.round(a / cell), Math.round(b / cell), (u, v) => [u * a - weight, v * b - weight, 0])
+      const { inside } = split(g, (x, y) => glyphDistance(ch, x, y) - weight)
+      append(out, inside, M.mul(M.t(x0 * k, 0, 0), M.s(k, k, 1)))
+    }
+    x0 += w + weight * 2 + 0.7
+  }
+  return out
 }
 
 /**
@@ -129,6 +149,16 @@ export function roofEdge(cabin, steps = 8) {
   return out
 }
 
+/** Height and z of the roof edge at x. */
+export function edgeAt(edge, x) {
+  const n = edge.length - 1
+  const a = Math.min(Math.abs(x), edge[n][0])
+  let i = 0
+  while (i < n - 1 && edge[i + 1][0] < a) i++
+  const t = sat((a - edge[i][0]) / (edge[i + 1][0] - edge[i][0] || 1))
+  return [lerp(edge[i][1], edge[i + 1][1], t), lerp(edge[i][2], edge[i + 1][2], t)]
+}
+
 /**
  * Spoiler that continues the roof of a hatchback. edge: roofEdge(); out: length behind the
  * roof, kick: rise of the trailing edge, lap: overlap on the roof, thick, width: share of the
@@ -136,16 +166,8 @@ export function roofEdge(cabin, steps = 8) {
  * Returns { blade, lamp }; lamp is the strip for the third brake light.
  */
 export function roofSpoiler(edge, { out = 0.14, kick = 0.015, lap = 0.12, thick = 0.022, width = 1, drop = 0.03, bow = 0.25, lamp = 0.17 }, seg = 16) {
-  const n = edge.length - 1
-  const w = edge[n][0] * width
-  const at = x => {
-    // roof edge at |x| by linear interpolation
-    const a = Math.min(Math.abs(x), edge[n][0])
-    let i = 0
-    while (i < n - 1 && edge[i + 1][0] < a) i++
-    const t = sat((a - edge[i][0]) / (edge[i + 1][0] - edge[i][0] || 1))
-    return [lerp(edge[i][1], edge[i + 1][1], t), lerp(edge[i][2], edge[i + 1][2], t)]
-  }
+  const w = edge.at(-1)[0] * width
+  const at = x => edgeAt(edge, x)
   const [yc, zc] = at(0)
   const profile = a => {
     const x = a * w

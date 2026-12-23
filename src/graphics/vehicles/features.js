@@ -84,8 +84,39 @@ export function discRegion({ at, r, ry = r, n = 2, turn = 0, lid = null }, dir, 
     return Math.hypot(V.dot(p, x1), V.dot(p, y1)) - Math.max(r, ry)
   }
   fn.local = (a, b) => V.add(at, V.add(V.mul(x1, a), V.mul(y1, b)))
-  fn.arc = (share, from = 0, to = 360) => {
-    const count = Math.max(3, Math.round(Math.abs(to - from) / 15))
+  // smooth depth of the lens below `at`: c0 + c1 a + c2 b + c3 (a² + b²) fitted to the patch,
+  // so that rings stay plane curves however coarse or bulged the patch is
+  fn.fit = lid => {
+    const m = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0])
+    const row = [1, 0, 0, 0]
+    for (let i = 0; i < lid.nv; i++) {
+      const p = V.sub([lid.pos[i * 3], lid.pos[i * 3 + 1], lid.pos[i * 3 + 2]], at)
+      row[1] = V.dot(p, x1)
+      row[2] = V.dot(p, y1)
+      row[3] = row[1] ** 2 + row[2] ** 2
+      const h = V.dot(p, w)
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) m[r][c] += row[r] * row[c]
+        m[r][4] += row[r] * h
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      m[k][k] += 1e-9
+      for (let r = 0; r < 4; r++) {
+        if (r === k) continue
+        const f = m[r][k] / m[k][k]
+        for (let c = k; c < 5; c++) m[r][c] -= f * m[k][c]
+      }
+    }
+    const [c0, c1, c2, c3] = m.map((r, i) => r[4] / r[i])
+    return (q, depth) => {
+      const p = V.sub(q, at)
+      const [a, b] = [V.dot(p, x1), V.dot(p, y1)]
+      return V.mad(fn.local(a, b), w, c0 + c1 * a + c2 * b + c3 * (a * a + b * b) + depth)
+    }
+  }
+  fn.arc = (share, from = 0, to = 360, step = 15) => {
+    const count = Math.max(3, Math.round(Math.abs(to - from) / step))
     const full = Math.abs(to - from) >= 360
     return Array.from({ length: full ? count : count + 1 }, (_, i) => {
       const t = ((from + ((to - from) * i) / count) * Math.PI) / 180
@@ -187,7 +218,9 @@ export function refine(g, fn, tol, min = tol * 14) {
       if (near * near > long * 0.36) continue
       const [sa, sb, sc] = [fa < 0, fb < 0, fc < 0]
       let off
-      if (sa === sb && sb === sc) {
+      // `fn.grain`: size of the smallest detail, larger faces near the outline always divide
+      if (fn.grain && long > fn.grain * fn.grain && near * near < long * 0.3) off = 1
+      else if (sa === sb && sb === sc) {
         // outline dips into the face without reaching a corner
         off = probe(a, b, c, 1 / 3, 1 / 3, 1 / 3) < 0 !== sa || probe(a, b, c, 0.5, 0.5, 0) < 0 !== sa || probe(a, b, c, 0, 0.5, 0.5) < 0 !== sa || probe(a, b, c, 0.5, 0, 0.5) < 0 !== sa ? 1 : 0
       } else {
@@ -727,7 +760,7 @@ export function boundary(g, filter = null) {
 export function sculpt(g, fn) {
   for (let i = 0; i < g.nv; i++) {
     const k = i * 3
-    const d = fn(g.pos[k], g.pos[k + 1], g.pos[k + 2], g.nor[k], g.nor[k + 1], g.nor[k + 2])
+    const d = fn(g.pos[k], g.pos[k + 1], g.pos[k + 2], g.nor[k], g.nor[k + 1], g.nor[k + 2], g.uv[i * 2], g.uv[i * 2 + 1])
     if (!d) continue
     g.pos[k] += d[0]
     g.pos[k + 1] += d[1]

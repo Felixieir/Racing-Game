@@ -126,7 +126,7 @@ export const alpine = {
     const paint = (x, y, z, ny, f, w) => {
       const e = f.d - half
       w[0] = noise(x / 145, z / 145) * smooth(8, 30, e)
-      w[1] = smooth(3.2, 0.6, e) + smooth(2.2, 0, y - lake) * 0.9
+      w[1] = smooth(3.2, 0.6, e) * (f.exact ? 1 - land.covered(f.s, 1) : 1) + smooth(2.2, 0, y - lake) * 0.9
       w[2] = smooth(470, 720, y + noise(x / 800, z / 800) * 260) * 0.5
       w[3] = smooth(560, 760, y + noise(x / 1000 + 0.3, z / 1000) * 420 - 210)
       if (fall) {

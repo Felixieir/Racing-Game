@@ -7,8 +7,14 @@ import { WASH } from './water.js'
 /**
  * layers: five [builder, seed, palette] entries: base, second, loose, rock, top (snow).
  * scales: metres per repetition of each layer.
+ * leafy: share of plants in the first two layers, they do not mirror the sky and glow against
+ * the light (default: 1 for grass and forest floor).
  * shore: { level, reach } makes the top layer a beach: wet sand and the wash of the waves
  * above the water level.
+ * extend adds features of one world: { uniforms, defines, attributes, vertex, pars, weights, paint, extra },
+ * GLSL for the vertex stage (attributes, vertex), declarations (pars), the layer weights g, the
+ * finished albedo alb, normal offset off, rough, ao and leaf (paint) and additional irradiance (extra).
+ * share: another surface with the same layers whose textures are used again.
  */
 export function createSurface(ctx, options) {
   const { THREE } = ctx
@@ -22,6 +28,7 @@ export function createSurface(ctx, options) {
     shore: null,
     ...options
   }
+  const leafy = o.leafy ?? o.layers.slice(0, 2).map(l => (l[0] === 'grass' || l[0] === 'forest' ? 1 : 0))
   const key = o.layers.map(l => l.flat().join('.')).join('|')
   const data = cached('surface:' + key, () => {
     const albedo = new Uint8Array(L * L * 4 * 5)
@@ -38,14 +45,17 @@ export function createSurface(ctx, options) {
     return { albedo, detail, mean }
   })
   const aniso = Math.min(8, ctx.quality.tier.aniso)
+  const x = o.extend || {}
   const uniforms = {
-    uLayA: { value: ctx.texture(data.albedo, L, L, { depth: 5, srgb: true, aniso }) },
-    uLayN: { value: ctx.texture(data.detail, L, L, { depth: 5, aniso: Math.min(4, aniso) }) },
+    uLayA: o.share?.uniforms.uLayA || { value: ctx.texture(data.albedo, L, L, { depth: 5, srgb: true, aniso }) },
+    uLayN: o.share?.uniforms.uLayN || { value: ctx.texture(data.detail, L, L, { depth: 5, aniso: Math.min(4, aniso) }) },
     uScaleA: { value: new THREE.Vector4(...o.scales.slice(0, 4).map(v => 1 / v)) },
     uScaleB: { value: new THREE.Vector4(1 / o.scales[4], o.rock[0], o.rock[1], o.bump) },
     uMean: { value: data.mean.map(m => new THREE.Vector3(...m)) },
     uForest: { value: new THREE.Vector4(...o.forest, o.snowline) },
-    uTintS: { value: new THREE.Vector3(...o.tint) }
+    uTintS: { value: new THREE.Vector3(...o.tint) },
+    uLeafy: { value: new THREE.Vector2(...leafy) },
+    ...x.uniforms
   }
   if (o.shore) uniforms.uShore = { value: new THREE.Vector2(o.shore.level, o.shore.reach ?? 1) }
   const material = ctx.own(
@@ -54,8 +64,9 @@ export function createSurface(ctx, options) {
       shadow: true,
       head: true,
       uniforms,
-      defines: { ...(ctx.quality.tier.shadowTaps > 1 ? { FINE: 1 } : {}), ...(o.shore ? { SHORE: 1 } : {}) },
+      defines: { ...(ctx.quality.tier.shadowTaps > 1 ? { FINE: 1 } : {}), ...(o.shore ? { SHORE: 1 } : {}), ...x.defines },
       vertex: /* glsl */ `
+${x.attributes || ''}
 attribute vec4 aW;
 attribute vec4 aVis;
 varying vec4 vWgt;
@@ -67,6 +78,7 @@ void main() {
   vWgt = aW;
   vVis = aVis;
   vN = normal;
+  ${x.vertex || ''}
   gl_Position = projectionMatrix * viewMatrix * w;
   axFar();
 }`,
@@ -78,12 +90,14 @@ uniform sampler2DArray uLayA, uLayN;
 uniform vec4 uScaleA, uScaleB, uForest;
 uniform vec3 uMean[5];
 uniform vec3 uTintS;
+uniform vec2 uLeafy;
 #ifdef SHORE
 ${WASH}
 uniform vec2 uShore;
 #endif
 vec4 gAlb; vec4 gNrm;
 float gTurn = 0.0;
+${x.pars || ''}
 void layer(float i, vec2 uv, vec2 dx, vec2 dy) {
   gAlb = textureGrad(uLayA, vec3(uv, i), dx, dy);
   gNrm = textureGrad(uLayN, vec3(uv, i), dx, dy);
@@ -107,6 +121,8 @@ void main() {
   float steep = 1.0 - N.y + (meso.r - 0.5) * 0.16 + (macro.g - 0.5) * 0.1;
   float rock = smoothstep(uScaleB.y, uScaleB.z, steep);
   vec4 g = vWgt;
+  float least = 0.2;
+  ${x.weights || ''}
   // organic layer borders
   g.x = smoothstep(0.18, 0.82, g.x + (meso.g - 0.5) * 0.55);
   g.y = smoothstep(0.12, 0.7, g.y + (meso.b - 0.5) * 0.5);
@@ -177,12 +193,18 @@ void main() {
     ao *= 1.0 - 0.25 * d;
   }
   vec3 n = normalize(N + off * 2.0 * uScaleB.w * (1.0 - 0.45 * very));
+  float leaf = mix(uLeafy.x, uLeafy.y, g.x) * (1.0 - g.y) * (1.0 - rock) * (1.0 - snow);
+  ${x.paint || ''}
+  // blades let the light through when seen against the sun
+  float glow = leaf * pow(clamp(dot(w - cameraPosition, uAxSun) / dist, 0.0, 1.0), 3.0);
+  alb *= 1.0 + glow * vec3(1.15, 1.05, 0.5);
   float wet = uAxWet.x * (1.0 - snow);
   alb *= 1.0 - wet * 0.45;
   rough = mix(rough, rough * 0.62, wet);
   #ifdef SHORE
     alb *= 1.0 - uAxWet.x * snow * 0.42;
     float above = w.y - uShore.x;
+    rough = max(rough, 0.86 * snow);
     if (above < 1.6 * uShore.y) {
       // sand keeps the water of the last waves, the wash itself runs across it as a thin film
       vec3 q = axWash(w.xz, above / uShore.y, uAxTime);
@@ -192,7 +214,7 @@ void main() {
       n = normalize(mix(n, N, q.x * 0.75));
     }
   #endif
-  vec3 c = axShade(w, n, alb, clamp(rough, 0.2, 1.0), mix(0.03, 0.05, wet), vec2(vVis.x, vVis.y * ao), vec3(0.0));
+  vec3 c = axShade(w, n, alb, clamp(rough, least, 1.0), mix(0.03, 0.05, wet) * (1.0 - leaf * (0.9 - 0.5 * wet)), vec2(vVis.x, vVis.y * ao), ${x.extra || 'vec3(0.0)'});
   gl_FragColor = vec4(axTone(axFog(c, w)), 1.0);
   #include <colorspace_fragment>
 }`

@@ -1,6 +1,7 @@
 // Test courses in the exact format of CONTRACT.md. The first group mirrors the control
 // points of the current gameplay branch, so scenery is judged on the courses players see.
 import * as THREE from 'three'
+import { TRACK_BLUEPRINTS } from '../../track/blueprints.js'
 
 const COURSES = {
   coast: [[0, 0, 0], [0, 0, -140], [60, 1, -260], [190, 3, -300], [320, 3, -260], [390, 1, -130], [380, 0, 0], [300, 1, 150], [175, 2, 200], [60, 1, 165], [0, 0, 95]],
@@ -57,6 +58,8 @@ const preview = () => ({
   obstacles: []
 })
 
+const blueprints = Object.fromEntries(TRACK_BLUEPRINTS.map(b => [b.id, () => sampleCourse(b.id, b.controls, b)]))
+
 export const TEST_TRACKS = {
   coast: () => gameTrack('coast'),
   ridge: () => gameTrack('ridge'),
@@ -66,5 +69,6 @@ export const TEST_TRACKS = {
   'ridge-sprint': () => gameTrack('ridge', 'sprint'),
   'dunes-jump': () => gameTrack('dunes', 'jump'),
   'coast-drag': () => gameTrack('coast', 'drag'),
+  ...blueprints,
   preview
 }

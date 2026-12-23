@@ -353,16 +353,13 @@ void main() {
   axFar();
 }`,
       fragment: /* glsl */ `
-varying vec4 vSea;   // depth, distance to the waterline, share of sand, rough shore
+varying vec4 vSea;   // depth, distance to the waterline, share of sand, sheltered water
 varying vec4 vShore; // direction towards the shore, sun and sky visibility
-uniform sampler2D uWater, uAxEnv;
-uniform float uAxEnvGain, uFoam;
+uniform sampler2D uWater;
+uniform float uFoam;
 uniform vec3 uShallow, uMiddle, uDeep;
 uniform vec4 uWind;
 ${WASH}
-vec3 surroundings(vec3 r) {
-  return textureLod(uAxEnv, vec2(atan(r.z, r.x) * 0.15915494 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5), 0.0).rgb * uAxEnvGain;
-}
 void main() {
   vec3 w = vAxW;
   vec3 v = cameraPosition - w;
@@ -391,6 +388,8 @@ void main() {
     vec4 c1 = b;
     k.zw = vec2(0.0);
   #endif
+  float swell = 1.0 - vSea.w;
+  gust *= mix(0.5, 1.0, swell);
   s *= gust;
   float calm = smoothstep(0.0, 26.0, q);
   s *= mix(0.35, 1.0, calm);
@@ -408,8 +407,8 @@ void main() {
       float x = fract(wave);
       float id = floor(wave);
       vec4 along = texture2D(uAxNoise, w.xz * 0.0125 + id * 0.37);
-      float power = smoothstep(0.3, 0.55, along.r) * vSea.z;
-      float near_ = smoothstep(150.0, 40.0, q) * smoothstep(-1.0, 7.0, q);
+      float power = smoothstep(0.3, 0.55, along.r) * vSea.z * swell;
+      float near_ = smoothstep(150.0, 40.0, q) * smoothstep(-1.0, 7.0, q) * swell;
       float front = smoothstep(0.8, 0.97, x) * (1.0 - smoothstep(0.985, 1.0, x));
       float back = smoothstep(0.0, 0.03, x) * exp(-x * 7.0);
       s += vShore.xy * (back * 0.3 - front * 0.55) * near_ * mix(0.35, 1.0, power) * mix(0.5, 1.0, vSea.z);
@@ -420,7 +419,7 @@ void main() {
       foam = max(foam, breaking * power * lip * smoothstep(0.24, 0.5, lace + 0.24 * power));
       foam = max(foam, breaking * power * smoothstep(0.44, 0.64, lace + 0.2 * exp(-x * 4.0)) * smoothstep(0.85, 0.15, x) * 0.85);
       // rocky shores churn all the time
-      float churn = smoothstep(9.0 + 5.0 * sin(beat * 6.2832), 0.5, q) * (1.0 - vSea.z);
+      float churn = smoothstep(9.0 + 5.0 * sin(beat * 6.2832), 0.5, q) * (1.0 - vSea.z) * swell;
       foam = max(foam, smoothstep(0.52, 0.8, lace + churn * 0.42) * step(0.01, churn));
     }
   #endif
@@ -428,15 +427,19 @@ void main() {
   float caps = smoothstep(0.86, 1.02, a.a * 0.62 + b.a * 0.5 + (gust - 1.0) * 0.32) * smoothstep(0.35, 0.75, c1.a) * calm * (1.0 - smoothstep(200.0, 900.0, dist));
   foam = max(foam, caps * 0.75);
   vec3 wash = axWash(w.xz, -vSea.x, t);
-  foam = max(foam, wash.z * vSea.z * smoothstep(1.3, 0.2, depth)) * uFoam;
+  foam = max(foam, wash.z * vSea.z * smoothstep(1.3, 0.2, depth) * swell) * uFoam;
   #ifdef RICH
     // rain dimples the surface
     s += (texture2D(uWater, w.xz * 0.9 + vec2(0.7, -0.4) * t).rg - 0.5) * 0.5 * uAxWet.y * k.w;
   #endif
   // facets leaning towards the viewer are the ones that can be seen at a flat angle
   float flat_ = length(v.xz) + 1e-4;
-  float lean = var / (v.y / flat_ + 0.8 * sqrt(var));
-  vec3 n = normalize(vec3(-s.x + v.x / flat_ * lean, 1.0, -s.y + v.z / flat_ * lean));
+  vec2 to = v.xz / flat_;
+  float tv = v.y / flat_;
+  float open = tv - dot(s, to); // zero where a wave turns its back on the viewer
+  float soft = open > 0.4 ? open : 0.05 * log(1.0 + exp(open * 20.0));
+  float lean = soft - open + var / (tv + 0.8 * sqrt(var));
+  vec3 n = normalize(vec3(to.x * lean - s.x, 1.0, to.y * lean - s.y));
   float nv = clamp(dot(n, v), 0.0, 1.0);
   float f = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
   vec3 r = reflect(-v, n);
@@ -445,7 +448,7 @@ void main() {
   #ifdef AX_SHADOW
     shade *= axShadow(w, vec3(0.0, 1.0, 0.0));
   #endif
-  vec3 refl = surroundings(normalize(r)) * mix(0.7, 1.0, vShore.w);
+  vec3 refl = axSkyColor(normalize(r)) * mix(0.7, 1.0, vShore.w);
   // sun glitter: probability that a facet mirrors the sun (Cox and Munk)
   vec3 h = normalize(v + uAxSun);
   if (h.y > 0.05) {
@@ -485,7 +488,8 @@ void main() {
 /**
  * Sea from the shoreline to the horizon: a balanced quadtree with small cells along the coast
  * and huge ones far out, without cracks between the levels.
- * shore(x, z, out) fills out = [distance seaward of the waterline, share of sand 0..1].
+ * shore(x, z, out) fills out = [distance seaward of the waterline, share of sand 0..1, shelter
+ * 0..1 where harbours and lagoons keep the swell out].
  */
 export function createOcean(ctx, land, level, { material, shore, finest = 4, reach = 15000, chunk = 420, near = 24 }) {
   const { THREE } = ctx
@@ -494,7 +498,7 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
   const root = finest * 2 ** K
   const [ox, oz] = [cx - root / 2, cz - root / 2]
   const f = {}
-  const at = [0, 0]
+  const at = [0, 0, 0]
   const id = (i, j, l) => (l * 16384 + i) * 16384 + j
   const leaves = new Map()
   const add = (i, j, l) => leaves.set(id(i, j, l), [i, j, l])
@@ -584,7 +588,7 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
       const gz = at[0] - z1
       const l = Math.max(Math.hypot(gx, gz), 4)
       shore(x, z, at)
-      sea.push(at[0] > 260 ? 30 : level - land.height(x, z, f), at[0], at[1], 0)
+      sea.push(at[0] > 260 ? 30 : level - land.height(x, z, f), at[0], at[1], at[2])
       land.light(x, z, light)
       dir.push(gx / l, gz / l, light[0], light[1])
       return n

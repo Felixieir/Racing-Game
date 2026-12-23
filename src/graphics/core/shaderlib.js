@@ -5,6 +5,9 @@
 import { ROWS } from './lamps.js'
 import { ROAD } from './mirror.js'
 
+/** Dither of about one step of the 8 bit output, which is much finer in the darks. */
+export const DITHER = 'c += (axIGN(gl_FragCoord.xy) - 0.5) * uAxGrade.w * (0.05 + 1.3 * sqrt(max(l, 0.0)));'
+
 export const COMMON = /* glsl */ `
 uniform sampler2D uAxSky;
 uniform sampler2D uAxNoise;
@@ -57,8 +60,9 @@ vec3 axTone(vec3 c) {
   c = clamp(c, 0.0, 1.0) * uAxTint;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, uAxGrade.z);
-  c = mix(vec3(0.18), c, uAxGrade.y);
-  c += (axIGN(gl_FragCoord.xy) - 0.5) * uAxGrade.w * (0.4 + sqrt(max(l, 0.0)));
+  // contrast around middle grey as a power, a linear one would cut off the shadows
+  c = 0.18 * pow(max(c, 0.0) * 5.5556, vec3(uAxGrade.y));
+  ${DITHER}
   return clamp(c, 0.0, 1.0);
 }
 float axCloudShadow(vec3 w) {
@@ -159,7 +163,8 @@ vec3 axStrip(vec2 road) {
   return texture2D(uAxStrip, vec2(road.x * uAxStripP.x, road.y / uAxStripP.y * 0.5 + 0.5)).rgb * uAxStripP.z * (1.0 - smoothstep(0.9, 1.6, k));
 }
 #endif
-// vis: sun and sky visibility, extra: additional irradiance, spec: reflectance at normal incidence
+// vis: sun and sky visibility, extra: additional irradiance, spec: reflectance at normal
+// incidence; below 0.03 the mirror at grazing angles fades out as well (plants, dust)
 vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec3 extra) {
   vec3 v = normalize(cameraPosition - w);
   float ndl = dot(n, uAxSun);
@@ -181,15 +186,16 @@ vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec
   float nv = clamp(dot(n, v), 0.0, 1.0);
   float a2 = max(rough * rough, 0.0025);
   a2 *= a2;
+  float f90 = min(spec * 33.4, 1.0);
   if (sun > 0.0) {
     vec3 h = normalize(v + uAxSun);
     float nh = clamp(dot(n, h), 0.0, 1.0);
     float lh = clamp(dot(uAxSun, h), 0.12, 1.0);
     float d = nh * nh * (a2 - 1.0) + 1.0;
-    float f = spec + (1.0 - spec) * pow(1.0 - lh, 5.0);
+    float f = spec + (f90 - spec) * pow(1.0 - lh, 5.0);
     c += e * min(a2 / (d * d) * 0.0796 * f / (lh * lh * (rough + 0.5)), 24.0);
   }
-  float fr = spec + (max(1.0 - rough, spec) - spec) * pow(1.0 - nv, 5.0);
+  float fr = spec + (max(min(1.0 - rough, f90), spec) - spec) * pow(1.0 - nv, 5.0);
   if (fr > 0.012) {
     vec3 r = reflect(-v, n);
     r.y = max(r.y, 0.03);
@@ -206,7 +212,7 @@ vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec
         vec3 h = normalize(v + l);
         float nh = clamp(dot(n, h), 0.0, 1.0);
         float d = nh * nh * (a2 - 1.0) + 1.0;
-        c += lit * max(dot(n, l), 0.0) * min(a2 / (d * d) * 0.08 * (spec + (1.0 - spec) * pow(1.0 - nv, 5.0)) * 2.0, 6.0);
+        c += lit * max(dot(n, l), 0.0) * min(a2 / (d * d) * 0.08 * (spec + (f90 - spec) * pow(1.0 - nv, 5.0)) * 2.0, 6.0);
       }
     }
   #endif

@@ -1,6 +1,6 @@
 // Cabin fittings: tub, dashboard, seats, wheel, instruments and a driver figure.
 import { curve, lerp, smooth, TAU } from '../core/math.js'
-import { append, box, computeNormals, ellipsoid, Geo, grid, lathe, M, tube } from '../core/geo.js'
+import { append, box, computeNormals, ellipsoid, Geo, grid, lathe, M, normalizeNormals, tube } from '../core/geo.js'
 import { PAT } from './materials.js'
 
 const loft = (rows, flipped = false) => {
@@ -88,14 +88,20 @@ function driver(style, reach, lod = 0) {
     // harness
     parts.push([tube([[s * 0.07, 0.655, 0.2], [s * 0.075, 0.5, 0.055], [s * 0.05, 0.27, 0.0]], 0.018, 5, { flat: 0.35 }), { color: style.accent || [0.4, 0.02, 0.02], rough: 0.7, metal: 0 }])
   }
-  const helmet = ellipsoid(0.125, 0.14, 0.15, low ? 14 : 24, low ? 8 : 16)
+  const around = low ? 14 : 24
+  const helmet = ellipsoid(0.125, 0.14, 0.15, around, low ? 8 : 16)
   for (let i = 0; i < helmet.nv; i++) {
     const k = i * 3
-    // chin bar and flatter base
-    if (helmet.pos[k + 1] < -0.02) helmet.pos[k + 2] += helmet.pos[k + 2] < 0 ? -0.018 * smooth(-0.02, -0.08, helmet.pos[k + 1]) : 0
+    // chin bar and flatter base, fading out towards the ears so that the shell stays closed
+    helmet.pos[k + 2] -= 0.018 * smooth(-0.02, -0.08, helmet.pos[k + 1]) * smooth(0.03, -0.07, helmet.pos[k + 2])
     helmet.pos[k + 1] = Math.max(helmet.pos[k + 1], -0.118)
   }
   computeNormals(helmet)
+  // first and last column of the mesh meet at the ear: shared normals hide the seam
+  for (let i = 0; i < helmet.nv * 3; i += (around + 1) * 3) {
+    for (let k = i; k < i + 3; k++) helmet.nor[k] = helmet.nor[k + around * 3] = helmet.nor[k] + helmet.nor[k + around * 3]
+  }
+  normalizeNormals(helmet)
   const head = M.t(0, 0.8, 0.185)
   parts.push([helmet, { color: style.helmet || [0.75, 0.76, 0.78], rough: 0.22, metal: 0.1 }, head])
   const visor = grid(low ? 7 : 12, low ? 2 : 5, (u, v) => {
@@ -136,8 +142,9 @@ export function steeringWheel(style, lod = 0) {
     parts.push([tube([[x * 0.2, y * 0.3 - 0.005, -0.014], [x * 0.97, y, 0]], 0.017, 6, { flat: 0.45 }), dark])
   }
   parts.push([box(0.1, 0.085, 0.04, 0.016, low ? 1 : 2), { color: [0.045, 0.045, 0.048], rough: 0.6, metal: 0, pattern: PAT.leather }, M.t(0, -0.004, -0.008)])
-  parts.push([box(0.022, 0.016, 0.004, 0.002, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.3, metal: 0.6 }, M.t(0, 0.002, 0.014)])
-  parts.push([box(0.012, 0.03, 0.006, 0.002, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.4, metal: 0 }, M.t(0, R, 0.0)])
+  const r = low ? 0 : 0.002
+  parts.push([box(0.022, 0.016, 0.004, r, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.3, metal: 0.6 }, M.t(0, 0.002, 0.014)])
+  parts.push([box(0.012, 0.03, 0.006, r, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.4, metal: 0 }, M.t(0, R, 0.0)])
   parts.push([tube([[0, 0, -0.01], [0, -0.01, -0.2]], 0.032, low ? 5 : 10), dark])
   return parts
 }
@@ -189,7 +196,8 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   const dashRow = ([dz, dy], hood) =>
     Array.from({ length: across + 1 }, (_, i) => {
       const a = (i / across) * 2 - 1
-      const w = m.halfWidth(m.dashZ) - 0.03
+      // `lean` cars: the dash top follows the windscreen base
+      const w = (style.lean ? Math.min(m.halfWidth(m.dashZ), m.halfWidth(m.dashZ + dz)) : m.halfWidth(m.dashZ)) - 0.03
       const x = a * w
       const k = Math.exp(-(((x - m.seatX) / 0.17) ** 2)) * hood
       const wrap = Math.abs(a) ** 3 * 0.05
@@ -213,13 +221,13 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
     for (const x of [-0.62, 0.17, 0.32, 0.62]) {
       // air vents: slim metal ring, dark throat and three blades
       const at = M.mul(M.t(x * (m.halfWidth(m.dashZ) / 0.78), m.dashY - 0.03, m.dashZ + 0.012), M.ry(-Math.PI / 2))
-      b.add(lathe([[0, 0.034], [0.01, 0.036], [0.012, 0.031], [0.004, 0.029]], 20), metal, at)
+      b.add(lathe([[0, 0.034], [0.01, 0.036], [0.012, 0.031], [0.004, 0.029]], style.lean ? 14 : 20), metal, at)
       b.add(lathe([[0.004, 0.029], [0.003, 0]], 20), { color: [0.012, 0.012, 0.013], rough: 0.9, metal: 0 }, at)
-      for (const y of [-0.013, 0, 0.013]) b.add(box(0.004, 0.0035, 0.05 - Math.abs(y) * 0.9, 0.001, 1), { color: [0.07, 0.07, 0.074], rough: 0.5, metal: 0 }, M.mul(at, M.t(0.007, y, 0)))
+      for (const y of [-0.013, 0, 0.013]) b.add(box(0.004, 0.0035, 0.05 - Math.abs(y) * 0.9, style.lean ? 0 : 0.001, 1), { color: [0.07, 0.07, 0.074], rough: 0.5, metal: 0 }, M.mul(at, M.t(0.007, y, 0)))
     }
   }
   // centre console with selector
-  b.add(box(0.2, m.dashY - m.floor - 0.27, m.seatZ - m.dashZ + 0.32, 0.03, 2), soft, M.t(0, (m.dashY + m.floor - 0.27) / 2 + 0.01, (m.seatZ + m.dashZ) / 2 + 0.12))
+  b.add(box(0.2, m.dashY - m.floor - 0.27, m.seatZ - m.dashZ + 0.32, 0.03, style.lean && lod ? 1 : 2), soft, M.t(0, (m.dashY + m.floor - 0.27) / 2 + 0.01, (m.seatZ + m.dashZ) / 2 + 0.12))
   if (!lod) {
     const top = m.dashY - 0.245
     b.add(box(0.15, 0.012, m.seatZ - m.dashZ + 0.1, 0.005, 1), carbon, M.t(0, top, (m.seatZ + m.dashZ) / 2 + 0.02))
@@ -229,7 +237,26 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   // seats
   const seats = m.single ? [m.seatX] : [m.seatX, -m.seatX]
   for (const x of seats) {
-    for (const [g, st] of seat({ leather, insert }, style.lean && lod ? 6 : 12)) b.add(g, st, M.t(x, m.floor, m.seatZ))
+    for (const [g, st] of seat({ leather, insert }, style.lean && lod ? 4 : 12)) b.add(g, st, M.t(x, m.floor, m.seatZ))
+  }
+  // `rear: true`: bench with two head restraints behind the front seats, needs zRear >= 1.1
+  if (style.rear) {
+    const hw = m.halfWidth(m.zRear - 0.2) - 0.1
+    const z0 = m.zRear - 0.14
+    const y0 = m.floor + 0.1
+    const profile = [[-0.5, 0.06], [-0.49, 0.17], [-0.36, 0.2], [-0.12, 0.17], [-0.05, 0.21], [0.02, 0.42], [0.08, 0.6], [0.11, 0.62], [0.16, 0.58]]
+    const cells = lod ? 6 : 16
+    b.add(
+      grid(cells, profile.length - 1, (u, v) => {
+        const [z, y] = profile[Math.round(v * (profile.length - 1))]
+        // two shaped places with a flat middle
+        const place = Math.cos((u * 2 - 1) * Math.PI) * -0.5 + 0.5
+        const soften = 1 - Math.abs(u * 2 - 1) ** 6
+        return [(u * 2 - 1) * hw, y0 + y * lerp(0.93, 1, soften) - (y < 0.2 ? 0 : 0.012) * (1 - place), z0 + z + 0.02 * (1 - place)]
+      }, { flipped: true }),
+      leather
+    )
+    for (const s of [-1, 1]) b.add(box(0.24, 0.13, 0.075, lod ? 0 : 0.03, 2), leather, M.t(s * hw * 0.52, y0 + 0.7, z0 + 0.13))
   }
   // bulkhead and parcel shelf
   const w = m.halfWidth(m.zRear) - 0.03

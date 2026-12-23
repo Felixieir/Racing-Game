@@ -1,6 +1,6 @@
 // Shared pieces for effect shaders. Effects are lit and tone mapped per vertex, which keeps
 // large overlapping sprites cheap on tile based mobile GPUs.
-import { COMMON, HEADLIGHTS } from '../core/shaderlib.js'
+import { COMMON, DITHER, HEADLIGHTS } from '../core/shaderlib.js'
 
 const strip = (text, part) => {
   if (!text.includes(part)) throw new Error('effect shader anchor missing: ' + part)
@@ -8,7 +8,7 @@ const strip = (text, part) => {
 }
 
 /** The common light transport without its fragment stage features. */
-export const VERTEX_LIGHT = strip(strip(COMMON, 'uniform float uAxTime;'), 'c += (axIGN(gl_FragCoord.xy) - 0.5) * uAxGrade.w * (0.4 + sqrt(max(l, 0.0)));')
+export const VERTEX_LIGHT = strip(strip(COMMON, 'uniform float uAxTime;'), DITHER)
 
 /** Light of nearby headlights on a point in mid air. */
 export const VERTEX_HEAD = /* glsl */ `
