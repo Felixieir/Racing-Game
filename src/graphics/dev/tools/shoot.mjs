@@ -28,6 +28,7 @@ await server.listen()
 const port = server.httpServer.address().port
 const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] })
 let failed = false
+const seen = new Set()
 async function shoot({ out, url }) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: +flag('dpr', 1) })
   let abort
@@ -36,6 +37,9 @@ async function shoot({ out, url }) {
   page.on('console', m => {
     const text = m.text()
     if (text.includes('GPU stall due to ReadPixels') || text.includes('[vite]')) return
+    const id = text.slice(0, 400)
+    if (seen.has(id)) return
+    seen.add(id)
     if (m.type() === 'error' || m.type() === 'warning' || flag('log')) console.log(`[${m.type()}]`, text.slice(0, +flag('chars', 1800)))
   })
   page.on('pageerror', e => abort(new Error(e.stack || e.message)))

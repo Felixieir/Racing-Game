@@ -27,6 +27,8 @@ export function createContext(THREE, scene, options = {}) {
     headlights: 0,
     /** true once lamps of the world are baked into the light strip texture. */
     strip: false,
+    /** true for worlds with baked tree shadows. */
+    canopy: false,
     /** Registers anything with dispose() for release with the view. */
     own(resource) {
       owned.add(resource)
@@ -88,6 +90,7 @@ export function createContext(THREE, scene, options = {}) {
   const noise = noiseTexture()
   ctx.noise = noise
   const noiseTex = ctx.texture(noise.data, noise.size, noise.size, { aniso: 2 })
+  const white = ctx.texture(new Uint8Array([255]), 1, 1, { format: THREE.RedFormat, clamp: true, mipmaps: false })
   ctx.u = {
     uAxSky: { value: null },
     uAxNoise: { value: noiseTex },
@@ -108,6 +111,8 @@ export function createContext(THREE, scene, options = {}) {
     uAxShNear: { value: new THREE.Matrix4() },
     uAxShP: v4(1 / 1024, 0.03, 0, 1.4),
     uAxShA: v4(1, 0, 0, 1 / 1024),
+    uAxCanopy: { value: white },
+    uAxCanopyP: v4(0, 0, 0, 1),
     uAxStrip: { value: null },
     uAxStripP: v4(0, 1, 0, 0),
     uAxHeadP: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },

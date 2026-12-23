@@ -73,6 +73,7 @@ uniform mat4 uAxShMat;
 uniform mat4 uAxShNear;
 uniform vec4 uAxShP; // atlas texel in x, normal bias, strength, filter radius in texels
 uniform vec4 uAxShA; // atlas width of the wide map, size of the close map in x and y, texel in y
+float axShEdge = 0.0; // 1 where the dynamic map covers the point
 float axTap(vec2 uv, float z, vec2 r) {
   #if AX_SHADOW > 1
     float s = texture(uAxShMap, vec3(uv, z)) * 4.0;
@@ -104,7 +105,8 @@ float axShadow(vec3 w, vec3 n) {
     float edge = 1.0 - smoothstep(0.82, 0.98, max(e.x, e.y));
     float t = edge <= 0.0 || c.z >= 1.0 ? 1.0 : mix(1.0, axTap(vec2(c.x * uAxShA.x, c.y), c.z, r), edge);
     s = mix(t, s, k);
-  }
+    axShEdge = max(edge, k);
+  } else axShEdge = 1.0;
   return mix(1.0, s, uAxShP.z);
 }
 `
@@ -141,6 +143,10 @@ float axHead(int i, vec3 w, out vec3 l) {
  * built in standard material and consistent with it.
  */
 export const SURFACE = /* glsl */ `
+#ifdef AX_CANOPY
+uniform sampler2D uAxCanopy; // baked tree shadows
+uniform vec4 uAxCanopyP;     // origin, 1 / extent, strength
+#endif
 #ifdef AX_STRIP
 uniform sampler2D uAxStrip;  // light arriving from lamps and signs, x along the course, y across
 uniform vec4 uAxStripP;      // 1 / length, half span, strength, unused
@@ -157,8 +163,13 @@ vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec
   float sun = 0.0;
   if (ndl > 0.0 && vis.x > 0.002) {
     sun = vis.x * axCloudShadow(w);
+    float live = 0.0;
     #ifdef AX_SHADOW
       sun *= axShadow(w, n);
+      live = axShEdge;
+    #endif
+    #ifdef AX_CANOPY
+      if (live < 1.0) sun *= mix(texture2D(uAxCanopy, (w.xz - uAxCanopyP.xy) * uAxCanopyP.z).r, 1.0, live);
     #endif
   }
   ndl = max(ndl, 0.0);
@@ -206,6 +217,7 @@ vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec
  */
 export const VERTEX_PARS = /* glsl */ `
 varying vec3 vAxW;
+uniform float uAxTime;
 void axFar() {
   float a = projectionMatrix[2][2];
   float b = projectionMatrix[3][2];
@@ -350,7 +362,7 @@ export function shaderMaterial(ctx, { vertex, fragment, uniforms = {}, defines =
   const strip = surface && ctx.strip
   const m = new THREE.ShaderMaterial({
     uniforms: { ...u, ...uniforms },
-    defines: { ...defines, ...(useShadow ? { AX_SHADOW: ctx.shadowTaps, ...(ctx.shadowNear ? { AX_SHNEAR: 1 } : {}) } : {}), ...(useHead ? { AX_HEAD: ctx.headlights } : {}), ...(strip ? { AX_STRIP: 1 } : {}) },
+    defines: { ...defines, ...(useShadow ? { AX_SHADOW: ctx.shadowTaps, ...(ctx.shadowNear ? { AX_SHNEAR: 1 } : {}) } : {}), ...(useHead ? { AX_HEAD: ctx.headlights } : {}), ...(strip ? { AX_STRIP: 1 } : {}), ...(surface && ctx.canopy ? { AX_CANOPY: 1 } : {}) },
     vertexShader: VERTEX_PARS + vertex,
     fragmentShader: `varying vec3 vAxW;\n${COMMON}\n${useShadow ? SHADOW : ''}\n${useHead ? HEADLIGHTS : ''}\n${surface ? SURFACE : ''}\n${fragment}`,
     fog: false,

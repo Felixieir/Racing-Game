@@ -5,22 +5,32 @@ import { createView } from '../core/view.js'
 import { createPath } from '../track/path.js'
 import { TEST_TRACKS } from './fixtures/tracks.js'
 
-const q = new URLSearchParams(location.search)
+// views=s=30;orbit=20|s=500 renders several camera set-ups of one scene into a contact sheet.
+const base = new URLSearchParams(location.search)
+const views = base.has('views') ? base.get('views').split('|') : ['']
+let q = base
 const num = (k, d) => (q.has(k) ? +q.get(k) : d)
+const use = view => {
+  q = new URLSearchParams(base)
+  for (const pair of view.split(';')) if (pair) q.set(...pair.split('='))
+}
+use(views[0])
+const columns = views.length > 1 ? num('cols', 2) : 1
+const W = Math.floor(innerWidth / columns)
+const H = Math.floor(innerHeight / Math.ceil(views.length / columns))
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
 renderer.setPixelRatio(devicePixelRatio)
-renderer.setSize(innerWidth, innerHeight)
+renderer.setSize(W, H)
 document.body.append(renderer.domElement)
 const scene = new THREE.Scene()
 const track = (TEST_TRACKS[q.get('track') || 'ridge'] || TEST_TRACKS.ridge)()
 const path = createPath(track)
-const camera = new THREE.PerspectiveCamera(num('fov', 60), innerWidth / innerHeight, 0.1, num('far', 2000))
+const camera = new THREE.PerspectiveCamera(num('fov', 60), W / H, 0.1, num('far', 2000))
 const place = (s, lateral) => {
   const p = path.at(s)
   const slope = p.slope + (p.ramp > 0 ? track.ramps[0].height / (track.ramps[0].end - track.ramps[0].start) : 0)
   return { position: { x: p.x + p.rx * lateral, y: p.y + p.ramp, z: p.z + p.rz * lateral }, yaw: p.yaw, pitch: Math.atan(slope), roll: 0 }
 }
-const s0 = num('s', 30)
 const car = (id, vehicleId, s, lateral, color, extra = {}) => ({
   id, vehicleId, ...place(s, lateral), speed: num('speed', 45), steer: num('steer', 0), rpm: num('rpm', 5200), gear: 4, brake: num('brake', 0), drift: num('drift', 0), damage: num('damage', 0), nitro: 1,
   boosting: q.has('boost'), airborne: false, color, rims: num('rims', 0), spoiler: num('spoiler', 0), ...extra
@@ -34,16 +44,23 @@ const state = {
   camera,
   weather: { preset: q.get('weather') || 'clear', rain: num('rain', q.get('weather') === 'rain' ? 1 : 0), fog: num('fog', 0.2) },
   track,
-  cars: [car('player', q.get('car') || 'apex-01', s0, num('lateral', 1.5), '#' + (q.get('color') || 'e52535'))],
+  cars: [],
   collisions: []
 }
-const rivals = num('cars', 0)
 const colors = ['#29bcdd', '#ffb018', '#f8f6f1', '#a862fc']
-for (let i = 0; i < rivals; i++) state.cars.push(car('ai' + (i + 1), 'apex-' + String(((i * 5 + 1) % 25) + 1).padStart(2, '0'), s0 + 12 + i * 9, i % 2 ? 3.2 : -2.6, colors[i % 4]))
-if (menu) Object.assign(state.cars[0], { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, speed: 0, rpm: 900 })
+let hero
+function pose() {
+  const s0 = num('s', 30)
+  state.cars = [car('player', q.get('car') || 'apex-01', s0, num('lateral', 1.5), '#' + (q.get('color') || 'e52535'))]
+  for (let i = 0; i < num('cars', 0); i++) state.cars.push(car('ai' + (i + 1), 'apex-' + String(((i * 5 + 1) % 25) + 1).padStart(2, '0'), s0 + 12 + i * 9, i % 2 ? 3.2 : -2.6, colors[i % 4]))
+  hero = state.cars[0]
+  if (menu) Object.assign(hero, { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, speed: 0, rpm: 900 })
+  camera.fov = num('fov', 60)
+  camera.updateProjectionMatrix()
+}
+pose()
 
 const view = createView(THREE, scene, { quality: q.get('quality') || 'high', theme: q.get('theme') })
-const hero = state.cars[0]
 function aim() {
   if (q.has('orbit') || menu) {
     const a = (num('orbit', 40) * Math.PI) / 180
@@ -71,17 +88,38 @@ view.update(state, 0)
 const first = performance.now() - t0
 view.finish()
 const total = performance.now() - t0
-const steps = num('steps', 3)
-for (let i = 0; i < steps; i++) {
-  if (q.has('run')) {
-    state.time += 1 / 60
-    Object.assign(hero, place(s0 + (hero.speed * (i + 1)) / 60, num('lateral', 1.5)))
-    aim()
-    view.update(state, 1 / 60)
-  } else view.update(state, 0)
-  if (i === steps - 1 || q.has('run')) renderer.render(scene, camera)
+const sheet = document.createElement('canvas')
+const paper = sheet.getContext('2d')
+if (views.length > 1) {
+  sheet.width = W * columns * devicePixelRatio
+  sheet.height = H * Math.ceil(views.length / columns) * devicePixelRatio
+  sheet.style.cssText = 'position:fixed;left:0;top:0;width:' + W * columns + 'px'
 }
+let frameMs = 0
+views.forEach((v, n) => {
+  use(v)
+  pose()
+  aim()
+  const steps = num('steps', 2)
+  for (let i = 0; i < steps; i++) {
+    if (q.has('run')) {
+      state.time += 1 / 60
+      Object.assign(hero, place(num('s', 30) + (hero.speed * (i + 1)) / 60, num('lateral', 1.5)))
+      aim()
+      view.update(state, 1 / 60)
+    } else view.update(state, 0)
+    if (i === steps - 1 || q.has('run')) {
+      const t = performance.now()
+      renderer.render(scene, camera)
+      renderer.getContext().finish()
+      frameMs = performance.now() - t
+    }
+  }
+  if (views.length > 1) paper.drawImage(renderer.domElement, (n % columns) * W * devicePixelRatio, Math.floor(n / columns) * H * devicePixelRatio)
+})
+if (views.length > 1) document.body.replaceChildren(sheet)
 window.__info = {
+  frameMs: Math.round(frameMs),
   firstMs: Math.round(first), totalMs: Math.round(total), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
   geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, programs: renderer.info.programs.length, error: renderer.getContext().getError(), theme: view.live.theme.id
 }

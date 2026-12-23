@@ -1,6 +1,6 @@
 // Procedural texture synthesis into typed arrays. Everything tiles, nothing needs a DOM.
 // Results are cached per module so a second scene starts instantly; GPU copies are per view.
-import { clamp, hash3, lerp, makeRng, mod, sat, smooth, worley } from './math.js'
+import { clamp, hash3, lerp, makeRng, mod, sat, smooth } from './math.js'
 
 const cache = new Map()
 export function cached(key, build) {
@@ -63,15 +63,59 @@ export function field(size, fn) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[y * size + x] = fn(x / size, y / size, y * size + x)
   return out
 }
-export function tileWorley(size, period, seed, fn) {
-  const out = new Float32Array(size * size)
-  const w = [0, 0, 0]
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      worley((x / size) * period, (y / size) * period, period, seed, w)
-      out[y * size + x] = fn(w[0], w[1], w[2])
+/**
+ * Visits every texel with tileable Worley noise: fn(i, f1, f2, id). Feature points are
+ * tabulated once, optional warp fields displace the lookup (in lattice cells).
+ */
+export function eachWorley(size, px, py, seed, fn, warpX = null, warpY = null, amount = 0) {
+  const n = px * py
+  const ox = new Float32Array(n)
+  const oy = new Float32Array(n)
+  const id = new Float32Array(n)
+  for (let y = 0; y < py; y++) {
+    for (let x = 0; x < px; x++) {
+      const i = y * px + x
+      ox[i] = hash3(x, y, seed)
+      oy[i] = hash3(x, y, seed + 57)
+      id[i] = hash3(x, y, seed + 131)
     }
   }
+  for (let y = 0, i = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, i++) {
+      let u = (x / size) * px
+      let v = (y / size) * py
+      if (warpX) {
+        u += (warpX[i] - 0.5) * amount * px
+        v += (warpY[i] - 0.5) * amount * py
+      }
+      const cx = Math.floor(u)
+      const cy = Math.floor(v)
+      let f1 = 9
+      let f2 = 9
+      let best = 0
+      for (let j = -1; j <= 1; j++) {
+        const wy = (((cy + j) % py) + py) % py
+        const dy0 = cy + j - v
+        for (let k = -1; k <= 1; k++) {
+          const wx = (((cx + k) % px) + px) % px
+          const q = wy * px + wx
+          const dx = cx + k + ox[q] - u
+          const dy = dy0 + oy[q]
+          const d = dx * dx + dy * dy
+          if (d < f1) {
+            f2 = f1
+            f1 = d
+            best = q
+          } else if (d < f2) f2 = d
+        }
+      }
+      fn(i, Math.sqrt(f1), Math.sqrt(f2), id[best])
+    }
+  }
+}
+export function tileWorley(size, period, seed, fn) {
+  const out = new Float32Array(size * size)
+  eachWorley(size, period, period, seed, (i, a, b, c) => (out[i] = fn(a, b, c)))
   return out
 }
 /** Samples a tileable field with wrapping bilinear filtering, uv in 0..1. */
@@ -85,6 +129,27 @@ export function sampleField(f, size, u, v) {
   const tx = x - Math.floor(x)
   const ty = y - Math.floor(y)
   return lerp(lerp(f[y0 * size + x0], f[y0 * size + x1], tx), lerp(f[y1 * size + x0], f[y1 * size + x1], tx), ty)
+}
+/** Fast wrapping bilinear lookup for power of two fields: at(u, v) with u, v in repetitions. */
+export function tiled(data, size) {
+  const m = size - 1
+  const big = 4096 // keeps the float to int conversion positive
+  return (u, v) => {
+    const x = (u + big) * size
+    const y = (v + big) * size
+    const xi = Math.floor(x)
+    const yi = Math.floor(y)
+    const a = x - xi
+    const b = y - yi
+    const i0 = xi & m
+    const i1 = (xi + 1) & m
+    const j0 = (yi & m) * size
+    const j1 = ((yi + 1) & m) * size
+    const p = data[j0 + i0]
+    const q = data[j1 + i0]
+    const top = p + (data[j0 + i1] - p) * a
+    return top + (q + (data[j1 + i1] - q) * a - top) * b
+  }
 }
 /** Tangent space normals from a height field; strength is in texels of height. */
 export function normals(height, size, strength) {
@@ -134,11 +199,12 @@ export const noiseTexture = () =>
 export const asphaltTexture = () =>
   cached('asphalt', () => {
     const size = 512
-    const stones = tileWorley(size, 84, 3, (f1, f2, id) => {
-      const dome = 1 - smooth(0.05, 0.62, f1)
-      return dome * (0.55 + id * 0.45)
+    const stones = new Float32Array(size * size)
+    const tint = new Float32Array(size * size)
+    eachWorley(size, 84, 84, 3, (i, f1, f2, id) => {
+      stones[i] = (1 - smooth(0.05, 0.62, f1)) * (0.55 + id * 0.45)
+      tint[i] = id
     })
-    const tint = tileWorley(size, 84, 3, (f1, f2, id) => id)
     const fine = tileFbm(size, 64, 3, 0.6, 21)
     const broad = normalize(tileFbm(size, 3, 5, 0.55, 8))
     const height = new Float32Array(size * size)
@@ -169,7 +235,7 @@ export const waterTexture = () =>
 
 // --- terrain layers ----------------------------------------------------------
 // Every layer yields linear-light style authored sRGB colour + height and normal/rough/ao.
-const L = 512
+const L = 256
 const ramp = (stops, t) => {
   t = clamp(t, 0, 1) * (stops.length - 1)
   const i = Math.min(stops.length - 2, Math.floor(t))
@@ -178,7 +244,7 @@ const ramp = (stops, t) => {
   const b = stops[i + 1]
   return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]
 }
-const hex = h => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map(v => v / 255)
+const hex = h => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]
 
 /** Blades and leaves as short strokes drawn with increasing height. */
 function strokes(size, count, seed, { len = [8, 20], width = 1.1, lean = 6.28 }, height, tone) {
@@ -218,60 +284,55 @@ function strokes(size, count, seed, { len = [8, 20], width = 1.1, lean = 6.28 },
 }
 
 const layerBuilders = {
-  grass(seed = 1, palette = [0x2f3d17, 0x48591f, 0x64752c, 0x879143, 0xa3a35a]) {
+  grass(seed = 1, palette = [0x29341a, 0x3f4b26, 0x576336, 0x737a4b, 0x928f66]) {
+    const P = palette.map(hex)
     const height = tileFbm(L, 16, 4, 0.5, seed).map(v => v * 0.25)
     const tone = tileFbm(L, 8, 4, 0.5, seed + 3)
-    strokes(L, 15000, seed + 9, { len: [7, 19], width: 0.9 }, height, tone)
+    strokes(L, 4600, seed + 9, { len: [6, 16], width: 0.8 }, height, tone)
     const broad = normalize(tileFbm(L, 3, 4, 0.5, seed + 5))
-    return finish(height, 2.2, 0.92, i => ramp(palette.map(hex), tone[i] * 0.62 + broad[i] * 0.3 + (height[i] - 0.5) * 0.25))
+    return finish(height, 2.2, 0.92, i => ramp(P, tone[i] * 0.62 + broad[i] * 0.3 + (height[i] - 0.5) * 0.25))
   },
   forest(seed = 2, palette = [0x241a10, 0x3a2a19, 0x523b22, 0x6b4d2c, 0x4e4a24]) {
+    const P = palette.map(hex)
     const height = normalize(tileFbm(L, 8, 6, 0.55, seed)).map(v => v * 0.5)
     const tone = tileFbm(L, 8, 4, 0.5, seed + 3)
-    strokes(L, 9000, seed + 9, { len: [5, 17], width: 0.8 }, height, tone)
+    strokes(L, 2800, seed + 9, { len: [5, 14], width: 0.75 }, height, tone)
     const moss = normalize(tileFbm(L, 4, 5, 0.55, seed + 5))
+    const dark = P.slice(0, 4)
     return finish(height, 2.4, 0.95, i => {
-      const c = ramp(palette.slice(0, 4).map(hex), tone[i] * 0.8 + (height[i] - 0.4) * 0.4)
+      const c = ramp(dark, tone[i] * 0.8 + (height[i] - 0.4) * 0.4)
       const m = smooth(0.58, 0.8, moss[i])
-      const g = hex(palette[4])
+      const g = P[4]
       return [lerp(c[0], g[0], m), lerp(c[1], g[1], m), lerp(c[2], g[2], m)]
     })
   },
   rock(seed = 3, palette = [0x4a4744, 0x6b6763, 0x8a857e, 0xa8a297]) {
+    const P = palette.map(hex)
     const warp = tileFbm(L, 6, 5, 0.55, seed)
     const warp2 = tileFbm(L, 6, 5, 0.55, seed + 40)
     const cracks = new Float32Array(L * L)
     const facets = new Float32Array(L * L)
-    const w = [0, 0, 0]
-    for (let y = 0; y < L; y++) {
-      for (let x = 0; x < L; x++) {
-        const i = y * L + x
-        const u = x / L + (warp[i] - 0.5) * 0.16
-        const v = y / L + (warp2[i] - 0.5) * 0.16
-        worley(u * 7, v * 4, 28, seed + 2, w)
-        const c1 = smooth(0, 0.09, w[1] - w[0])
-        const tilt = (w[2] - 0.5) * 0.7
-        worley(u * 21 + 3, v * 14, 84, seed + 7, w)
-        const c2 = smooth(0, 0.12, w[1] - w[0])
-        cracks[i] = Math.min(c1, 0.45 + 0.55 * c2)
-        facets[i] = tilt + (w[2] - 0.5) * 0.35 - w[0] * 0.35
-      }
-    }
-    // the lattice above does not tile perfectly, cross fade the seams
-    seamless(cracks, L)
-    seamless(facets, L)
+    eachWorley(L, 7, 4, seed + 2, (i, f1, f2, id) => {
+      cracks[i] = smooth(0, 0.09, f2 - f1)
+      facets[i] = (id - 0.5) * 0.7
+    }, warp, warp2, 0.16)
+    eachWorley(L, 21, 14, seed + 7, (i, f1, f2, id) => {
+      cracks[i] = Math.min(cracks[i], 0.45 + 0.55 * smooth(0, 0.12, f2 - f1))
+      facets[i] += (id - 0.5) * 0.35 - f1 * 0.35
+    }, warp, warp2, 0.16)
     const fine = tileFbm(L, 32, 4, 0.6, seed + 11)
     const strata = tileFbm(L, 4, 6, 0.6, seed + 13)
     const height = facets.map((v, i) => 0.5 + v * 0.42 + (fine[i] - 0.5) * 0.34 + (strata[i] - 0.5) * 0.4)
     for (let i = 0; i < height.length; i++) height[i] *= 0.35 + 0.65 * cracks[i]
     normalize(height)
     return finish(height, 7.5, 0.86, i => {
-      const c = ramp(palette.map(hex), 0.18 + strata[i] * 0.62 + (fine[i] - 0.5) * 0.5 + facets[i] * 0.22)
+      const c = ramp(P, 0.18 + strata[i] * 0.62 + (fine[i] - 0.5) * 0.5 + facets[i] * 0.22)
       const k = 0.45 + 0.55 * cracks[i]
       return [c[0] * k, c[1] * k, c[2] * k]
     })
   },
   gravel(seed = 4, palette = [0x55504a, 0x77716a, 0x98918a, 0xb4ada3]) {
+    const P = palette.map(hex)
     const height = new Float32Array(L * L)
     const tone = new Float32Array(L * L)
     for (const [period, amp, s] of [
@@ -279,42 +340,40 @@ const layerBuilders = {
       [29, 0.72, 5],
       [61, 0.45, 9]
     ]) {
-      const w = [0, 0, 0]
-      for (let y = 0; y < L; y++) {
-        for (let x = 0; x < L; x++) {
-          worley((x / L) * period, (y / L) * period, period, seed + s, w)
-          if (w[2] < 0.35 && period < 40) continue
-          const h = amp * Math.sqrt(Math.max(0, 1 - (w[0] / (0.38 + w[2] * 0.2)) ** 2))
-          const i = y * L + x
-          if (h > height[i]) {
-            height[i] = h
-            tone[i] = w[2]
-          }
+      eachWorley(L, period, period, seed + s, (i, f1, f2, id) => {
+        if (id < 0.35 && period < 40) return
+        const h = amp * Math.sqrt(Math.max(0, 1 - (f1 / (0.38 + id * 0.2)) ** 2))
+        if (h > height[i]) {
+          height[i] = h
+          tone[i] = id
         }
-      }
+      })
     }
     const fine = tileFbm(L, 64, 3, 0.6, seed + 11)
     for (let i = 0; i < height.length; i++) height[i] = height[i] * 0.86 + fine[i] * 0.14
     return finish(height, 5, 0.9, i => {
-      const c = ramp(palette.map(hex), tone[i] * 0.75 + (fine[i] - 0.5) * 0.6 + 0.1)
+      const c = ramp(P, tone[i] * 0.75 + (fine[i] - 0.5) * 0.6 + 0.1)
       const k = 0.5 + 0.5 * smooth(0.02, 0.4, height[i])
       return [c[0] * k, c[1] * k, c[2] * k]
     })
   },
   snow(seed = 5, palette = [0xcfdcec, 0xe4ecf6, 0xf5f8fc, 0xffffff]) {
+    const P = palette.map(hex)
     const a = normalize(tileFbm(L, 4, 5, 0.45, seed))
     const b = tileFbm(L, 32, 4, 0.6, seed + 3)
     const height = a.map((v, i) => v * 0.8 + b[i] * 0.2)
-    return finish(height, 3, 0.55, i => ramp(palette.map(hex), 0.3 + height[i] * 0.7))
+    return finish(height, 3, 0.55, i => ramp(P, 0.3 + height[i] * 0.7))
   },
   sand(seed = 6, palette = [0xa8875c, 0xc4a272, 0xd9bb8b, 0xe8d0a6]) {
+    const P = palette.map(hex)
     const warp = tileFbm(L, 4, 4, 0.5, seed)
     const fine = tileFbm(L, 64, 3, 0.7, seed + 3)
     const height = field(L, (u, v, i) => 0.5 + 0.32 * Math.sin((v * 16 + (warp[i] - 0.5) * 5) * 6.28318) + (fine[i] - 0.5) * 0.5)
     normalize(height)
-    return finish(height, 2.2, 0.93, i => ramp(palette.map(hex), 0.25 + height[i] * 0.4 + (fine[i] - 0.5) * 0.8))
+    return finish(height, 2.2, 0.93, i => ramp(P, 0.25 + height[i] * 0.4 + (fine[i] - 0.5) * 0.8))
   },
   strata(seed = 7, palette = [0x6e2f1c, 0x94452a, 0xb8613a, 0xd08a5c, 0xe0ab80]) {
+    const P = palette.map(hex)
     const warp = tileFbm(L, 4, 5, 0.55, seed)
     const fine = tileFbm(L, 32, 4, 0.62, seed + 3)
     const bandNoise = makeRng(seed + 5)
@@ -329,37 +388,15 @@ const layerBuilders = {
       return b * 0.62 + fine[i] * 0.5
     })
     normalize(height)
-    return finish(height, 6, 0.9, i => ramp(palette.map(hex), layer[i] * 0.72 + (fine[i] - 0.5) * 0.55 + 0.14))
+    return finish(height, 6, 0.9, i => ramp(P, layer[i] * 0.72 + (fine[i] - 0.5) * 0.55 + 0.14))
   },
   concrete(seed = 8, palette = [0x6d6d6c, 0x868583, 0x9c9a96, 0xb0aea8]) {
+    const P = palette.map(hex)
     const a = normalize(tileFbm(L, 4, 6, 0.6, seed))
     const fine = tileFbm(L, 64, 3, 0.7, seed + 3)
     const pits = tileWorley(L, 40, seed, (f1, f2, id) => (id > 0.7 ? smooth(0.05, 0.22, f1) : 1))
     const height = a.map((v, i) => (0.6 + v * 0.2 + (fine[i] - 0.5) * 0.25) * (0.7 + 0.3 * pits[i]))
-    return finish(height, 2, 0.85, i => ramp(palette.map(hex), a[i] * 0.7 + (fine[i] - 0.5) * 0.5 + 0.15))
-  }
-}
-function seamless(f, size) {
-  const m = size >> 3
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < m; x++) {
-      const t = smooth(0, 1, 0.5 + (0.5 * x) / m)
-      const a = y * size + x
-      const b = y * size + size - 1 - x
-      const mean = (f[a] + f[b]) / 2
-      f[a] = lerp(mean, f[a], t * 2 - 1)
-      f[b] = lerp(mean, f[b], t * 2 - 1)
-    }
-  }
-  for (let x = 0; x < size; x++) {
-    for (let y = 0; y < m; y++) {
-      const t = smooth(0, 1, 0.5 + (0.5 * y) / m)
-      const a = y * size + x
-      const b = (size - 1 - y) * size + x
-      const mean = (f[a] + f[b]) / 2
-      f[a] = lerp(mean, f[a], t * 2 - 1)
-      f[b] = lerp(mean, f[b], t * 2 - 1)
-    }
+    return finish(height, 2, 0.85, i => ramp(P, a[i] * 0.7 + (fine[i] - 0.5) * 0.5 + 0.15))
   }
 }
 function finish(height, strength, rough, colour) {
