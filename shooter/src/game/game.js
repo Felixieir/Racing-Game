@@ -11,7 +11,7 @@ import { waveList, WIN_WAVE } from './waves.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0)
 export const DIFF = {
-  leicht: { name: 'Leicht', dmg: .55, spread: 1.55, react: 1.6, pause: 1.35, count: .75 }, normal: { name: 'Normal', dmg: .9, spread: 1.12, react: 1.1, pause: 1.05, count: 1 }, schwer: { name: 'Schwer', dmg: 1.3, spread: .82, react: .75, pause: .8, count: 1.25 }
+  leicht: { name: 'Leicht', dmg: .42, spread: 1.75, react: 1.6, pause: 1.35, count: .75 }, normal: { name: 'Normal', dmg: .68, spread: 1.35, react: 1.1, pause: 1.05, count: 1 }, schwer: { name: 'Schwer', dmg: 1.1, spread: .92, react: .75, pause: .8, count: 1.25 }
 }
 export class Game {
   constructor({ scene, cam, level, assets, sound, hud }) {
