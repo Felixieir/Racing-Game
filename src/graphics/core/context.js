@@ -1,0 +1,108 @@
+// Per view state shared by all graphics systems: supplied THREE instance, root group,
+// shared uniforms, resource ownership and a time sliced job queue.
+import { createQuality } from './quality.js'
+import { noiseTexture } from './texgen.js'
+
+const now = () => (globalThis.performance ? performance.now() : Date.now())
+
+export function createContext(THREE, scene, options = {}) {
+  const owned = new Set()
+  const root = new THREE.Group()
+  root.name = 'apex-graphics'
+  scene.add(root)
+  const quality = createQuality(options.quality)
+  const jobs = []
+  const v4 = (...a) => ({ value: new THREE.Vector4(...a) })
+  const v3 = (...a) => ({ value: new THREE.Vector3(...a) })
+
+  const ctx = {
+    THREE,
+    scene,
+    root,
+    quality,
+    disposed: false,
+    shadowTaps: quality.tier.shadowTaps,
+    headlights: 0,
+    /** Registers anything with dispose() for release with the view. */
+    own(resource) {
+      owned.add(resource)
+      return resource
+    },
+    free(resource) {
+      if (!resource) return
+      owned.delete(resource)
+      resource.dispose?.()
+    },
+    texture(data, width, height, o = {}) {
+      const t = o.depth
+        ? new THREE.DataArrayTexture(data, width, height, o.depth)
+        : new THREE.DataTexture(data, width, height, o.format ?? THREE.RGBAFormat, o.type ?? THREE.UnsignedByteType)
+      if (o.depth) {
+        t.format = o.format ?? THREE.RGBAFormat
+        t.type = o.type ?? THREE.UnsignedByteType
+      }
+      const wrap = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping
+      t.wrapS = o.wrapS ?? wrap
+      t.wrapT = o.wrapT ?? wrap
+      t.magFilter = o.nearest ? THREE.NearestFilter : THREE.LinearFilter
+      t.generateMipmaps = o.mipmaps ?? !o.nearest
+      t.minFilter = o.nearest ? THREE.NearestFilter : t.generateMipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
+      t.anisotropy = o.aniso ?? 1
+      if (o.srgb) t.colorSpace = THREE.SRGBColorSpace
+      if (o.mapping) t.mapping = o.mapping
+      t.needsUpdate = true
+      return ctx.own(t)
+    },
+    /** Queues a generator; it is advanced within the per frame budget. */
+    job(generator, priority = 0) {
+      const entry = { it: generator, priority }
+      jobs.push(entry)
+      jobs.sort((a, b) => b.priority - a.priority)
+      return entry
+    },
+    runJobs(budget) {
+      const end = now() + budget
+      while (jobs.length) {
+        const entry = jobs[0]
+        if (entry.cancelled || entry.it.next().done) jobs.splice(jobs.indexOf(entry), 1)
+        if (now() >= end) break
+      }
+      return jobs.length
+    },
+    get pending() {
+      return jobs.length
+    },
+    dispose() {
+      ctx.disposed = true
+      jobs.length = 0
+      for (const r of owned) r.dispose?.()
+      owned.clear()
+      scene.remove(root)
+      root.clear()
+    }
+  }
+  const noise = noiseTexture()
+  ctx.noise = noise
+  const noiseTex = ctx.texture(noise.data, noise.size, noise.size, { aniso: 2 })
+  ctx.u = {
+    uAxSky: { value: null },
+    uAxNoise: { value: noiseTex },
+    uAxFog: v4(0, 0.004, 0, 0),
+    uAxGrade: v4(1, 1, 1, 1.5 / 255),
+    uAxTint: v3(1, 1, 1),
+    uAxSun: v3(0, 1, 0),
+    uAxSunCol: v3(3, 3, 3),
+    uAxUp: v3(0.2, 0.25, 0.35),
+    uAxHorizon: v3(0.4, 0.45, 0.5),
+    uAxGround: v3(0.1, 0.1, 0.08),
+    uAxCloud: v4(0.0006, 0, 0, 0),
+    uAxTime: { value: 0 },
+    uAxWet: v4(0, 0, 0, 0),
+    uAxShMap: { value: null },
+    uAxShMat: { value: new THREE.Matrix4() },
+    uAxShP: v4(1 / 1024, 0.03, 0, 1.4),
+    uAxHeadP: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+    uAxHeadD: { value: [new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7)] }
+  }
+  return ctx
+}
