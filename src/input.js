@@ -1,6 +1,6 @@
 export function controls(action, active) {
   const down=new Set(), touch=new Map()
-  let previous=[]
+  let previous=[], allowGamepad=true
   const clear=()=>{
     down.clear()
     touch.clear()
@@ -32,7 +32,15 @@ export function controls(action, active) {
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture']) addEventListener(name,release)
   function read(settings) {
-    const pad=navigator.getGamepads?.()?.find(p=>p?.connected)
+    let pad
+    // Cross-origin embeds can deny the Gamepad API independently of keyboard and touch.
+    if (allowGamepad) {
+      try {
+        pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p?.connected)
+      } catch {
+        allowGamepad=false
+      }
+    }
     const b=i=>pad?.buttons[i]?.value||0
     if(b(9) && !previous[9]) action('pause')
     if(b(3) && !previous[3]) action('reset')
@@ -44,10 +52,11 @@ export function controls(action, active) {
     const axis=pad?.axes[0]||0
     const direction=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA')+(Math.abs(axis)>0.1?axis:0)
     const brake=Math.max(key('KeyS','ArrowDown'),b(6))
-    const gas=Math.max(key('KeyW','ArrowUp'),b(7),Number(settings.autoGas && !brake))
+    const touchBoost=[...touch.values()].some(el=>el.dataset.key==='KeyN')
+    const gas=Math.max(key('KeyW','ArrowUp'),b(7),Number((settings.autoGas||touchBoost) && !brake))
     return {steer:Math.max(-1,Math.min(1,direction*settings.sensitivity)),gas,brake,
       handbrake:Math.max(key('Space'),b(1)),nitro:Math.max(key('ShiftLeft','ShiftRight','KeyN'),b(0)),
-      air:key('ArrowDown','KeyS')-key('ArrowUp','KeyW')+(pad?.axes[1]||0)}
+      air:Math.max(-1,Math.min(1,key('ArrowDown','KeyS')-key('ArrowUp','KeyW')+(pad?.axes[1]||0)))}
   }
   return {read,clear}
 }

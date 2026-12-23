@@ -21,3 +21,8 @@ Branch codex/gameplay. Basis main f3005d9 ist die Vorschau für Claude. src/grap
 - Startmenü, Karriere, Händler, Garage, Einstellungen, HUD inkl. Minimap, Pause und Ergebnisse an Simulation, Web Audio und Profil angebunden. Zweite Startreihe im Fünferfeld. Fallback-Wetter, Licht und Garage integriert.
 - Produktionsbuild erfolgreich, Vite meldet großes Bundle (Three.js). Chromium/SwiftShader: Hauptmenü in 1440×900, 1024×768, 390×844 und 844×390 gesehen. Doppelte Abstände korrigiert, Überschneidung zwischen Auto und Preisen in der Tablet-Garage korrigiert, Karriere und Rennstart geprüft. 20 Node-Tests inkl. simulierter Karriere über 50 Events.
 - Offen: vollständiger Browserlauf mit Multi-Touch und Import/Export, Pages-Prüfung unter Unterpfad, reale Safari-/Controller-Tests, Claude-Integration.
+
+## 05 · Browserprüfung
+- Playwright prüft den Produktionsbuild unter /Racing-Game/ (npm run test:browser). Erfolgreich mit Chromium und Linux-WebKit: Navigation in fünf Größen, Strecken- und Wetterwahl, JSON-Export/Import, Händlerkauf, Spoiler, Reload, Pause, vollständiges Drag-Rennen, Bestzeit und Neustart. Keine JS- oder Konsolenfehler. Zwei gleichzeitige Kontakte, Loslassen und Beschleunigen zusätzlich über Chromium-CDP geprüft.
+- Gamepad-Zugriff kann in eingebetteten Seiten gesperrt sein. Abfangen der Ausnahme und Rückfall auf Tastatur/Touch ergänzt. Nitro-Taste auf Touch gibt zugleich Gas. Erneuter Lauf folgt.
+- Linux-WebKit ersetzt keine Geräteprüfung auf iPadOS. Performancewerte im Cloud-System mit Software-WebGL nicht auf Zielgeräte übertragbar.
