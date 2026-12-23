@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cars, tracks } from '../src/game/catalog.js'
+import { cars, tracks, events, load, spec, buy, reward, unlocked, importSave } from '../src/game/profile.js'
 import { createRace } from '../src/game/sim.js'
 import { makeTrack, sample, angle } from '../src/game/tracks.js'
 import { contacts, vehicle } from '../src/game/physics.js'
@@ -60,7 +60,10 @@ test('countdown, pause and reset preserve timing and consumed resources', () => 
   r.resetCar()
   assert.equal(p.distance,distance)
   assert.equal(p.speed,0)
-  assert.equal(p.offset,0)
+  assert.ok(Math.abs(p.offset)<s.track.width/2-1)
+  for (const other of s.cars.slice(1)) {
+    assert.ok(Math.abs(other.offset-p.offset)>=2 || Math.abs(other.distance-distance)>5)
+  }
   assert.equal(p.nitro,nitro)
 })
 
@@ -160,4 +163,48 @@ test('jump launches above ramp, responds to pitch and lands on road', () => {
   assert.equal(s.result.won,true)
   const noseDown=run(race('jump'),30,{...gas,air:-1})
   assert.ok(noseDown.score<s.score)
+})
+
+test('a fresh save can clear all championships on normal using stock cars bought with winnings', () => {
+  const profile=load()
+  for (const event of events) {
+    const {id,mode,rivalClass}=event
+    assert.ok(unlocked(profile,event),id)
+    const stock=cars.find(c=>c.class===rivalClass)
+    assert.ok(buy(profile,stock.id),id)
+    const r=createRace(event,spec(profile),{difficulty:'normal'})
+    let input={}
+    let tick=0
+    // A repeatable input trace using digital steering at four changes per
+    // second. No direct writes to the race state or to the player's balance.
+    const {result}=run(r,300,({cars:[p],elapsed:t})=>{
+      if (tick++%30===0) {
+        const steer=Math.abs(p.offset)>2 ? -Math.sign(p.offset) : 0
+        input={gas:1,steer,nitro:Number(t>3 && t<6)}
+        if (mode==='jump') input={gas:1,nitro:Number(t>5)}
+        if (mode==='drag') input={gas:1,nitro:1}
+        if (mode==='drift') input={gas:1,handbrake:1,steer:Math.sin(t*5)}
+      }
+      return input
+    })
+    assert.ok(result?.won,id)
+    reward(profile,event,result)
+  }
+  assert.equal(Object.keys(profile.records).length,events.length)
+  assert.deepEqual(importSave(JSON.stringify(profile)),profile)
+})
+
+test('photo finish compares crossing times within a single simulation step', () => {
+  const r=race('drag')
+  const s=run(r,3)
+  const [a,b]=s.cars
+  a.distance=s.track.length-0.05
+  b.distance=s.track.length-0.18
+  a.speed=20
+  b.speed=42
+  r.step({},dt)
+  assert.ok(a.finishedAt<b.finishedAt)
+  assert.ok(a.distance<b.distance)
+  assert.equal(s.result.rank,1)
+  assert.ok(s.elapsed>0 && s.elapsed<dt)
 })

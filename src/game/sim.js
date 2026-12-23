@@ -57,8 +57,8 @@ function grid(event,spec,track) {
   const {mode,boss} = event
   const racing = ['circuit','elimination','sprint','drag'].includes(mode)
   const total = !racing ? 1 : boss || mode==='drag' ? 2 : 5
-  const line = track.closed ? -5 : mode==='sprint' ? 24 : 3
-  const cars = [vehicle(track,spec,'player',line,total>1 ? 2 : 0)]
+  const line = mode==='free' ? 0 : track.closed ? -5 : mode==='sprint' ? 24 : 3
+  const cars = [vehicle(track,spec,'player',total>2 ? line-7 : line,total>1 ? 2 : 0)]
   // Drag is a mirror match. Other opponents bring stock vehicles. Tuning
   // therefore improves the player's chances without powering up the AI.
   const rivals = catalog.filter(c=>c.class===(event.rivalClass||spec.class) && c.id!==spec.id)
@@ -66,7 +66,8 @@ function grid(event,spec,track) {
     const driver = drivers[i-1]
     const rival = mode==='drag' ? spec : rivals[boss ? rivals.length-1 : i-1] || spec
     const opponent = {...rival,color:driver.color}
-    const car = vehicle(track,opponent,'ai'+i,line-Math.floor(i/2)*7,i%2 ? -2 : 2)
+    const row = i===2 ? 0 : Math.floor(i/2)
+    const car = vehicle(track,opponent,'ai'+i,line-row*7,i%2 ? -2 : 2)
     cars.push(Object.assign(car,{driver,think:0}))
   }
   return cars
@@ -75,7 +76,8 @@ function grid(event,spec,track) {
 export function createRace(event,spec,settings={}) {
   const {mode,trackId,weather='sunset',target=0} = event
   const track = makeTrack(trackId,mode)
-  const level = ({easy:0.69,normal:0.88,hard:0.97}[settings.difficulty]||0.88) + (event.boss ? 0.04 : 0)
+  const normal = trackId==='coast' && mode!=='drag' ? 0.86 : 0.88
+  const level = ({easy:0.69,normal,hard:0.97}[settings.difficulty]||normal) + (event.boss ? 0.04 : 0)
   const cars = grid(event,spec,track)
   const player = cars[0]
   const start = Math.max(0,player.distance)
@@ -85,12 +87,20 @@ export function createRace(event,spec,settings={}) {
   const state = {
     phase:'countdown', time:0, mode, playerId:'player', track, cars, collisions:[],
     weather:{preset:weather,rain:weather==='rain' ? 1 : 0,fog:weather==='rain' ? 0.55 : 0.2},
-    rank:1,total:cars.length,lap:1,elapsed:0,countdown:3,score:0,progress:0,result:null,
+    rank:cars.length>2 ? 3 : 1,total:cars.length,lap:1,elapsed:0,countdown:3,score:0,progress:0,result:null,
     nextCut:mode==='elimination' && cars.length>2 ? interval : 0
   }
   function resetCar() {
     if (state.phase!=='racing' || player.airborne) return
-    const fresh = vehicle(track,spec,'player',player.distance,0)
+    const lane = [0,-2.2,2.2,-4.4,4.4,-6.6,6.6].find(offset=>
+      Math.abs(offset)<track.width/2-1.05 && cars.every(c=>{
+        if (c===player || c.finished || Math.abs(c.offset-offset)>=2) return true
+        const gap = c.distance-player.distance
+        return Math.abs(track.closed ? gap-Math.round(gap/track.length)*track.length : gap)>5
+      })
+    )
+    if (lane===undefined) return
+    const fresh = vehicle(track,spec,'player',player.distance,lane)
     Object.assign(player,fresh,{damage:player.damage,nitro:player.nitro})
   }
   function complete(won) {
@@ -112,6 +122,7 @@ export function createRace(event,spec,settings={}) {
     }
     state.elapsed += dt
     const flying = player.airborne
+    for (const car of cars) car.previous = car.distance
     drive(state,player,input,dt)
     for (let i=1;i<cars.length;i++) {
       const ai = cars[i]
@@ -122,10 +133,18 @@ export function createRace(event,spec,settings={}) {
       }
     }
     contacts(state)
+    // If two cars cross during one step, compare their fractional finish
+    // times instead of assigning the place by iteration order or overshoot.
     for (const car of cars) {
-      if (car!==player && car.distance>=finish) car.finished=true
+      if (car.distance>=finish && car.finishedAt===undefined && mode!=='free') {
+        const fraction = (finish-car.previous)/(car.distance-car.previous)
+        car.finishedAt = state.elapsed-(1-fraction)*dt
+        car.finished = true
+      }
     }
-    state.rank = 1+cars.filter(c=>c.finished || c.distance>player.distance).length
+    state.rank = 1+cars.filter(c=>player.finished
+      ? c.finishedAt<player.finishedAt
+      : c.finished || c.distance>player.distance).length
     state.lap = clamp(Math.floor(player.distance/track.length)+1,1,laps)
     state.progress = clamp((player.distance-start)/(finish-start),0,1)
 
@@ -154,6 +173,7 @@ export function createRace(event,spec,settings={}) {
       }
     }
     if (state.progress>=1) {
+      state.elapsed = player.finishedAt
       if (mode==='time') complete(state.elapsed<=target)
       else if (mode==='drift') complete(state.score>=target)
       else complete(state.rank===1)

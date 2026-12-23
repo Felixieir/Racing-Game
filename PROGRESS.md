@@ -16,3 +16,8 @@ Branch codex/gameplay. Basis main f3005d9 ist die Vorschau für Claude. src/grap
 - 5 Streckenthemen, 8 Modi, 25 Datensätze, 5 Meisterschaften mit je 10 Events und Boss, 6 Tuningpfade, lokale JSON-Profile. Web-Audio-Motor, Geräusche und prozeduraler Soundtrack. Eigene 3D-Ersatzgrafik mit Studio und Wetter.
 - npm test: 18 Tests bestanden. Headless-Audiotest prüft getrennt Start, Suspend, Resume und Offline-Mix. Kein Hörtest. Die Fahrzeuge teilen sich prozedurale Bauteile. Keine 25 handmodellierten Assets.
 - Nächste Integration: UI, Audio und Moduswahl an main.js binden. Browser- und Mobiltests, Dokumentation und PR folgen.
+
+## 04 · Integrierte Oberfläche
+- Startmenü, Karriere, Händler, Garage, Einstellungen, HUD inkl. Minimap, Pause und Ergebnisse an Simulation, Web Audio und Profil angebunden. Zweite Startreihe im Fünferfeld. Fallback-Wetter, Licht und Garage integriert.
+- Produktionsbuild erfolgreich, Vite meldet großes Bundle (Three.js). Chromium/SwiftShader: Hauptmenü in 1440×900, 1024×768, 390×844 und 844×390 gesehen. Doppelte Abstände korrigiert, Überschneidung zwischen Auto und Preisen in der Tablet-Garage korrigiert, Karriere und Rennstart geprüft. 20 Node-Tests inkl. simulierter Karriere über 50 Events.
+- Offen: vollständiger Browserlauf mit Multi-Touch und Import/Export, Pages-Prüfung unter Unterpfad, reale Safari-/Controller-Tests, Claude-Integration.
