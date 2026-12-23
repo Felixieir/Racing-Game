@@ -1,6 +1,8 @@
 // Procedural stereo mix. No samples to download and no context before the first gesture.
 export function createAudio() {
-  let context, mix, closed = false
+  let context,
+    mix,
+    closed = false
   return {
     unlock(settings) {
       const Context = globalThis.AudioContext || globalThis.webkitAudioContext
@@ -29,7 +31,7 @@ export function createAudio() {
       closed = true
       context?.close().catch(() => {})
       context = mix = null
-    }
+    },
   }
 }
 
@@ -71,7 +73,7 @@ function createMixer(ctx) {
   // Reuse a single buffer for wind, tyre hiss, impacts and electronic percussion.
   const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
   const data = noise.getChannelData(0)
-  for (let i=0; i<data.length; i++) data[i] = Math.random() * 2 - 1
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
   function voice(out, type, hz) {
     const source = type === 'noise' ? ctx.createBufferSource() : ctx.createOscillator()
     if (type === 'noise') {
@@ -110,7 +112,7 @@ function createMixer(ctx) {
     const loop = voice(band, 'noise')
     loop.loop = true
     loop.start(0, Math.random())
-    return {gain:level.gain, frequency:band.frequency}
+    return { gain: level.gain, frequency: band.frequency }
   }
   const wind = noiseBand(350, 0.45)
   const tyres = noiseBand(1180, 8)
@@ -164,10 +166,15 @@ function createMixer(ctx) {
 
   // Original eight-bar motif. Menu leaves space between notes. Racing doubles
   // the bass pulse and brings the upper arpeggio forward over a four-on-the-floor kick.
-  const chords = [[53,56,60,67], [49,56,60,65], [51,55,58,65], [48,55,58,63]]
-  const melody = [1,3,2,1,0,2,1,3,2,1,0,1,2,3,1,0]
-  const pitch = midi => 440 * 2 ** ((midi - 69) / 12)
-  const pads = [-0.24, 0.52, -0.55, 0.31].map(pan => {
+  const chords = [
+    [53, 56, 60, 67],
+    [49, 56, 60, 65],
+    [51, 55, 58, 65],
+    [48, 55, 58, 63],
+  ]
+  const melody = [1, 3, 2, 1, 0, 2, 1, 3, 2, 1, 0, 1, 2, 3, 1, 0]
+  const pitch = (midi) => 440 * 2 ** ((midi - 69) / 12)
+  const pads = [-0.24, 0.52, -0.55, 0.31].map((pan) => {
     if (!ctx.createStereoPanner) return score
     const position = ctx.createStereoPanner()
     position.pan.value = pan
@@ -176,7 +183,8 @@ function createMixer(ctx) {
   })
   const hat = filter(music, 'highpass', 7000, 0.6)
   const snare = filter(music, 'bandpass', 1500, 0.7)
-  let nextBeat = 0, step = 0
+  let nextBeat = 0,
+    step = 0
   function soundtrack(racing) {
     const now = ctx.currentTime
     const eighth = 30 / (racing ? 126 : 88)
@@ -215,5 +223,5 @@ function createMixer(ctx) {
     else if (!paused) session = null
     if (!paused && settings.music && settings.volume) soundtrack(active)
   }
-  return {volume, update}
+  return { volume, update }
 }

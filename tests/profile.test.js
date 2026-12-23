@@ -1,12 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buy, cars, events, importSave, level, load, quickEvent, reward, save, spec,
-  unlocked, upgrade, upgrades
+  buy,
+  cars,
+  events,
+  importSave,
+  level,
+  load,
+  quickEvent,
+  reward,
+  save,
+  spec,
+  unlocked,
+  upgrade,
+  upgrades,
 } from '../src/game/profile.js'
 
-const win = {won:true, time:64, score:0, rank:1}
-const loss = {won:false, time:77, score:0, rank:2}
+const win = { won: true, time: 64, score: 0, rank: 1 }
+const loss = { won: false, time: 77, score: 0, rank: 2 }
 
 test('race results award credits and XP, keep bests independently, reduce repeat payouts', () => {
   const p = load()
@@ -18,7 +29,7 @@ test('race results award credits and XP, keep bests independently, reduce repeat
   const worse = reward(p, event, loss)
   assert.equal(worse.record, false)
   assert.deepEqual(p.records[event.id], win)
-  const repeat = reward(p, event, {...win, time:60})
+  const repeat = reward(p, event, { ...win, time: 60 })
   assert.equal(repeat.record, true)
   assert.ok(repeat.cash < first.cash)
   assert.equal(p.cash - before, first.cash + worse.cash + repeat.cash)
@@ -28,13 +39,13 @@ test('race results award credits and XP, keep bests independently, reduce repeat
 test('practice can set records without contributing to career progress', () => {
   const p = load()
   const event = quickEvent('drift', 'coast')
-  const before = {cash:p.cash, xp:p.xp}
-  assert.deepEqual(reward(p, event, {...win, score:1000}), {record:true, cash:0, xp:0})
-  assert.equal(reward(p, event, {...win, time:44, score:980}).record, false)
-  assert.equal(reward(p, {...event, weather:'rain'}, {...win, score:800}).record, true)
+  const before = { cash: p.cash, xp: p.xp }
+  assert.deepEqual(reward(p, event, { ...win, score: 1000 }), { record: true, cash: 0, xp: 0 })
+  assert.equal(reward(p, event, { ...win, time: 44, score: 980 }).record, false)
+  assert.equal(reward(p, { ...event, weather: 'rain' }, { ...win, score: 800 }).record, true)
   assert.equal(reward(p, quickEvent('free', 'coast'), win).record, false)
   assert.equal(Object.keys(p.records).length, 2)
-  assert.deepEqual({cash:p.cash, xp:p.xp}, before)
+  assert.deepEqual({ cash: p.cash, xp: p.xp }, before)
   assert.deepEqual(importSave(JSON.stringify(p)), p)
 })
 
@@ -44,7 +55,7 @@ test('every installed part improves performance; affordability and level cap app
   assert.equal(upgrade(p, 'turbo'), false)
   p.cash = 100000
   const initial = spec(p)
-  for (const {key, prices} of upgrades) {
+  for (const { key, prices } of upgrades) {
     for (const price of prices) {
       const before = p.cash
       const rating = spec(p).rating
@@ -69,7 +80,8 @@ test('local save survives reload, bad JSON and blocked storage fall back safely'
   const db = new Map()
   try {
     Object.defineProperty(globalThis, 'localStorage', {
-      value:{getItem:k => db.get(k), setItem:(k,v) => db.set(k,v)}, configurable:true
+      value: { getItem: (k) => db.get(k), setItem: (k, v) => db.set(k, v) },
+      configurable: true,
     })
     const p = load()
     p.settings.autoGas = true
@@ -83,7 +95,11 @@ test('local save survives reload, bad JSON and blocked storage fall back safely'
     assert.deepEqual(load(), p)
     db.set([...db.keys()][0], '{')
     assert.equal(load().xp, 0)
-    Object.defineProperty(globalThis, 'localStorage', {get:() => { throw Error('denied') }})
+    Object.defineProperty(globalThis, 'localStorage', {
+      get: () => {
+        throw Error('denied')
+      },
+    })
     assert.equal(save(p), false)
     assert.equal(load().xp, 0)
   } finally {
@@ -95,42 +111,47 @@ test('local save survives reload, bad JSON and blocked storage fall back safely'
 test('malformed uploads cannot inject fields or break a running profile', () => {
   const p = load()
   const invalid = [
-    {version:2}, {cash:-1}, {xp:1.5}, {carId:'__proto__'}, {owned:{}},
-    {settings:{...p.settings, sensitivity:'2'}}, {records:{[events[0].id]:{...win, rank:0}}}
+    { version: 2 },
+    { cash: -1 },
+    { xp: 1.5 },
+    { carId: '__proto__' },
+    { owned: {} },
+    { settings: { ...p.settings, sensitivity: '2' } },
+    { records: { [events[0].id]: { ...win, rank: 0 } } },
   ]
   for (const changes of invalid) {
-    assert.throws(() => importSave(JSON.stringify({...p, ...changes})))
+    assert.throws(() => importSave(JSON.stringify({ ...p, ...changes })))
   }
-  for (const changes of [{color:'" onload=alert(1)'}, {rims:3}, {upgrades:{}}]) {
-    const owned = {[p.carId]:{...p.owned[p.carId], ...changes}}
-    assert.throws(() => importSave(JSON.stringify({...p, owned})))
+  for (const changes of [{ color: '" onload=alert(1)' }, { rims: 3 }, { upgrades: {} }]) {
+    const owned = { [p.carId]: { ...p.owned[p.carId], ...changes } }
+    assert.throws(() => importSave(JSON.stringify({ ...p, owned })))
   }
   assert.throws(() => importSave('{'))
   assert.throws(() => importSave('null'))
-  const extra = JSON.stringify({...p, ['__proto__']:{unknown:true}})
+  const extra = JSON.stringify({ ...p, ['__proto__']: { unknown: true } })
   assert.deepEqual(importSave(extra), p)
 })
 
 test('being eliminated early cannot set a best time', () => {
   const p = load()
   const event = quickEvent('elimination', 'coast')
-  assert.equal(reward(p, event, {...loss, time:8}).record, false)
+  assert.equal(reward(p, event, { ...loss, time: 8 }).record, false)
   assert.equal(reward(p, event, win).record, true)
-  assert.equal(reward(p, event, {...loss, time:9}).record, false)
+  assert.equal(reward(p, event, { ...loss, time: 9 }).record, false)
   assert.equal(Object.values(p.records)[0].time, win.time)
 })
 
 test('25 unique cars, 50 unique event configurations, valid solo targets', () => {
-  assert.equal(new Set(cars.map(c => c.id)).size, 25)
-  assert.equal(new Set(cars.map(c => c.name)).size, cars.length)
-  assert.equal(new Set(cars.map(c => JSON.stringify([c.power, c.mass, c.grip]))).size, cars.length)
-  assert.equal(new Set(events.map(e => e.id)).size, 50)
-  const configs = events.map(e => [e.mode, e.weather, e.trackId, e.laps].join('/'))
+  assert.equal(new Set(cars.map((c) => c.id)).size, 25)
+  assert.equal(new Set(cars.map((c) => c.name)).size, cars.length)
+  assert.equal(new Set(cars.map((c) => JSON.stringify([c.power, c.mass, c.grip]))).size, cars.length)
+  assert.equal(new Set(events.map((e) => e.id)).size, 50)
+  const configs = events.map((e) => [e.mode, e.weather, e.trackId, e.laps].join('/'))
   assert.equal(new Set(configs).size, events.length)
-  assert.equal(new Set(events.map(e => e.mode)).size, 7)
-  assert.equal(new Set(events.map(e => e.trackId)).size, 5)
+  assert.equal(new Set(events.map((e) => e.mode)).size, 7)
+  assert.equal(new Set(events.map((e) => e.trackId)).size, 5)
   for (const e of events) {
-    if (['jump','time','drift'].includes(e.mode)) assert.ok(e.target > 0)
+    if (['jump', 'time', 'drift'].includes(e.mode)) assert.ok(e.target > 0)
   }
 })
 
@@ -142,7 +163,7 @@ test('only five different wins qualify for a boss and only a boss win opens the 
   const frozen = JSON.stringify(p)
   assert.equal(reward(p, boss, win).cash, 0)
   assert.equal(JSON.stringify(p), frozen)
-  for (let i=0; i<5; i++) reward(p, events[0], win)
+  for (let i = 0; i < 5; i++) reward(p, events[0], win)
   for (const event of events.slice(1, 4)) reward(p, event, win)
   assert.equal(unlocked(p, boss), false)
   reward(p, events[4], win)
@@ -160,7 +181,7 @@ test('career can reach maximum level and afford the final vehicle; owned cars re
   assert.equal(buy(p, top.id), false)
   for (const e of events) {
     assert.equal(unlocked(p, e), true)
-    reward(p, e, {...win, score:2000})
+    reward(p, e, { ...win, score: 2000 })
   }
   assert.equal(level(p), 25)
   const balance = p.cash

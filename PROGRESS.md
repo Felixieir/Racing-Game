@@ -30,3 +30,7 @@ Branch codex/gameplay. Basis main f3005d9 ist die Vorschau für Claude. src/grap
 ## 06 · Strecken und Steuerung
 - „Anpassen“ zeigt Streckenverlauf und Distanz aus denselben Punkten wie Physik und Minimap. Reduzierte Lenkhilfe wählbar, Empfindlichkeit über 100 % verkürzt die Reaktion auf digitale Lenkeingaben. Bestehende Spielstände erhalten die Standardhilfe.
 - 23 Node-Tests bestanden, einschließlich simulierter Gamepad-Sperre, Triggern, Lenkhilfe und vollständiger Karriere. npm audit --omit=dev meldete keine bekannten Schwachstellen. Offen: abschließende Browser-/Buildprüfung, Pages-Konfiguration und PR.
+
+## 07 · Ergebnisse und Übergang
+- HUD meldet Nitro, Drift, Kontakt und Flug. Resultate zeigen Levelaufstiege und neu verfügbare Modelle. Ein Sieg ermöglicht den direkten Start des nächsten freigeschalteten Events. Garage auf 30 Bilder/s begrenzt. Three-Core und Renderer getrennt im Build, damit sie bei Spieländerungen im Cache bleiben.
+- 23 Node-Tests und Produktionsbuild nach Formatierung bestanden. Erweiterte Browserprüfung mit Karrieresieg läuft. Inzwischen ist der Grafik-Zwischenstand 0077022 auf claude/graphics verfügbar. Nur in einer isolierten Kopie integrieren und testen, solange die Grafik parallel entwickelt wird.
