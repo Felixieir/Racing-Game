@@ -17,7 +17,7 @@ function newProfile() {
     version:1, cash:5000, xp:0, carId:starter.id,
     owned:{[starter.id]:stock(starter)}, records:{},
     settings:{
-      autoGas:false, sensitivity:1, difficulty:'normal', volume:0.6,
+      autoGas:false, assist:'normal', sensitivity:1, difficulty:'normal', volume:0.6,
       music:0.3, touch:'auto', quality:'auto'
     }
   }
@@ -148,6 +148,8 @@ export function importSave(jsonString) {
   check(dict(data) && data.version === 1 && whole(data.cash) && whole(data.xp))
   check(dict(data.settings) && dict(data.owned) && dict(data.records))
   const {autoGas, sensitivity, difficulty, volume, music, touch, quality} = data.settings
+  const {assist='normal'} = data.settings
+  check(['normal','sport'].includes(assist))
   check(typeof autoGas === 'boolean' && bounded(sensitivity, 0.1, 3))
   check(['easy','normal','hard'].includes(difficulty) && ['auto','on','off'].includes(touch))
   check(['auto','low','high'].includes(quality) && bounded(volume, 0, 1) && bounded(music, 0, 1))
@@ -178,6 +180,6 @@ export function importSave(jsonString) {
   }
   return {
     version:1, cash:data.cash, xp:data.xp, carId:data.carId, owned, records,
-    settings:{autoGas, sensitivity, difficulty, volume, music, touch, quality}
+    settings:{autoGas, assist, sensitivity, difficulty, volume, music, touch, quality}
   }
 }

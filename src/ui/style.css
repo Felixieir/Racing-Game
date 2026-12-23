@@ -165,3 +165,14 @@ output:not(:empty){position:fixed;z-index:5;bottom:6%;left:50%;transform:transla
   .primary,.secondary{font-size:1.16rem}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.route{display:flex;align-items:center;gap:2em;padding:1em 2em;margin-bottom:.6em;border:1px solid var(--edge);border-radius:6px;background:linear-gradient(100deg,#33192280,#181a21),repeating-linear-gradient(90deg,transparent 0 14px,#ffffff0d 14px 15px),repeating-linear-gradient(0deg,transparent 0 14px,#ffffff0d 14px 15px)}
+.route svg{width:7em;height:7em}
+.route strong{font:var(--display);font-size:1.75em;text-transform:uppercase}
+.route small{display:block;color:#ffcb60;margin-top:.4em}
+.sr-only{position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-height:520px) and (orientation:landscape){
+  dialog:has(.route){width:min(90vw,640px);padding:1.25rem}
+  .route{float:left;display:block;text-align:center;width:34%;padding:1em .3em;margin-right:4%}
+  dialog:has(.route) label{width:62%}
+  dialog:has(.route) p{clear:both}
+}

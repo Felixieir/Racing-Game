@@ -63,7 +63,8 @@ export function drive(state, car, input, dt) {
   const grip = spec.grip*g*(1-weather.rain*0.19)*(1-car.damage*0.08)
   const {gas=0,brake=0,steer=0,handbrake=0,nitro=0} = input
   car.impact = Math.max(0,car.impact-dt)
-  car.steer = smooth(car.steer,steer,10,dt)
+  // Sensitivity above 100% shortens the response to a digital tap as well.
+  car.steer = smooth(car.steer,steer,10*(input.response || 1),dt)
   car.brake = Math.max(brake,handbrake)
   car.reverse = brake && car.speed<0.5 && !gas ? car.reverse+dt : 0
   gearbox(car,dt)
@@ -87,7 +88,8 @@ export function drive(state, car, input, dt) {
   const maxTurn = Math.min(v*0.17,1.3,lateral/Math.max(1,v))
   const error = angle(p.yaw-car.motionYaw)
   const bias = p.curvature*car.speed/(1-car.offset*p.curvature)
-  const guide = 0.68*bias + 2.4*error
+  const assist = car.id===state.playerId ? state.steeringAssist : 1
+  const guide = (0.68*bias + 2.4*error)*(assist ?? 1)
   const target = guide - car.steer*maxTurn*1.38*direction + car.slide*0.28
   car.yawRate = smooth(car.yawRate,clamp(target,-maxTurn,maxTurn),12,dt)
   car.motionYaw += car.yawRate*dt

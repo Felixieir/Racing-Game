@@ -54,7 +54,7 @@ export function controls(action, active) {
     const brake=Math.max(key('KeyS','ArrowDown'),b(6))
     const touchBoost=[...touch.values()].some(el=>el.dataset.key==='KeyN')
     const gas=Math.max(key('KeyW','ArrowUp'),b(7),Number((settings.autoGas||touchBoost) && !brake))
-    return {steer:Math.max(-1,Math.min(1,direction*settings.sensitivity)),gas,brake,
+    return {response:Math.max(1,settings.sensitivity),steer:Math.max(-1,Math.min(1,direction*settings.sensitivity)),gas,brake,
       handbrake:Math.max(key('Space'),b(1)),nitro:Math.max(key('ShiftLeft','ShiftRight','KeyN'),b(0)),
       air:Math.max(-1,Math.min(1,key('ArrowDown','KeyS')-key('ArrowUp','KeyW')+(pad?.axes[1]||0)))}
   }

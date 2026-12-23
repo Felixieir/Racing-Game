@@ -85,6 +85,7 @@ export function createRace(event,spec,settings={}) {
   const finish = track.length*laps
   const interval = Math.max(8,Math.min(24,finish/155))
   const state = {
+    steeringAssist:settings.assist==='sport' ? 0.35 : 1,
     phase:'countdown', time:0, mode, playerId:'player', track, cars, collisions:[],
     weather:{preset:weather,rain:weather==='rain' ? 1 : 0,fog:weather==='rain' ? 0.55 : 0.2},
     rank:cars.length>2 ? 3 : 1,total:cars.length,lap:1,elapsed:0,countdown:3,score:0,progress:0,result:null,

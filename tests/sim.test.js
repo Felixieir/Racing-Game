@@ -208,3 +208,18 @@ test('photo finish compares crossing times within a single simulation step', () 
   assert.equal(s.result.rank,1)
   assert.ok(s.elapsed>0 && s.elapsed<dt)
 })
+
+test('reduced steering help changes player turn-in but not rival pacing',()=>{
+  const event={mode:'circuit',trackId:'coast',laps:1}
+  const assisted=createRace(event,cars[0])
+  const sport=createRace(event,cars[0],{assist:'sport'})
+  for(const session of [assisted,sport]) {
+    const p=session.state.cars[0]
+    p.distance=180
+    p.speed=24
+    p.motionYaw=sample(session.state.track,p.distance).yaw
+    run(session,3.8,gas)
+  }
+  assert.notEqual(assisted.state.cars[0].offset,sport.state.cars[0].offset)
+  assert.equal(assisted.state.cars[1].distance,sport.state.cars[1].distance)
+})

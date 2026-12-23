@@ -1,13 +1,10 @@
+import {projection} from './route.js'
 import {btn,tool,icon,clock,modes,goal,money,loop,score} from './common.js'
 import {instructions} from './menu.js'
 
 function minimap(canvas,track) {
   const ctx=canvas.getContext('2d')
-  const xs=track.points.map(p=>p.x), zs=track.points.map(p=>p.z)
-  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...zs),bottom=Math.max(...zs)
-  const scale=258/Math.max(right-left,bottom-top)
-  const X=p=>150+(p.x-(right+left)/2)*scale
-  const Y=p=>150+(p.z-(bottom+top)/2)*scale
+  const {X,Y}=projection(track)
   const route=new Path2D()
   for(const p of track.points) route.lineTo(X(p),Y(p))
   if(track.closed) route.closePath()
@@ -62,8 +59,8 @@ export function hud(app,e,s,settings) {
     let detail=loop(e.mode)?'Runde '+s.lap+' / '+e.laps:Math.floor(s.progress*100)+' %'
     if(e.mode==='free') detail=Math.floor(c.distance)+' m'
     if(e.mode==='jump'||e.mode==='drift') detail=score(e.mode,s.score)+' / '+score(e.mode,e.target)
-    if(e.mode==='time') detail=goal(e)
-    if(s.nextCut>0) detail='Aus in '+Math.ceil(s.nextCut)+' s'
+    if(e.mode==='time') detail=s.lap+'/'+e.laps+' · '+goal(e)
+    if(s.nextCut>0) detail='Ausscheidung in '+Math.ceil(s.nextCut)+' s'
     el.lap.textContent=detail
     el.timer.textContent=clock(s.elapsed)
     el.count.textContent=s.countdown?Math.ceil(s.countdown):s.elapsed<0.7?'LOS!':''

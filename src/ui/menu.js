@@ -1,3 +1,4 @@
+import {previewRoute} from './route.js'
 import {cars,events,tracks,upgrades,spec,level,requirement} from '../game/profile.js'
 import {tool,icon,logo,btn,field,ids,modes,skies,trackName,pad,loop,goal,money,best} from './common.js'
 
@@ -67,7 +68,7 @@ function garage(p,dealer,id,tab) {
       <h2>${c.name}</h2>
       <div class="stats"><b>${c.class} ${c.rating}</b><span>${c.drive}</span><span>${c.power} kW</span><span>${Math.round(3.6*c.topSpeed)} km/h</span><span>${c.mass} kg</span></div>
       <div class="row picker">${tool('car:-1','ChevronLeft','Vorheriges Fahrzeug')}
-      ${field('','model',Object.fromEntries(available.map(a=>[a.id,a.name])),id)}
+      ${field('<span class="sr-only">Modell</span>','model',Object.fromEntries(available.map(a=>[a.id,a.name])),id)}
       ${tool('car:1','ChevronRight','Nächstes Fahrzeug')}</div>
       ${dealer || id!==p.carId?btn('buy',price,'primary',blocked?'disabled':''):''}
       ${dealer?`<p>${owned?'In deiner Garage.':c.level>level(p)?'Sammle XP in der Karriere, um dieses Modell freizuschalten.':'Verdiene Credits in der Karriere.'}</p>${btn('garage',icon('Wrench')+' Garage','secondary')}`
@@ -76,7 +77,7 @@ function garage(p,dealer,id,tab) {
           const n=owned.upgrades[u.key],cost=u.prices[n]
           return btn('upgrade:'+u.key,`${u.name} <small>${n}/${u.prices.length}</small><b>${cost?money(cost):'MAX'}</b>`,'part',!cost||cost>p.cash||id!==p.carId?'disabled':'')
         }).join(''):`<label>Lackierung<input type="color" id="color" value="${c.color}"></label>
-          ${field('Felgen','rims',['Serie','Sport','Carbon'],c.rims)}
+          ${field('Felgen','rims',['Serie','Bronze','Chrom'],c.rims)}
           ${field('Spoiler','spoiler',['Serie','Sport','GT'],c.spoiler)}`}`}
     </article>
   </section>`
@@ -92,6 +93,7 @@ export function popup(title,body) {
 export function setup(p,e) {
   const id=['quick',e.mode,e.trackId,e.weather,e.laps].join('-')
   return popup(modes[e.mode],`
+    ${previewRoute(e)}
     ${field('Strecke','trackId',Object.fromEntries(tracks.map(t=>[t.id,t.name])),e.trackId)}
     ${field('Bedingungen','weather',skies,e.weather)}
     ${loop(e.mode)?field('Runden','laps',{1:1,2:2,3:3,4:4,5:5},e.laps):''}
@@ -102,13 +104,14 @@ export function setup(p,e) {
 export const instructions=`<div class="instructions">
   <b>Tastatur</b><p>WASD oder Pfeile zum Fahren, Leertaste für die Handbremse, Shift für Nitro. C wechselt die Kamera, R setzt den Wagen zurück, Esc pausiert.</p>
   <b>Controller</b><p>Linker Stick zum Lenken, RT Gas, LT Bremse, A Nitro, B Handbremse, X Kamera, Y zurücksetzen, Start pausieren.</p>
-  <b>Touch</b><p>Pfeile links zum Lenken, rechts Gas und Bremse. Blitz für Nitro, Handbremse zum Driften. Beim Sprung Gas lösen und die Neigung mit Gas und Bremse korrigieren.</p></div>`
+  <b>Touch</b><p>Pfeile links zum Lenken, rechts Gas und Bremse. Blitz für Gas mit Nitro, Handbremse zum Driften. Beim Sprung Gas lösen und die Neigung mit Gas und Bremse korrigieren.</p></div>`
 export function settings(p) {
   const s=p.settings
   const range=(name,key,min,max)=>`<label>${name} <input type="range" min="${min}" max="${max}" step="0.05" id="${key}" value="${s[key]}"></label>`
   return popup('Einstellungen',`
     ${field('Gegner','difficulty',{easy:'Einfach',normal:'Normal',hard:'Schwer'},s.difficulty)}
     ${field('Automatisches Gas','autoGas',{true:'Ein',false:'Aus'},s.autoGas)}
+    ${field('Lenkhilfe','assist',{normal:'Standard',sport:'Reduziert'},s.assist)}
     ${field('Touch-Tasten','touch',{auto:'Automatisch',on:'Ein',off:'Aus'},s.touch)}
     ${range('Lenkempfindlichkeit','sensitivity',0.1,2)}
     ${field('Auflösung','quality',{auto:'Adaptiv',low:'Niedrig',high:'Hoch'},s.quality)}

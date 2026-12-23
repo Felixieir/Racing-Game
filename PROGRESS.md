@@ -26,3 +26,7 @@ Branch codex/gameplay. Basis main f3005d9 ist die Vorschau für Claude. src/grap
 - Playwright prüft den Produktionsbuild unter /Racing-Game/ (npm run test:browser). Erfolgreich mit Chromium und Linux-WebKit: Navigation in fünf Größen, Strecken- und Wetterwahl, JSON-Export/Import, Händlerkauf, Spoiler, Reload, Pause, vollständiges Drag-Rennen, Bestzeit und Neustart. Keine JS- oder Konsolenfehler. Zwei gleichzeitige Kontakte, Loslassen und Beschleunigen zusätzlich über Chromium-CDP geprüft.
 - Gamepad-Zugriff kann in eingebetteten Seiten gesperrt sein. Abfangen der Ausnahme und Rückfall auf Tastatur/Touch ergänzt. Nitro-Taste auf Touch gibt zugleich Gas. Erneuter Lauf folgt.
 - Linux-WebKit ersetzt keine Geräteprüfung auf iPadOS. Performancewerte im Cloud-System mit Software-WebGL nicht auf Zielgeräte übertragbar.
+
+## 06 · Strecken und Steuerung
+- „Anpassen“ zeigt Streckenverlauf und Distanz aus denselben Punkten wie Physik und Minimap. Reduzierte Lenkhilfe wählbar, Empfindlichkeit über 100 % verkürzt die Reaktion auf digitale Lenkeingaben. Bestehende Spielstände erhalten die Standardhilfe.
+- 23 Node-Tests bestanden, einschließlich simulierter Gamepad-Sperre, Triggern, Lenkhilfe und vollständiger Karriere. npm audit --omit=dev meldete keine bekannten Schwachstellen. Offen: abschließende Browser-/Buildprüfung, Pages-Konfiguration und PR.
