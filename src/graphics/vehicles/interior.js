@@ -1,7 +1,7 @@
 // Cabin fittings: tub, dashboard, seats, wheel, instruments and a driver figure.
 import { curve, lerp, smooth, TAU } from '../core/math.js'
 import { append, box, computeNormals, ellipsoid, Geo, grid, lathe, M, tube } from '../core/geo.js'
-import { CH, PAT } from './materials.js'
+import { PAT } from './materials.js'
 
 const loft = (rows, flipped = false) => {
   const nu = rows[0].length - 1
@@ -63,7 +63,7 @@ function seat(style) {
 /** Upper body, arms and helmet of the driver; origin at the hip point. */
 function driver(style, reach) {
   const parts = []
-  const suit = { color: style.suit || [0.05, 0.055, 0.065], rough: 0.85, metal: 0, pattern: PAT.fabric }
+  const suit = { color: style.suit || [0.085, 0.09, 0.105], rough: 0.85, metal: 0, pattern: PAT.fabric }
   const torso = loft(
     [
       [0.1, 0.17, 0.15, 0.1],
@@ -122,8 +122,8 @@ export function steeringWheel(style, lod = 0) {
     const y = Math.max(Math.sin(a) * R, -R * 0.84)
     rim.push([Math.cos(a) * R, y, 0])
   }
-  parts.push([tube(rim, 0.0155, lod ? 6 : 10, { closed: true }), { color: [0.018, 0.018, 0.02], rough: 0.62, metal: 0 }])
-  const dark = { color: [0.03, 0.03, 0.033], rough: 0.4, metal: 0.6 }
+  parts.push([tube(rim, 0.0155, lod ? 6 : 10, { closed: true }), { color: style.wheel || [0.05, 0.05, 0.054], rough: 0.7, metal: 0, pattern: PAT.leather }])
+  const dark = { color: [0.16, 0.165, 0.175], rough: 0.34, metal: 0.9 }
   for (const [x, y] of [
     [R, 0.012],
     [-R, 0.012],
@@ -131,7 +131,7 @@ export function steeringWheel(style, lod = 0) {
   ]) {
     parts.push([tube([[x * 0.2, y * 0.3 - 0.005, -0.014], [x * 0.97, y, 0]], 0.017, 6, { flat: 0.45 }), dark])
   }
-  parts.push([box(0.1, 0.085, 0.04, 0.016, 2), { color: [0.022, 0.022, 0.024], rough: 0.55, metal: 0 }, M.t(0, -0.004, -0.008)])
+  parts.push([box(0.1, 0.085, 0.04, 0.016, 2), { color: [0.045, 0.045, 0.048], rough: 0.6, metal: 0, pattern: PAT.leather }, M.t(0, -0.004, -0.008)])
   parts.push([box(0.022, 0.016, 0.004, 0.002, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.3, metal: 0.6 }, M.t(0, 0.002, 0.014)])
   parts.push([box(0.012, 0.03, 0.006, 0.002, 1), { color: style.accentLight || [0.55, 0.03, 0.03], rough: 0.4, metal: 0 }, M.t(0, R, 0.0)])
   parts.push([tube([[0, 0, -0.01], [0, -0.01, -0.2]], 0.032, 10), dark])
@@ -143,9 +143,9 @@ export function steeringWheel(style, lod = 0) {
  * belt(z), seatX, seatZ, dashZ, dashY }. Returns anchors for steering wheel and eye point.
  */
 export function buildInterior(b, driverBucket, m, style, lod = 0) {
-  const leather = { color: style.leather || [0.035, 0.034, 0.036], rough: 0.62, metal: 0 }
-  const insert = { color: style.insert || [0.05, 0.05, 0.055], rough: 0.85, metal: 0, pattern: PAT.fabric }
-  const soft = { color: style.dash || [0.024, 0.024, 0.026], rough: 0.78, metal: 0 }
+  const leather = { color: style.leather || [0.075, 0.073, 0.076], rough: 0.6, metal: 0, pattern: PAT.leather }
+  const insert = { color: style.insert || [0.1, 0.1, 0.108], rough: 0.85, metal: 0, pattern: PAT.fabric }
+  const soft = { color: style.dash || [0.062, 0.062, 0.066], rough: 0.76, metal: 0, pattern: PAT.leather }
   const accent = { color: style.accent || [0.4, 0.02, 0.025], rough: 0.45, metal: 0.1 }
   const carbon = { color: [0.045, 0.047, 0.05], rough: 0.25, metal: 0.4, pattern: PAT.carbon }
   const metal = { color: [0.4, 0.41, 0.43], rough: 0.3, metal: 1 }
@@ -197,7 +197,7 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
     // instrument binnacle and centre display
     b.add(grid(1, 1, (u, v) => [m.seatX + (u - 0.5) * 0.27, m.dashY - 0.055 + v * 0.105, m.dashZ + 0.0365 - v * 0.02], {}), { color: [0.004, 0.004, 0.005], rough: 0.2, metal: 0, pattern: PAT.gauge })
     b.add(box(0.26, 0.15, 0.014, 0.006, 2), { color: [0.006, 0.006, 0.007], rough: 0.12, metal: 0.2 }, M.mul(M.t(0.0, m.dashY - 0.045, m.dashZ + 0.035), M.rx(-0.2)))
-    b.add(grid(1, 1, (u, v) => [(u - 0.5) * 0.236, (v - 0.5) * 0.126, 0.0085]), { color: [0.05, 0.13, 0.2], rough: 0.2, metal: 0, channel: CH.dash }, M.mul(M.t(0.0, m.dashY - 0.045, m.dashZ + 0.035), M.rx(-0.2)))
+    b.add(grid(1, 1, (u, v) => [(u - 0.5) * 0.236, (v - 0.5) * 0.126, 0.0085]), { color: [0.01, 0.01, 0.012], rough: 0.14, metal: 0, pattern: PAT.screen }, M.mul(M.t(0.0, m.dashY - 0.045, m.dashZ + 0.035), M.rx(-0.2)))
     for (const x of [-0.62, 0.17, 0.32, 0.62]) {
       b.add(lathe([[0, 0.034], [0.01, 0.036], [0.012, 0.028], [0.002, 0.024], [0.002, 0]], 16), metal, M.mul(M.t(x * (m.halfWidth(m.dashZ) / 0.78), m.dashY - 0.03, m.dashZ + 0.012), M.ry(-Math.PI / 2)))
     }

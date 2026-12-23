@@ -177,7 +177,10 @@ export function buildWheel(spec, lod = 0) {
   const inner = sw(-1).reverse()
   const g1 = lathe(wallProfile.slice().reverse(), seg)
   // v runs from tread to rim, the pattern expects 0 at the rim
-  for (let i = 0; i < g1.nv; i++) g1.uv[i * 2 + 1] = 1 - g1.uv[i * 2 + 1]
+  for (let i = 0; i < g1.nv; i++) {
+    g1.uv[i * 2] = 1 - g1.uv[i * 2]
+    g1.uv[i * 2 + 1] = 1 - g1.uv[i * 2 + 1]
+  }
   b.add(g1, C.sidewall)
   if (lod < 2) b.add(lathe(inner.slice().reverse(), seg, {}), C.rubber)
   const tw = h - 0.022

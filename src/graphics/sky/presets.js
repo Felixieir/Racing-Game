@@ -36,7 +36,7 @@ const BASE = {
 }
 
 const PRESETS = {
-  clear: {},
+  clear: { exposure: 1.7, contrast: 1.06 },
   sunset: {
     sunElevation: 9,
     sunAzimuth: 42,
@@ -114,7 +114,7 @@ export function resolveLighting(weather, theme = {}, heading = 0) {
   const name = PRESETS[weather?.preset] ? weather.preset : 'clear'
   const rain = sat(finite(weather?.rain, name === 'rain' ? 1 : 0))
   const fog = sat(finite(weather?.fog, 0.2))
-  const p = { ...BASE, ...(theme.lighting?.base || {}), ...PRESETS[name], ...(theme.lighting?.[name] || {}) }
+  const p = { ...BASE, ...(theme.lighting?.base || {}), ...PRESETS[name], ...(theme.lighting?.[name] || {}), ...(theme.lighting?.any || {}) }
   p.name = name
   p.rain = rain
   p.wet = Math.max(name === 'rain' ? 0.65 : 0, sat(rain * 1.4), p.wetness || 0)

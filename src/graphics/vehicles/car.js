@@ -1,5 +1,5 @@
 // One vehicle instance: geometry per level of detail, wheel and body motion, lamps, dirt.
-import { clamp, damp, finite, linearColor, sat, smooth, wrapAngle } from '../core/math.js'
+import { clamp, damp, finite, hashString, linearColor, sat, smooth, wrapAngle } from '../core/math.js'
 import { toGeometry } from '../core/bucket.js'
 import { assemble, BONE } from './build.js'
 import { resolveDesign } from './designs.js'
@@ -78,6 +78,7 @@ export function createCar(ctx, garage, id) {
     anchors: null,
     spin: [0, 0, 0, 0],
     dirt: 0,
+    plate: hashString(String(id)) % 1000,
     motion: { speed: 0, yaw: 0, pitch: 0, roll: 0, heave: 0, vPitch: 0, vRoll: 0, vHeave: 0, lat: 0, long: 0, air: false, fresh: true },
     used: new Set()
   }
@@ -212,10 +213,11 @@ export function createCar(ctx, garage, id) {
     const lamps = env.headlights
     const brake = finite(s.brake) > 0.04 ? 1 : 0
     const power = env.lightScale
-    c[CH.drl] = 1.5 * power
-    c[CH.head] = damp(c[CH.head], (lamps > 0.05 ? 7 : 0.55) * power, 14, dt || 1)
-    c[CH.tail] = (0.35 + lamps * 1.5) * power
-    c[CH.brake] = damp(c[CH.brake], (0.06 + lamps * 0.25 + brake * 5.5) * power, 28, dt || 1)
+    c[CH.drl] = 1.7 * power
+    c[CH.head] = damp(c[CH.head], (lamps > 0.05 ? 7 : 0.32) * power, 14, dt || 1)
+    // deep red stays below the point where the film curve would turn it orange
+    c[CH.tail] = (0.5 + lamps * 0.5) * power
+    c[CH.brake] = damp(c[CH.brake], (0.1 + lamps * 0.12 + brake * 1.65) * power, 28, dt || 1)
     c[CH.reverse] = (speed < -0.4 ? 3 : 0.03) * power
     c[CH.left] = c[CH.right] = 0.05
     c[CH.dash] = 0.9 * power
@@ -224,7 +226,7 @@ export function createCar(ctx, garage, id) {
     car.brake = brake
     // --- surface state
     u.uCarA.value.set(car.dirt, sat(finite(s.damage)), smooth(8, 34, Math.abs(speed)), sat((finite(s.rpm, 900) - 700) / 7800))
-    u.uCarB.value.set(Math.abs(speed), env.time, 0, 0)
+    u.uCarB.value.set(Math.abs(speed), env.time, car.plate, 0)
     car.setColor(s.color)
   }
   car.dispose = () => {

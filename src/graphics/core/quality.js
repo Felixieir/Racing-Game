@@ -3,10 +3,10 @@
 import { clamp } from './math.js'
 
 export const TIERS = {
-  low: { shadowSize: 1024, shadowTaps: 1, shadowRange: 34, headlights: 1, env: 256, trees: 0.45, grass: 0, particles: 420, lod: 0.55, heroLod: 1, aniso: 2, water: 0 },
-  medium: { shadowSize: 1536, shadowTaps: 1, shadowRange: 46, headlights: 2, env: 512, trees: 0.7, grass: 0.45, particles: 800, lod: 0.8, heroLod: 0, aniso: 4, water: 1 },
-  high: { shadowSize: 2048, shadowTaps: 2, shadowRange: 58, headlights: 3, env: 1024, trees: 1, grass: 1, particles: 1400, lod: 1, heroLod: 0, aniso: 8, water: 1 },
-  ultra: { shadowSize: 3072, shadowTaps: 2, shadowRange: 74, headlights: 3, env: 1024, trees: 1.25, grass: 1.5, particles: 2000, lod: 1.5, heroLod: 0, aniso: 16, water: 1 }
+  low: { shadowSize: 1024, shadowTaps: 1, shadowNear: false, shadowRange: 34, headlights: 1, env: 256, trees: 0.45, grass: 0, particles: 420, lod: 0.55, heroLod: 1, aniso: 2, water: 0 },
+  medium: { shadowSize: 1536, shadowTaps: 1, shadowNear: true, shadowRange: 46, headlights: 2, env: 512, trees: 0.7, grass: 0.45, particles: 800, lod: 0.8, heroLod: 0, aniso: 4, water: 1 },
+  high: { shadowSize: 2048, shadowTaps: 2, shadowNear: true, shadowRange: 58, headlights: 3, env: 1024, trees: 1, grass: 1, particles: 1400, lod: 1, heroLod: 0, aniso: 8, water: 1 },
+  ultra: { shadowSize: 3072, shadowTaps: 2, shadowNear: true, shadowRange: 74, headlights: 3, env: 1024, trees: 1.25, grass: 1.5, particles: 2000, lod: 1.5, heroLod: 0, aniso: 16, water: 1 }
 }
 
 let requested = 'auto'

@@ -1,11 +1,12 @@
 // Vehicle surface shaders: metallic clear coat paint, a data driven trim material that
 // covers rubber, metal, carbon, lamps and interior in one draw call, and glass.
+import { GLYPH_GLSL, glyphIndex } from '../core/font.js'
 import { patch } from '../core/shaderlib.js'
 
 /** Live light channels addressed by the aMat.z attribute. */
 export const CH = { none: 0, drl: 1, head: 2, tail: 3, brake: 4, reverse: 5, left: 6, right: 7, dash: 8, flame: 9, fog: 10, glow: 11 }
 /** Procedural patterns addressed by the aMat.w attribute. */
-export const PAT = { none: 0, carbon: 1, mesh: 2, tyre: 3, disc: 4, brushed: 5, honey: 6, plate: 7, lens: 8, fabric: 9, gauge: 10, reflector: 11, tread: 12 }
+export const PAT = { none: 0, carbon: 1, mesh: 2, tyre: 3, disc: 4, brushed: 5, honey: 6, plate: 7, lens: 8, fabric: 9, gauge: 10, reflector: 11, tread: 12, projector: 13, led: 14, screen: 15, leather: 16 }
 export const CHANNELS = 12
 
 const VPARS = /* glsl */ `
@@ -104,14 +105,10 @@ metalnessFactor = mix(metalnessFactor, 0.0, axD);`,
       ? ''
       : /* glsl */ `
 { // metallic flakes tilt the base coat only
-  float fd = length(vViewPosition);
-  float fk = uPaint.x * (1.0 - smoothstep(3.0, 14.0, fd));
-  if (fk > 0.0) {
-    vec2 fp = (abs(vNormal.y) > 0.6 ? vObj.xz : vObj.zy) * 210.0;
-    vec4 r = texture2D(uAxNoise, fp * 0.0039);
-    vec2 cell = texture2D(uAxNoise, floor(fp) * 0.00391).ga - 0.5;
-    normal = normalize(normal + vec3(cell, 0.0) * 0.16 * fk + vec3(r.rb - 0.5, 0.0) * 0.03 * fk);
-  }
+  // mip mapping fades the sparkle out with distance
+  vec2 fp = (abs(vNormal.y) > 0.6 ? vObj.xz : vObj.zy) * 2.9;
+  vec2 cell = texture2D(uAxNoise, fp).ga - 0.5;
+  normal = normalize(normal + vec3(cell, 0.0) * 0.17 * uPaint.x);
 }`,
     output: 'outgoingLight *= 1.0;',
     light: '',
@@ -158,19 +155,13 @@ if (axK == ${PAT.carbon}) {
   diffuseColor.rgb *= 1.0 - rib * 0.4;
   float ring = smoothstep(0.012, 0.0, abs(r - 0.3)) + smoothstep(0.012, 0.0, abs(r - 0.76));
   float letters = 0.0;
-  float t = fract(vPuv.x * 2.0) * 9.0;
-  if (t < 4.0 && r > 0.44 && r < 0.62) {
-    vec2 g = vec2(fract(t), (r - 0.44) / 0.18);
+  float t = fract(vPuv.x * 2.0) * 11.0;
+  if (t < 4.0 && r > 0.36 && r < 0.72) {
     int li = int(floor(t));
-    float w = 0.09;
-    float s = 9.0;
-    if (li == 0) s = min(min(axSeg(g, vec2(0.12, 0.0), vec2(0.45, 1.0)), axSeg(g, vec2(0.45, 1.0), vec2(0.78, 0.0))), axSeg(g, vec2(0.25, 0.35), vec2(0.65, 0.35)));
-    if (li == 1) s = min(min(axSeg(g, vec2(0.15, 0.0), vec2(0.15, 1.0)), axSeg(g, vec2(0.15, 1.0), vec2(0.7, 0.95))), min(axSeg(g, vec2(0.7, 0.95), vec2(0.7, 0.5)), axSeg(g, vec2(0.7, 0.5), vec2(0.15, 0.5))));
-    if (li == 2) s = min(min(axSeg(g, vec2(0.15, 0.0), vec2(0.15, 1.0)), axSeg(g, vec2(0.15, 1.0), vec2(0.72, 1.0))), min(axSeg(g, vec2(0.15, 0.5), vec2(0.6, 0.5)), axSeg(g, vec2(0.15, 0.0), vec2(0.72, 0.0))));
-    if (li == 3) s = min(axSeg(g, vec2(0.12, 0.0), vec2(0.75, 1.0)), axSeg(g, vec2(0.12, 1.0), vec2(0.75, 0.0)));
-    letters = 1.0 - smoothstep(w, w + 0.06, s);
+    int gi = li == 0 ? ${glyphIndex('A')} : li == 1 ? ${glyphIndex('P')} : li == 2 ? ${glyphIndex('E')} : ${glyphIndex('X')};
+    letters = axGlyph(gi, vec2((fract(t) - 0.5) * 1.05 + 0.333, (r - 0.43) / 0.22), 0.5);
   }
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42), letters * 0.75);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5), letters * 0.8 * (1.0 - uCarA.z * 0.85));
   diffuseColor.rgb += ring * 0.02;
 } else if (axK == ${PAT.tread}) {
   vec2 q = vec2(vPuv.x * 74.0, vPuv.y * 5.0);
@@ -192,8 +183,54 @@ if (axK == ${PAT.carbon}) {
 } else if (axK == ${PAT.lens}) {
   vec2 f = abs(fract(vPuv * vec2(26.0, 14.0)) - 0.5);
   axPat = 0.72 + 0.5 * smoothstep(0.5, 0.1, max(f.x, f.y));
+} else if (axK == ${PAT.projector}) {
+  // polished condenser lens: dark glass with a bright core once the lamp is on
+  diffuseColor.rgb *= 0.16;
+  float core = smoothstep(0.25, 0.75, vPuv.y);
+  axPat = 0.10 + 1.25 * core + 0.35 * smoothstep(0.10, 0.02, abs(vPuv.y - 0.14));
+} else if (axK == ${PAT.led}) {
+  // light guide with fine segments, red or clear plastic while unlit
+  axPat = 0.86 + 0.14 * smoothstep(0.42, 0.30, abs(fract(vPuv.y * 40.0) - 0.5));
+  diffuseColor.rgb *= 0.5;
+} else if (axK == ${PAT.plate}) {
+  // seven characters: APX and a number derived from the plate id
+  vec2 q = vPuv;
+  float pid = uCarB.z;
+  diffuseColor.rgb = vec3(0.78, 0.79, 0.76);
+  if (q.x < 0.095) diffuseColor.rgb = vec3(0.62, 0.02, 0.03);
+  float cx = (q.x - 0.125) / 0.119;
+  int ci = int(floor(cx));
+  int d0 = int(mod(floor(pid / 100.0), 10.0)), d1 = int(mod(floor(pid / 10.0), 10.0)), d2 = int(mod(pid, 10.0));
+  int gl = ci == 0 ? ${glyphIndex('A')} : ci == 1 ? ${glyphIndex('P')} : ci == 2 ? ${glyphIndex('X')} : ci == 3 ? ${glyphIndex('-')} : ${glyphIndex('0')} + (ci == 4 ? d0 : ci == 5 ? d1 : d2);
+  float ink = ci >= 0 && ci < 7 ? axGlyph(gl, vec2((fract(cx) - 0.5) * 0.86 + 0.333, (q.y - 0.23) / 0.54), 0.52) : 0.0;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), ink);
 } else if (axK == ${PAT.fabric}) {
   diffuseColor.rgb *= 0.8 + 0.4 * texture2D(uAxNoise, vPuv * 11.0).a;
+} else if (axK == ${PAT.leather}) {
+  float gr = texture2D(uAxNoise, vObj.zy * 5.0 + vObj.x * 3.1).b * 0.5 + texture2D(uAxNoise, vObj.xz * 4.3).a * 0.5;
+  diffuseColor.rgb *= 0.72 + 0.56 * gr;
+} else if (axK == ${PAT.screen}) {
+  // centre display: scrolling course line, speed in km/h and a boost bar
+  vec2 p = vPuv;
+  vec3 ui = vec3(0.006, 0.011, 0.018);
+  vec2 g = abs(fract(p * vec2(9.0, 5.0) + vec2(0.0, uCarB.x * uCarB.y * 0.004)) - 0.5);
+  ui += vec3(0.0, 0.018, 0.028) * step(0.47, max(g.x, g.y));
+  float y = p.y + fract(uCarB.y * 0.013 * step(1.0, uCarB.x));
+  float course = 0.27 + 0.13 * sin(y * 5.3) + 0.06 * sin(y * 12.7 + 1.0);
+  float cd = abs(p.x - course);
+  ui = mix(ui, vec3(0.09, 0.42, 0.75), smoothstep(0.022, 0.012, cd));
+  vec2 me = (p - vec2(0.27 + 0.13 * sin((0.3 + y - p.y) * 5.3) + 0.06 * sin((0.3 + y - p.y) * 12.7 + 1.0), 0.3)) * vec2(1.87, 1.0);
+  ui = mix(ui, vec3(1.0, 0.12, 0.05), smoothstep(0.045, 0.03, length(me)));
+  float kmh = floor(abs(uCarB.x) * 3.6 + 0.5);
+  float cx = (p.x - 0.56) / 0.13;
+  int ci = int(floor(cx));
+  int d = ci == 0 ? int(mod(floor(kmh / 100.0), 10.0)) : ci == 1 ? int(mod(floor(kmh / 10.0), 10.0)) : int(mod(kmh, 10.0));
+  bool show = ci == 2 || (ci == 1 && kmh >= 10.0) || (ci == 0 && kmh >= 100.0);
+  if (show && ci >= 0 && ci < 3) ui = mix(ui, vec3(0.9), axGlyph(${glyphIndex('0')} + d, vec2((fract(cx) - 0.5) * 0.92 + 0.333, (p.y - 0.42) / 0.34), 0.5));
+  float bar = step(0.56, p.x) * step(p.x, 0.94) * step(0.2, p.y) * step(p.y, 0.28);
+  ui = mix(ui, mix(vec3(0.03), vec3(0.95, 0.16, 0.05), step(p.x, 0.56 + 0.38 * uCarA.w)), bar);
+  axEm += ui * 1.3;
+  diffuseColor.rgb = vec3(0.004);
 } else if (axK == ${PAT.reflector}) {
   vec2 f = fract(vPuv * vec2(9.0, 5.0)) - 0.5;
   diffuseColor.rgb *= 0.6 + 0.8 * smoothstep(0.5, 0.0, length(f));
@@ -228,7 +265,7 @@ export function trimMaterial(ctx, uniforms, { lite = false } = {}) {
     vertexPars: VPARS + BONES,
     vertexNormal: 'mat4 axBoneM = uBones[int(aBone.x + 0.5)];\nobjectNormal = mat3(axBoneM) * objectNormal;',
     vertexMain: VMAIN + 'transformed = (axBoneM * vec4(transformed, 1.0)).xyz;\nif (aBone.x > 0.5) vObj = transformed;',
-    pars: FPARS + DIRT + 'uniform vec3 uBody;',
+    pars: FPARS + DIRT + 'uniform vec3 uBody;\n' + (lite ? '' : GLYPH_GLSL),
     color: /* glsl */ `
 vec3 axBase = mix(uBody, vPart.rgb, step(0.5, vPart.a));
 diffuseColor.rgb = axBase;
@@ -274,7 +311,9 @@ diffuseColor.a = mix(diffuseColor.a, 1.0, axD);`,
     emissive: 'if (vKind.x > 0) totalEmissiveRadiance += vPart.rgb * uChan[vKind.x];',
     output: /* glsl */ `
 float axF = 0.04 + 0.96 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
-vec3 axSpec = totalSpecular * 1.15;
+// the metal slot dims reflections, lamp covers would wash out otherwise
+vec3 axSpec = totalSpecular * 1.15 * (1.0 - vSurf.y);
+axF *= 1.0 - vSurf.y;
 float axA = clamp(diffuseColor.a + axF * 0.85, 0.0, 1.0);
 outgoingLight = totalDiffuse * diffuseColor.a + totalEmissiveRadiance + axSpec;
 diffuseColor.a = axA;`,

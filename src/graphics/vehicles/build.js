@@ -17,7 +17,7 @@ export const STYLE = {
   plastic: { color: [0.02, 0.02, 0.021], rough: 0.62, metal: 0 },
   gap: { color: [0.004, 0.004, 0.004], rough: 0.95, metal: 0 },
   rubber: { color: [0.012, 0.012, 0.012], rough: 0.9, metal: 0 },
-  carbon: { color: [0.045, 0.047, 0.052], rough: 0.2, metal: 0.45, pattern: PAT.carbon },
+  carbon: { color: [0.028, 0.029, 0.032], rough: 0.3, metal: 0.25, pattern: PAT.carbon },
   honey: { color: [0.03, 0.03, 0.032], rough: 0.35, metal: 0.5, pattern: PAT.honey },
   mesh: { color: [0.05, 0.05, 0.053], rough: 0.4, metal: 0.7, pattern: PAT.mesh },
   chrome: { color: [0.86, 0.87, 0.88], rough: 0.06, metal: 1 },
@@ -27,18 +27,18 @@ export const STYLE = {
   mirror: { color: [0.9, 0.92, 0.95], rough: 0.02, metal: 1 },
   bowl: { color: [0.022, 0.023, 0.026], rough: 0.22, metal: 0.7 },
   lens: { color: [0.02, 0.022, 0.025], rough: 0.03, metal: 0, alpha: 0.05 },
-  smoked: { color: [0.02, 0.004, 0.004], rough: 0.05, metal: 0, alpha: 0.42 },
-  redLens: { color: [0.32, 0.006, 0.008], rough: 0.05, metal: 0, alpha: 0.5 },
+  smoked: { color: [0.02, 0.002, 0.003], rough: 0.05, metal: 0.8, alpha: 0.32 },
+  redLens: { color: [0.3, 0.003, 0.006], rough: 0.05, metal: 0.7, alpha: 0.5 },
   plate: { color: [0.78, 0.79, 0.8], rough: 0.4, metal: 0, pattern: PAT.plate }
 }
 const LAMP = {
   head: { color: [1, 0.96, 0.9], rough: 0.1, metal: 0, channel: CH.head, pattern: PAT.lens },
-  beam: { color: [1, 0.96, 0.9], rough: 0.05, metal: 0, channel: CH.head },
-  drl: { color: [0.92, 0.96, 1], rough: 0.2, metal: 0, channel: CH.drl },
-  tail: { color: [1, 0.035, 0.02], rough: 0.25, metal: 0, channel: CH.tail },
-  brake: { color: [1, 0.03, 0.02], rough: 0.25, metal: 0, channel: CH.brake },
-  reverse: { color: [0.9, 0.92, 1], rough: 0.25, metal: 0, channel: CH.reverse },
-  amber: { color: [1, 0.36, 0.02], rough: 0.25, metal: 0, channel: CH.left }
+  beam: { color: [1, 0.96, 0.9], rough: 0.04, metal: 0.85, channel: CH.head, pattern: PAT.projector },
+  drl: { color: [0.9, 0.95, 1], rough: 0.2, metal: 0, channel: CH.drl, pattern: PAT.led },
+  tail: { color: [0.95, 0.006, 0.012], rough: 0.2, metal: 0, channel: CH.tail, pattern: PAT.led },
+  brake: { color: [0.95, 0.006, 0.012], rough: 0.2, metal: 0, channel: CH.brake, pattern: PAT.led },
+  reverse: { color: [0.55, 0.57, 0.62], rough: 0.2, metal: 0, channel: CH.reverse },
+  amber: { color: [1, 0.3, 0.01], rough: 0.2, metal: 0, channel: CH.left, pattern: PAT.led }
 }
 
 /** Overwrites uv with a metric planar projection so patterns keep their real size. */
@@ -316,15 +316,16 @@ function buildBody(d, lod) {
   // --- shut lines -----------------------------------------------------------------
   if (lod < 2) {
     for (const g of d.gaps || []) {
-      const fn = g.closed ? viewRegion(g.view, roundPoly(g.line, g.round ?? 0.06, 6), 0) : lineField(g.smooth === false ? g.line : catmull(g.line, 6, false), g.view)
+      const fn = g.closed ? viewRegion(g.view, roundPoly(g.line, g.round ?? 0.06, 6), 0, null, true) : lineField(g.smooth === false ? g.line : catmull(g.line, 6, false), g.view)
       const mask = g.where
-      const q = band(body, mask ? (...a) => (mask(a[0], a[1], a[2], a[5], a[6], a[7]) ? fn(...a) : 1) : fn, (g.width ?? 0.0045) / 2)
+      const keep = d => (d < 0 ? Math.min(d, -0.04) : Math.max(d, 0.04))
+      const q = band(body, mask ? (...a) => (mask(a[0], a[1], a[2], a[5], a[6], a[7]) ? fn(...a) : keep(fn(...a))) : fn, (g.width ?? 0.0045) / 2)
       body = q.rest
       both(trim, inset(q.band, -0.003), STYLE.gap)
     }
     for (const h of d.side?.handles || []) {
       const [z, y, w = 0.17, hh = 0.028] = h
-      const fn = viewRegion('side', roundedRect(w, hh, hh * 0.45, 4).map(p => [p[0] + z, p[1] + y]), 0)
+      const fn = viewRegion('side', roundedRect(w, hh, hh * 0.45, 4).map(p => [p[0] + z, p[1] + y]), 0, null, true)
       const ring = band(body, fn, 0.0025)
       body = ring.rest
       both(trim, ring.band, STYLE.gap)
@@ -415,24 +416,26 @@ function buildBody(d, lod) {
   const surf = lowerFull
   if (d.mirror && lod < 3) {
     const [x, y, z] = d.mirror.at
-    const w = d.mirror.w ?? 0.2
-    const cap = box(w, 0.115, 0.1, 0.047, lod ? 2 : 5)
+    const w = d.mirror.w ?? 0.19
+    const h = d.mirror.h ?? 0.118
+    const cap = box(w, h, 0.105, 0.048, lod ? 2 : 5)
     for (let i = 0; i < cap.nv; i++) {
       const k = i * 3
       const t = cap.pos[k] / w + 0.5
-      const shrink = lerp(0.82, 1.05, smooth(0, 0.7, t)) * lerp(1, 0.8, smooth(0.7, 1, t))
-      cap.pos[k + 1] *= shrink
-      if (cap.pos[k + 2] < 0) cap.pos[k + 2] *= 1.25
-      cap.pos[k + 2] += 0.05 * t * t
+      const front = sat(0.5 - cap.pos[k + 2] / 0.105)
+      // teardrop towards the front, slimmer root, slightly raked outer end
+      cap.pos[k + 1] *= lerp(1.04, 0.78, front) * lerp(0.86, 1.04, smooth(0, 0.6, t)) * lerp(1, 0.84, smooth(0.72, 1, t))
+      cap.pos[k + 1] += 0.012 * t
+      cap.pos[k + 2] = cap.pos[k + 2] * lerp(1, 1.35, front) + 0.045 * t * t
     }
     computeNormals(cap)
-    const at = M.t(x + w * 0.42, y + 0.03, z)
+    const at = M.t(x + w * 0.5, y + 0.035, z)
     both(d.mirror.style ? trim : paint, cap, d.mirror.style ? styleOf(d.mirror.style) : STYLE.paint, at)
     if (lod < 2) {
-      const pane = extrude(roundedRect(w * 0.86, 0.085, 0.032, 5), 0.003)
-      both(trim, pane, STYLE.mirror, M.mul(M.t(x + w * 0.45, y + 0.03, z + 0.076), M.ry(0.16)))
-      const foot = nearest(surf, x - 0.03, y - 0.06, z)
-      both(trim, tube([V.mad(foot.p, foot.n, -0.01), [x + 0.02, y - 0.015, z + 0.005], [x + w * 0.35, y + 0.005, z + 0.01]], t => lerp(0.02, 0.014, t), 8, { flat: 0.55 }), STYLE.gloss)
+      const pane = extrude(roundedRect(w * 0.84, h * 0.72, 0.03, 5), 0.003)
+      both(trim, pane, STYLE.mirror, M.mul(M.t(x + w * 0.52, y + 0.043, z + 0.066), M.ry(0.2)))
+      const foot = nearest(surf, x - 0.05, y - 0.05, z - 0.01)
+      both(trim, tube([V.mad(foot.p, foot.n, -0.012), [x + 0.005, y - 0.022, z + 0.002], [x + w * 0.22, y + 0.004, z + 0.012]], t => lerp(0.03, 0.02, t), 8, { flat: 0.5 }), STYLE.gloss)
     }
   }
   if (d.wipers !== false && lod < 1) {
@@ -458,7 +461,14 @@ function buildBody(d, lod) {
     [rear, 1]
   ]) {
     if (!end.plate || lod > 1) continue
-    const [y, z, tilt = 0] = end.plate
+    const [y, , tilt = 0] = end.plate
+    // sit in front of the most protruding body point behind the plate
+    let z = 0
+    for (let i = 0; i < surf.nv; i++) {
+      const k = i * 3
+      if (Math.abs(surf.pos[k]) < 0.25 && Math.abs(surf.pos[k + 1] - y) < 0.07) z = sgn < 0 ? Math.min(z, surf.pos[k + 2]) : Math.max(z, surf.pos[k + 2])
+    }
+    z += sgn * 0.006
     const m = M.mul(M.t(0, y, z), sgn < 0 ? M.ry(Math.PI) : M.id(), M.rx(-tilt))
     trim.add(box(0.46, 0.112, 0.012, 0.004, 1), STYLE.plastic, m)
     trim.add(grid(1, 1, (u, v) => [(u - 0.5) * 0.445, (v - 0.5) * 0.098, 0.0068]), STYLE.plate, m)
@@ -598,8 +608,8 @@ function skirt(g, keep, out, thick, y, deep) {
 // Window outlines live in the (s, v) parameters of the cabin cage, scaled to metres.
 const SCALE = { ws: [0.74, 0.95], side: [1.7, 0.45], back: [0.6, 0.95] }
 const WINDOWS = {
-  ws: { poly: [[-0.93, -0.2], [0.93, -0.2], [0.885, 0.93], [-0.885, 0.93]], round: 0.05 },
-  side: { poly: [[1.055, -0.2], [1.93, -0.2], [1.9, 0.28], [1.62, 0.9], [1.135, 0.915]], round: 0.05 },
+  ws: { poly: [[-0.955, -0.2], [0.955, -0.2], [0.925, 0.93], [-0.925, 0.93]], round: 0.05 },
+  side: { poly: [[1.035, -0.2], [1.93, -0.2], [1.9, 0.28], [1.62, 0.9], [1.1, 0.915]], round: 0.05 },
   back: { poly: [[2.12, -0.2], [3.88, -0.2], [3.84, 0.9], [2.16, 0.9]], round: 0.06 }
 }
 const fieldCache = new WeakMap()
@@ -731,7 +741,7 @@ export const clearVehicleCache = () => store.clear()
 // --- final assembly -----------------------------------------------------------------
 /** Bone slots used by the trim shader. */
 export const BONE = { body: 0, wheel: 1, hub: 5, steer: 9, driver: 10, count: 11 }
-const mirrorData = d => {
+const mirrorData = (d, wheel = false) => {
   const position = d.position.slice()
   const normal = d.normal.slice()
   for (let i = 0; i < position.length; i += 3) position[i] = -position[i]
@@ -742,7 +752,12 @@ const mirrorData = d => {
     index[i + 1] = index[i + 2]
     index[i + 2] = t
   }
-  return { ...d, position, normal, index }
+  let { uv } = d
+  if (wheel) {
+    uv = uv.slice()
+    for (let i = 0; i < uv.length; i += 2) uv[i] = 1 - uv[i]
+  }
+  return { ...d, position, normal, index, uv }
 }
 /** Concatenates bucket data. parts: [data, bone, paintMask]. */
 function concat(parts, bones) {
@@ -796,9 +811,9 @@ export function assemble(d, { rims = 0, spoiler = 0 }, lod) {
       [s.trim, BONE.body],
       [b.steer, BONE.steer],
       [b.driver, BONE.driver],
-      [w.front && mirrorData(w.front), BONE.wheel],
+      [w.front && mirrorData(w.front, true), BONE.wheel],
       [w.front, BONE.wheel + 1],
-      [w.rear && mirrorData(w.rear), BONE.wheel + 2],
+      [w.rear && mirrorData(w.rear, true), BONE.wheel + 2],
       [w.rear, BONE.wheel + 3]
     ]
     if (lod < 2) {

@@ -61,7 +61,7 @@ vec3 axTone(vec3 c) {
 float axCloudShadow(vec3 w) {
   if (uAxCloud.w <= 0.0) return 1.0;
   vec2 p = (w.xz - uAxSun.xz * (w.y / max(uAxSun.y, 0.15))) * uAxCloud.x + uAxCloud.yz;
-  float n = texture2D(uAxNoise, p).r * 0.7 + texture2D(uAxNoise, p * 3.1).g * 0.3;
+  float n = textureLod(uAxNoise, p, 0.0).r * 0.7 + textureLod(uAxNoise, p * 3.1, 0.0).g * 0.3;
   return 1.0 - uAxCloud.w * smoothstep(0.47, 0.66, n);
 }
 `
@@ -70,29 +70,42 @@ float axCloudShadow(vec3 w) {
 export const SHADOW = /* glsl */ `
 uniform highp sampler2DShadow uAxShMap;
 uniform mat4 uAxShMat;
-uniform vec4 uAxShP; // texel, normal bias, strength, filter radius in texels
+uniform mat4 uAxShNear;
+uniform vec4 uAxShP; // atlas texel in x, normal bias, strength, filter radius in texels
+uniform vec4 uAxShA; // atlas width of the wide map, size of the close map in x and y, texel in y
+float axTap(vec2 uv, float z, vec2 r) {
+  #if AX_SHADOW > 1
+    float s = texture(uAxShMap, vec3(uv, z)) * 4.0;
+    s += (texture(uAxShMap, vec3(uv + vec2(r.x, 0.0), z)) + texture(uAxShMap, vec3(uv - vec2(r.x, 0.0), z))
+        + texture(uAxShMap, vec3(uv + vec2(0.0, r.y), z)) + texture(uAxShMap, vec3(uv - vec2(0.0, r.y), z))) * 2.0;
+    s += texture(uAxShMap, vec3(uv + r, z)) + texture(uAxShMap, vec3(uv - r, z))
+       + texture(uAxShMap, vec3(uv + vec2(r.x, -r.y), z)) + texture(uAxShMap, vec3(uv + vec2(-r.x, r.y), z));
+    return s / 16.0;
+  #else
+    vec2 h = r * 0.55;
+    return (texture(uAxShMap, vec3(uv + h, z)) + texture(uAxShMap, vec3(uv - h, z))
+          + texture(uAxShMap, vec3(uv + vec2(h.x, -h.y), z)) + texture(uAxShMap, vec3(uv + vec2(-h.x, h.y), z))) * 0.25;
+  #endif
+}
 float axShadow(vec3 w, vec3 n) {
   if (uAxShP.z <= 0.0) return 1.0;
-  vec3 c = (uAxShMat * vec4(w + n * uAxShP.y, 1.0)).xyz;
-  vec2 e = abs(c.xy * 2.0 - 1.0);
-  float edge = 1.0 - smoothstep(0.82, 0.98, max(e.x, e.y));
-  if (edge <= 0.0 || c.z >= 1.0) return 1.0;
-  float r = uAxShP.x * uAxShP.w;
-  float s = 0.0;
-  #if AX_SHADOW > 1
-    s += texture(uAxShMap, vec3(c.xy, c.z)) * 4.0;
-    s += (texture(uAxShMap, vec3(c.xy + vec2(r, 0.0), c.z)) + texture(uAxShMap, vec3(c.xy - vec2(r, 0.0), c.z))
-        + texture(uAxShMap, vec3(c.xy + vec2(0.0, r), c.z)) + texture(uAxShMap, vec3(c.xy - vec2(0.0, r), c.z))) * 2.0;
-    s += texture(uAxShMap, vec3(c.xy + vec2(r, r), c.z)) + texture(uAxShMap, vec3(c.xy - vec2(r, r), c.z))
-       + texture(uAxShMap, vec3(c.xy + vec2(r, -r), c.z)) + texture(uAxShMap, vec3(c.xy + vec2(-r, r), c.z));
-    s /= 16.0;
-  #else
-    float h = r * 0.55;
-    s += texture(uAxShMap, vec3(c.xy + vec2(h, h), c.z)) + texture(uAxShMap, vec3(c.xy - vec2(h, h), c.z))
-       + texture(uAxShMap, vec3(c.xy + vec2(h, -h), c.z)) + texture(uAxShMap, vec3(c.xy + vec2(-h, h), c.z));
-    s *= 0.25;
+  vec2 r = vec2(uAxShP.x, uAxShA.w) * uAxShP.w;
+  float s = 1.0;
+  float k = 0.0;
+  #ifdef AX_SHNEAR
+    vec3 q = (uAxShNear * vec4(w + n * uAxShP.y * 0.16, 1.0)).xyz;
+    vec2 f = abs(q.xy * 2.0 - 1.0);
+    k = 1.0 - smoothstep(0.84, 0.96, max(f.x, f.y));
+    if (k > 0.0) s = axTap(q.xy * uAxShA.yz + vec2(uAxShA.x, 0.0), q.z, r * 1.5);
   #endif
-  return mix(1.0, s, edge * uAxShP.z);
+  if (k < 1.0) {
+    vec3 c = (uAxShMat * vec4(w + n * uAxShP.y, 1.0)).xyz;
+    vec2 e = abs(c.xy * 2.0 - 1.0);
+    float edge = 1.0 - smoothstep(0.82, 0.98, max(e.x, e.y));
+    float t = edge <= 0.0 || c.z >= 1.0 ? 1.0 : mix(1.0, axTap(vec2(c.x * uAxShA.x, c.y), c.z, r), edge);
+    s = mix(t, s, k);
+  }
+  return mix(1.0, s, uAxShP.z);
 }
 `
 
@@ -119,6 +132,71 @@ float axHead(int i, vec3 w, out vec3 l) {
   float vert = exp(min(y, 0.0) * 9.0);
   l = normalize(P.xyz - w);
   return P.w * (side * vert * cut + 0.012) / max(z * z, 6.0);
+}
+`
+
+/**
+ * Lighting for environment surfaces (road, terrain, rock, buildings): one physically based
+ * sun lobe, hemispheric ambient, cheap sky reflection and headlights. Much lighter than the
+ * built in standard material and consistent with it.
+ */
+export const SURFACE = /* glsl */ `
+#ifdef AX_STRIP
+uniform sampler2D uAxStrip;  // light arriving from lamps and signs, x along the course, y across
+uniform vec4 uAxStripP;      // 1 / length, half span, strength, unused
+vec3 axStrip(vec2 road) {
+  float k = abs(road.y) / uAxStripP.y;
+  if (k > 1.6) return vec3(0.0);
+  return texture2D(uAxStrip, vec2(road.x * uAxStripP.x, road.y / uAxStripP.y * 0.5 + 0.5)).rgb * uAxStripP.z * (1.0 - smoothstep(0.9, 1.6, k));
+}
+#endif
+// vis: sun and sky visibility, extra: additional irradiance, spec: reflectance at normal incidence
+vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec3 extra) {
+  vec3 v = normalize(cameraPosition - w);
+  float ndl = dot(n, uAxSun);
+  float sun = 0.0;
+  if (ndl > 0.0 && vis.x > 0.002) {
+    sun = vis.x * axCloudShadow(w);
+    #ifdef AX_SHADOW
+      sun *= axShadow(w, n);
+    #endif
+  }
+  ndl = max(ndl, 0.0);
+  vec3 e = uAxSunCol * ndl * sun;
+  vec3 c = albedo * (e * 0.31831 + axAmbient(n) * vis.y + extra * 0.31831);
+  float nv = clamp(dot(n, v), 0.0, 1.0);
+  float a2 = max(rough * rough, 0.0025);
+  a2 *= a2;
+  if (sun > 0.0) {
+    vec3 h = normalize(v + uAxSun);
+    float nh = clamp(dot(n, h), 0.0, 1.0);
+    float lh = clamp(dot(uAxSun, h), 0.12, 1.0);
+    float d = nh * nh * (a2 - 1.0) + 1.0;
+    float f = spec + (1.0 - spec) * pow(1.0 - lh, 5.0);
+    c += e * min(a2 / (d * d) * 0.0796 * f / (lh * lh * (rough + 0.5)), 24.0);
+  }
+  float fr = spec + (max(1.0 - rough, spec) - spec) * pow(1.0 - nv, 5.0);
+  if (fr > 0.012) {
+    vec3 r = reflect(-v, n);
+    r.y = max(r.y, 0.03);
+    c += mix(axSkyColor(r), axAmbient(r), clamp(rough * 1.3 - 0.1, 0.0, 1.0)) * fr * vis.y * (1.0 - 0.6 * rough);
+  }
+  #ifdef AX_HEAD
+    for (int i = 0; i < AX_HEAD; i++) {
+      vec3 l;
+      float q = axHead(i, w, l);
+      if (q > 0.0005) {
+        vec3 lit = vec3(1.0, 0.95, 0.86) * q;
+        // retroreflective share keeps the road readable at night
+        c += albedo * lit * (max(dot(n, l), 0.0) * 0.31831 + 0.035);
+        vec3 h = normalize(v + l);
+        float nh = clamp(dot(n, h), 0.0, 1.0);
+        float d = nh * nh * (a2 - 1.0) + 1.0;
+        c += lit * max(dot(n, l), 0.0) * min(a2 / (d * d) * 0.08 * (spec + (1.0 - spec) * pow(1.0 - nv, 5.0)) * 2.0, 6.0);
+      }
+    }
+  #endif
+  return c;
 }
 `
 
@@ -255,7 +333,7 @@ ${o.ambient || ''}`
       o.finish ||
         `gl_FragColor.rgb = axTone(axFog(gl_FragColor.rgb, vAxW));`
     )
-    const defines = `${shadow ? `#define AX_SHADOW ${ctx.shadowTaps}\n` : ''}${head ? `#define AX_HEAD ${ctx.headlights}\n` : ''}`
+    const defines = `${shadow ? `#define AX_SHADOW ${ctx.shadowTaps}\n${ctx.shadowNear ? '#define AX_SHNEAR\n' : ''}` : ''}${head ? `#define AX_HEAD ${ctx.headlights}\n` : ''}`
     shader.vertexShader = defines + vs
     shader.fragmentShader = defines + fs
   }
@@ -265,15 +343,16 @@ ${o.ambient || ''}`
 }
 
 /** Custom ShaderMaterial with the shared uniforms and output stage already in place. */
-export function shaderMaterial(ctx, { vertex, fragment, uniforms = {}, defines = {}, shadow = false, head = false, ...rest }) {
+export function shaderMaterial(ctx, { vertex, fragment, uniforms = {}, defines = {}, shadow = false, head = false, surface = false, ...rest }) {
   const { THREE, u } = ctx
   const useShadow = shadow && ctx.shadowTaps > 0
   const useHead = head && ctx.headlights > 0
+  const strip = surface && ctx.strip
   const m = new THREE.ShaderMaterial({
     uniforms: { ...u, ...uniforms },
-    defines: { ...defines, ...(useShadow ? { AX_SHADOW: ctx.shadowTaps } : {}), ...(useHead ? { AX_HEAD: ctx.headlights } : {}) },
+    defines: { ...defines, ...(useShadow ? { AX_SHADOW: ctx.shadowTaps, ...(ctx.shadowNear ? { AX_SHNEAR: 1 } : {}) } : {}), ...(useHead ? { AX_HEAD: ctx.headlights } : {}), ...(strip ? { AX_STRIP: 1 } : {}) },
     vertexShader: VERTEX_PARS + vertex,
-    fragmentShader: `varying vec3 vAxW;\n${COMMON}\n${useShadow ? SHADOW : ''}\n${useHead ? HEADLIGHTS : ''}\n${fragment}`,
+    fragmentShader: `varying vec3 vAxW;\n${COMMON}\n${useShadow ? SHADOW : ''}\n${useHead ? HEADLIGHTS : ''}\n${surface ? SURFACE : ''}\n${fragment}`,
     fog: false,
     toneMapped: false,
     ...rest

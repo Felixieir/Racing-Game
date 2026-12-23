@@ -54,14 +54,23 @@ const VIEWS = {
   side: { a: 2, b: 1, ok: (x, y, z, nx) => x > 0.4 && nx > 0.12 },
   top: { a: 0, b: 2, ok: (x, y, z, nx, ny) => ny > 0.25 }
 }
-/** Region from an orthographic view: front/rear use (x, y), side (z, y), top (x, z). */
-export function viewRegion(view, poly, round = 0.02, extra = null) {
+// surface parts outside the view keep their side but never reach the outline itself
+const away = d => (d < 0 ? Math.min(d, -0.04) : Math.max(d, 0.04))
+
+/**
+ * Region from an orthographic view: front/rear use (x, y), side (z, y), top (x, z).
+ * With outline = true the region is used for a line along its border, otherwise everything
+ * outside the view counts as outside.
+ */
+export function viewRegion(view, poly, round = 0.02, extra = null, outline = false) {
   const v = VIEWS[view]
   const shape = round > 0 ? roundPoly(poly, round) : poly
   const fn = (x, y, z, u, w, nx, ny, nz) => {
-    if (!v.ok(x, y, z, nx, ny, nz) || (extra && !extra(x, y, z, nx, ny, nz))) return 1
+    const ok = v.ok(x, y, z, nx, ny, nz) && !(extra && !extra(x, y, z, nx, ny, nz))
+    if (!ok && !outline) return 1
     const p = [x, y, z]
-    return polygonDistance(shape, p[v.a], p[v.b])
+    const d = polygonDistance(shape, p[v.a], p[v.b])
+    return ok ? d : away(d)
   }
   fn.poly = shape
   return fn
@@ -83,10 +92,7 @@ export function nearest(g, x, y, z) {
 
 /** Splits a thin band around fn = 0 out of a surface. Returns { band, rest }. */
 export function band(g, fn, half) {
-  const a = split(g, (...q) => {
-    const d = fn(...q)
-    return d === 1 ? 1 : d - half
-  })
+  const a = split(g, (...q) => fn(...q) - half)
   if (!a.inside.ni) return { band: a.inside, rest: g }
   const b = split(a.inside, (...q) => -(fn(...q) + half))
   return { band: b.inside, rest: append(b.outside, a.outside) }
@@ -96,7 +102,6 @@ export function band(g, fn, half) {
 export function lineField(line, view) {
   const v = VIEWS[view]
   return (x, y, z, u, w, nx, ny, nz) => {
-    if (!v.ok(x, y, z, nx, ny, nz)) return 1
     const p = [x, y, z]
     const px = p[v.a]
     const py = p[v.b]
@@ -119,8 +124,8 @@ export function lineField(line, view) {
         end = (i === 0 && raw < 0) || (i === line.length - 2 && raw > 1)
       }
     }
-    if (end) return 1
-    return sign * Math.sqrt(best)
+    const d = sign * Math.sqrt(best)
+    return end || !v.ok(x, y, z, nx, ny, nz) ? away(d) : d
   }
 }
 

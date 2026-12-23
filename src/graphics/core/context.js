@@ -1,6 +1,7 @@
 // Per view state shared by all graphics systems: supplied THREE instance, root group,
 // shared uniforms, resource ownership and a time sliced job queue.
 import { createQuality } from './quality.js'
+import { ATLAS, glyphAtlas } from './font.js'
 import { noiseTexture } from './texgen.js'
 
 const now = () => (globalThis.performance ? performance.now() : Date.now())
@@ -22,7 +23,10 @@ export function createContext(THREE, scene, options = {}) {
     quality,
     disposed: false,
     shadowTaps: quality.tier.shadowTaps,
+    shadowNear: quality.tier.shadowNear,
     headlights: 0,
+    /** true once lamps of the world are baked into the light strip texture. */
+    strip: false,
     /** Registers anything with dispose() for release with the view. */
     own(resource) {
       owned.add(resource)
@@ -87,6 +91,7 @@ export function createContext(THREE, scene, options = {}) {
   ctx.u = {
     uAxSky: { value: null },
     uAxNoise: { value: noiseTex },
+    uAxGlyph: { value: ctx.texture(glyphAtlas(), ATLAS.size, ATLAS.size, { format: THREE.RedFormat, clamp: true, mipmaps: false }) },
     uAxFog: v4(0, 0.004, 0, 0),
     uAxGrade: v4(1, 1, 1, 1.5 / 255),
     uAxTint: v3(1, 1, 1),
@@ -100,7 +105,11 @@ export function createContext(THREE, scene, options = {}) {
     uAxWet: v4(0, 0, 0, 0),
     uAxShMap: { value: null },
     uAxShMat: { value: new THREE.Matrix4() },
+    uAxShNear: { value: new THREE.Matrix4() },
     uAxShP: v4(1 / 1024, 0.03, 0, 1.4),
+    uAxShA: v4(1, 0, 0, 1 / 1024),
+    uAxStrip: { value: null },
+    uAxStripP: v4(0, 1, 0, 0),
     uAxHeadP: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     uAxHeadD: { value: [new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7)] }
   }
