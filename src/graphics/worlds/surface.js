@@ -10,7 +10,7 @@ import { shaderMaterial } from '../core/shaderlib.js'
 export function createSurface(ctx, options) {
   const { THREE } = ctx
   const o = {
-    scales: [3.2, 4.4, 3.6, 9, 7],
+    scales: [3.2, 4.4, 3.6, 12, 7],
     rock: [0.24, 0.46], // steepness where rock begins and dominates
     bump: 1,
     forest: [0.012, 0.024, 0.012], // colour of distant tree cover
@@ -127,10 +127,21 @@ void main() {
     alb /= sum; off /= sum; rough /= sum; ao /= sum;
   }
   if (very > 0.0) {
+    // gullies and ribs run down the slope, two scales
+    vec2 fall = vec2(dot(w.xz, normalize(vec2(-N.z, N.x) + 1e-4)), w.y);
+    vec4 r1 = texture2D(uAxNoise, fall * vec2(0.0105, 0.0026));
+    vec4 r2 = texture2D(uAxNoise, fall * vec2(0.034, 0.0095) + 0.37);
+    vec4 b1 = texture2D(uAxNoise, w.xz * 0.0072 + 0.61);
+    float ribs = (r1.r - 0.5) * 1.1 + (r2.r - 0.5) * 0.7;
+    float slope = smoothstep(0.08, 0.4, steep);
     vec3 m = mix(mix(uMean[0], uMean[1], g.x), uMean[2], g.y);
-    m = mix(m, uMean[3] * (0.72 + meso.b * 0.6), rock);
-    m = mix(m, uMean[4], snow);
-    alb = mix(alb, m, very); off *= 1.0 - very; rough = mix(rough, 0.92, very); ao = mix(ao, 0.8, very);
+    m = mix(m, uMean[3] * (0.62 + r2.g * 0.5 + b1.g * 0.4), rock);
+    float s2 = clamp(snow - smoothstep(0.02, 0.3, ribs) * slope * 0.9, 0.0, 1.0);
+    m = mix(m, uMean[4], s2);
+    vec3 side = normalize(vec3(-N.z, 0.0, N.x) + 1e-4);
+    vec3 bend = side * ((r1.g - 0.5) * 0.9 + (r2.g - 0.5) * 0.7) * slope + vec3(b1.g - 0.5, 0.0, b1.b - 0.5) * 0.35;
+    alb = mix(alb, m, very);
+    off = mix(off, bend, very); rough = mix(rough, 0.92, very); ao = mix(ao, clamp(0.86 + ribs * 0.55, 0.35, 1.0), very);
   }
   // colour drift over tens and hundreds of metres
   alb *= (0.74 + macro.r * 0.52) * (0.86 + meso.r * 0.28) * uTintS;
@@ -143,7 +154,7 @@ void main() {
     off += (vec3(texture2D(uAxNoise, w.xz * 0.041 + vec2(0.006, 0.0)).r - c.r, 0.0, texture2D(uAxNoise, w.xz * 0.041 + vec2(0.0, 0.006)).r - c.r)) * -5.0 * d;
     ao *= 1.0 - 0.25 * d;
   }
-  vec3 n = normalize(N + off * 2.0 * uScaleB.w * (1.0 - 0.6 * very));
+  vec3 n = normalize(N + off * 2.0 * uScaleB.w * (1.0 - 0.45 * very));
   float wet = uAxWet.x * (1.0 - snow);
   alb *= 1.0 - wet * 0.45;
   rough = mix(rough, rough * 0.62, wet);

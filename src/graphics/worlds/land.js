@@ -264,7 +264,84 @@ export function createLand(ctx, path, options) {
     return out
   }
 
-  return { options: o, path, probe, height, meshHeight, covered, stepAt, WALL, near, far, quick, noise, sunlit, light, center: [cx, cz] }
+  /** Light at a point near the course, dark inside of tunnels. s and lateral are optional. */
+  function visibility(x, y, z, s = null, lateral = 0, out = [1, 1]) {
+    light(x, z, out)
+    if (!tunnels.length) return out
+    if (s === null) {
+      const p = path.project(x, z, pv)
+      s = p.s
+      lateral = p.lateral
+    }
+    if (Math.abs(lateral) > half + 3) return out
+    for (const t of tunnels) {
+      const depth = Math.min(s - t.start, t.end - s)
+      if (depth < -6) continue
+      const k = smooth(-1.5, 2.5, depth)
+      out[0] *= 1 - k
+      out[1] = lerp(out[1], 0.6 * Math.exp(-Math.max(depth, 0) * 0.13), smooth(-6, 2, depth))
+    }
+    return out
+  }
+  const pv = {}
+
+  /**
+   * Silhouette of the landscape for reflections: returns relief(azimuth, y) as used by the
+   * environment map. cover(x, z, h, up) gives the linear ground colour.
+   */
+  function horizon(sky, cover, columns = 512) {
+    const steps = []
+    for (let r = 55; r < o.extent * 0.98; r *= 1.12) steps.push(r)
+    const K = steps.length
+    const top = new Float32Array(columns * K)
+    const rgb = new Float32Array(columns * K * 3)
+    const u = ctx.u
+    const fog = u.uAxFog.value.x
+    const eye = path.center.y + 6
+    for (let i = 0; i < columns; i++) {
+      const az = ((i + 0.5) / columns - 0.5) * Math.PI * 2
+      const ax = Math.cos(az)
+      const az_ = Math.sin(az)
+      let best = -1
+      for (let k = 0; k < K; k++) {
+        const r = steps[k]
+        const x = cx + ax * r
+        const z = cz + az_ * r
+        const h = quick(x, z)
+        const e = (h - eye) / Math.hypot(r, h - eye)
+        if (e > best) best = e
+        const q = i * K + k
+        top[q] = best
+        const d = 12 + r * 0.02
+        const gx = (quick(x - d, z) - quick(x + d, z)) / (2 * d)
+        const gz = (quick(x, z - d) - quick(x, z + d)) / (2 * d)
+        const l = 1 / Math.hypot(gx, 1, gz)
+        const lit = Math.max(0, (gx * sun.x + sun.y + gz * sun.z) * l) * light(x, z, tmp)[0]
+        const c = cover(x, z, h, l)
+        const t = Math.exp(-fog * r * 0.8)
+        for (let n = 0; n < 3; n++) {
+          const L = c[n] * ((sky.sun[n] * lit) / Math.PI + sky.up[n] * 0.75 + sky.horizon[n] * 0.2)
+          rgb[q * 3 + n] = L * t + sky.horizon[n] * (1 - t)
+        }
+      }
+    }
+    const out = [0, 0, 0, 1]
+    return (azimuth, y) => {
+      const i = Math.min(columns - 1, Math.max(0, Math.floor((azimuth / (Math.PI * 2) + 0.5) * columns)))
+      if (y > top[i * K + K - 1] || y < -0.35) return null
+      let k = 0
+      while (top[i * K + k] < y) k++
+      const q = (i * K + k) * 3
+      out[0] = rgb[q]
+      out[1] = rgb[q + 1]
+      out[2] = rgb[q + 2]
+      out[3] = y < 0 ? 1 - smooth(0.05, 0.35, -y) : 1
+      return out
+    }
+  }
+  const tmp = [1, 1]
+
+  return { options: o, path, probe, horizon, height, meshHeight, covered, stepAt, WALL, near, far, quick, noise, sunlit, light, visibility, center: [cx, cz] }
 }
 
 /** True where terrain cells must be left out so that a tunnel stays open. */
@@ -296,7 +373,8 @@ export function* meshLand(ctx, land, { paint, material, base = 48, onPatch }) {
   const visit = (x, z, size) => {
     const r = size * 0.71
     land.probe(x + size / 2, z + size / 2, f)
-    const d = Math.max(0, f.d - r)
+    let d = Math.max(0, f.d - r)
+    for (const q of land.options.focus || []) if (Math.hypot(x + size / 2 - q.x, z + size / 2 - q.z) < r + q.r) d = Math.min(d, q.d ?? 0)
     if (size > base && size / base > target(d)) {
       const h = size / 2
       visit(x, z, h)
@@ -312,11 +390,6 @@ export function* meshLand(ctx, land, { paint, material, base = 48, onPatch }) {
   }
   visit(cx - root / 2, cz - root / 2, root)
 
-  if (globalThis.__landStats) {
-    const by = {}
-    for (const l of patches.values()) for (const [, , size] of l) by[size] = (by[size] || 0) + 1
-    console.log('leaves by size', by, 'patches', patches.size)
-  }
   const G = CELLS + 3
   const H = new Float32Array(G * G)
   const w = [0, 0, 0, 0]

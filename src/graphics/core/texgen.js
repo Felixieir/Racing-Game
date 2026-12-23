@@ -284,7 +284,7 @@ function strokes(size, count, seed, { len = [8, 20], width = 1.1, lean = 6.28 },
 }
 
 const layerBuilders = {
-  grass(seed = 1, palette = [0x29341a, 0x3f4b26, 0x576336, 0x737a4b, 0x928f66]) {
+  grass(seed = 1, palette = [0x2a3519, 0x3d4a27, 0x536036, 0x6f744b, 0x8c8862]) {
     const P = palette.map(hex)
     const height = tileFbm(L, 16, 4, 0.5, seed).map(v => v * 0.25)
     const tone = tileFbm(L, 8, 4, 0.5, seed + 3)
@@ -292,7 +292,7 @@ const layerBuilders = {
     const broad = normalize(tileFbm(L, 3, 4, 0.5, seed + 5))
     return finish(height, 2.2, 0.92, i => ramp(P, tone[i] * 0.62 + broad[i] * 0.3 + (height[i] - 0.5) * 0.25))
   },
-  forest(seed = 2, palette = [0x241a10, 0x3a2a19, 0x523b22, 0x6b4d2c, 0x4e4a24]) {
+  forest(seed = 2, palette = [0x1d1a12, 0x2e271a, 0x41371f, 0x564a2c, 0x3f4524]) {
     const P = palette.map(hex)
     const height = normalize(tileFbm(L, 8, 6, 0.55, seed)).map(v => v * 0.5)
     const tone = tileFbm(L, 8, 4, 0.5, seed + 3)
@@ -323,11 +323,11 @@ const layerBuilders = {
     const fine = tileFbm(L, 32, 4, 0.6, seed + 11)
     const strata = tileFbm(L, 4, 6, 0.6, seed + 13)
     const height = facets.map((v, i) => 0.5 + v * 0.42 + (fine[i] - 0.5) * 0.34 + (strata[i] - 0.5) * 0.4)
-    for (let i = 0; i < height.length; i++) height[i] *= 0.35 + 0.65 * cracks[i]
+    for (let i = 0; i < height.length; i++) height[i] *= 0.55 + 0.45 * cracks[i]
     normalize(height)
     return finish(height, 7.5, 0.86, i => {
       const c = ramp(P, 0.18 + strata[i] * 0.62 + (fine[i] - 0.5) * 0.5 + facets[i] * 0.22)
-      const k = 0.45 + 0.55 * cracks[i]
+      const k = 0.66 + 0.34 * cracks[i]
       return [c[0] * k, c[1] * k, c[2] * k]
     })
   },

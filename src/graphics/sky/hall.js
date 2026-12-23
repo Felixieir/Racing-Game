@@ -72,6 +72,7 @@ export function createHall(ctx, p, paint) {
   const env = ctx.texture(data, W, H, { type: THREE.HalfFloatType, mipmaps: false, wrapT: THREE.ClampToEdgeWrapping, mapping: THREE.EquirectangularReflectionMapping })
   const previous = ctx.scene.environment
   ctx.scene.environment = env
+  u.uAxEnv.value = env
   return {
     preset: p,
     light,

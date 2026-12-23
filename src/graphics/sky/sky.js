@@ -7,6 +7,7 @@ import { buildSky, SKY_H, SKY_W, sampleSky } from './atmosphere.js'
 const CLOUDS = /* glsl */ `
 uniform vec4 uCloud;   // cover threshold, softness, wind offset xy
 uniform vec4 uCloud2;  // cirrus amount, brightness, sun disc, stars
+uniform float uUnfill;
 float axCloudField(vec2 p) {
   return texture2D(uAxNoise, p).r * 0.5 + texture2D(uAxNoise, p * 2.7 + 0.31).g * 0.27
        + texture2D(uAxNoise, p * 7.3 - uAxTime * 0.0006).r * 0.15 + texture2D(uAxNoise, p * 19.0).g * 0.08;
@@ -61,7 +62,8 @@ void main() {
     float dens = max(n1 - uCloud.x, 0.0) * 5.5 + max(n2 - uCloud.x, 0.0) * 3.5;
     float lit = exp(-dens * 1.5) * (0.62 + 0.38 * exp(-max(n - uCloud.x, 0.0) * 9.0));
     float hg = 0.55 + 0.9 * pow(max(sd, 0.0), 5.0) + 2.2 * pow(max(sd, 0.0), 36.0) * (1.0 - a);
-    vec3 cc = uAxSunCol * lit * hg * 0.155 * uCloud2.y + uAxUp * 1.15 + uAxHorizon * 0.22;
+    vec3 up = uAxUp * uUnfill;
+    vec3 cc = uAxSunCol * lit * hg * 0.155 * uCloud2.y + up * 1.15 + uAxHorizon * uUnfill * 0.22;
     float fade = smoothstep(0.004, 0.16, d.y);
     c = mix(c, mix(axSkyColor(d), cc, 0.35 + 0.65 * fade), a * smoothstep(0.004, 0.07, d.y) * 0.96);
     // thin high cirrus
@@ -69,7 +71,7 @@ void main() {
       vec2 q = d.xz / (d.y + 0.25) * vec2(0.05, 0.16) + uCloud.zw * 0.4;
       float w = texture2D(uAxNoise, q + texture2D(uAxNoise, q * 0.7).rg * 0.12).r * 0.6 + texture2D(uAxNoise, q * vec2(4.0, 2.0)).g * 0.4;
       float ci = smoothstep(0.5, 0.78, w) * uCloud2.x * fade * (1.0 - a);
-      c = mix(c, uAxSunCol * 0.2 * (0.7 + 1.4 * pow(max(sd, 0.0), 8.0)) + uAxUp, ci * 0.5);
+      c = mix(c, uAxSunCol * 0.2 * (0.7 + 1.4 * pow(max(sd, 0.0), 8.0)) + up, ci * 0.5);
     }
   }
   gl_FragColor = vec4(axTone(c), 1.0);
@@ -88,9 +90,15 @@ export function createSky(ctx, p, theme = {}) {
   u.uAxSky.value = ctx.texture(data, SKY_W, SKY_H, { type: THREE.HalfFloatType, mipmaps: false, wrapT: THREE.ClampToEdgeWrapping })
   u.uAxSun.value.set(...p.sunDir)
   u.uAxSunCol.value.set(...sky.sun)
-  u.uAxUp.value.set(...sky.up)
-  u.uAxHorizon.value.set(...sky.horizon)
-  u.uAxGround.value.set(...sky.ground)
+  const fill = p.fill ?? 1
+  // multiple scattering between ground and haze takes some of the blue out of the shadows
+  const soften = (c, k) => {
+    const l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
+    return c.map(v => lerp(v, l, k) * fill)
+  }
+  u.uAxUp.value.set(...soften(sky.up, 0.32))
+  u.uAxHorizon.value.set(...soften(sky.horizon, 0.4))
+  u.uAxGround.value.set(...soften(sky.ground, 0.25))
   u.uAxGrade.value.set(p.exposure, p.contrast, p.saturation, 1.6 / 255)
   u.uAxTint.value.set(...p.tint)
   u.uAxFog.value.set(p.fogDensity, p.fogFalloff, theme.fogBase || 0, 0)
@@ -112,7 +120,7 @@ export function createSky(ctx, p, theme = {}) {
     shaderMaterial(ctx, {
       vertex: VERT,
       fragment: FRAG,
-      uniforms: { uCloud: cloud, uCloud2: cloud2 },
+      uniforms: { uCloud: cloud, uCloud2: cloud2, uUnfill: { value: 1 / fill } },
       depthWrite: false,
       depthFunc: THREE.LessEqualDepth
     })
@@ -124,16 +132,20 @@ export function createSky(ctx, p, theme = {}) {
   dome.renderOrder = 900
   ctx.root.add(dome)
 
-  const env = buildEnvironment(ctx, p, sky, theme, cover)
+  let env = null
   const previousEnv = ctx.scene.environment
-  ctx.scene.environment = env
 
   return {
     ...sky,
     preset: p,
     light,
     dome,
-    env,
+    /** Builds the reflection map once the silhouette of the world is known. */
+    environment(relief) {
+      env = buildEnvironment(ctx, p, sky, { envHorizon: relief, envPaint: theme.envPaint }, cover)
+      ctx.scene.environment = env
+      u.uAxEnv.value = env
+    },
     update(time) {
       cloud.value.z = time * 0.00035
       cloud.value.w = time * 0.00018

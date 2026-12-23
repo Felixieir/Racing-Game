@@ -18,6 +18,8 @@ export function createFleet(ctx, { path, world, shadows, lighting }) {
   const v = new THREE.Vector3()
   const d = new THREE.Vector3()
   const live = new Set()
+  const rel = {}
+  const spot = {}
 
   // --- contact shadows: one instanced draw call ------------------------------------------
   const quad = ctx.own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2))
@@ -148,6 +150,12 @@ void main() {
         // dirt builds up with speed on dusty or wet ground
         const rate = (world.surface?.dirt ?? 0.004) * Math.min(Math.abs(finite(s.speed)) / 40, 1.4)
         car.dirt = clamp(car.dirt + rate * dt * (1 - car.dirt), 0, world.surface?.dirtMax ?? 0.6)
+        if (ctx.rows) {
+          const r = path.project(px, pz, rel)
+          const here = path.at(r.s, spot)
+          car.uniforms.uCarRow.value.set(r.s, r.lateral, r.y, ctx.rows.share ? ctx.rows.share(r.s, r.lateral) : 1)
+          car.uniforms.uCarDir.value.set(here.fx, here.fz, px, pz)
+        }
         const lamps = clamp(Math.max(lighting.headlights, 1 - car.sky * 1.6), 0, 1)
         car.lamps = lamps
         car.update(state, s, dt, {
@@ -182,7 +190,7 @@ void main() {
             matrix.set(cy, 0, sy, px, 0, 1, 0, ground, -sy, 0, cy, pz, 0, 0, 0, 1)
           }
           contact.setMatrixAt(index, matrix)
-          shade.setXYZW(index, car.design.width / 2, car.design.length / 2, 0.92 * Math.exp(-lift * 0.45) * smooth(0, 0.25, car.sky + 0.25), sat(lift * 0.6))
+          shade.setXYZW(index, car.design.width / 2, car.design.length / 2, 0.8 * Math.exp(-lift * 0.45) * smooth(0, 0.25, car.sky + 0.25), sat(lift * 0.6))
           index++
         }
       }

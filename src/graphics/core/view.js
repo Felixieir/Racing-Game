@@ -20,12 +20,14 @@ export function createView(THREE, scene, options = {}) {
     const theme = resolveTheme(state, options.theme)
     const lighting = resolveLighting(options.weather || state.weather, theme, path.yaw[0])
     // decided before any material is compiled, the beam count is part of the shaders
-    ctx.headlights = !theme.studio && (lighting.headlights > 0.05 || theme.tunnels) ? ctx.quality.tier.headlights : 0
+    const dark = lighting.headlights > 0.05
+    ctx.headlights = theme.studio ? 0 : dark ? ctx.quality.tier.headlights : theme.tunnels?.(path) ? 1 : 0
     const sky = theme.hall ? createHall(ctx, lighting, theme.hall) : createSky(ctx, lighting, theme)
     const shadows = lighting.shadow > 0.02 ? createShadows(ctx) : null
     shadows?.setStrength(lighting.shadow)
     live = { path, theme, lighting, sky, shadows }
     live.world = theme.build({ ctx, path, state, lighting, sky, shadows, theme })
+    sky.environment?.(live.world.horizon?.(sky))
     live.fleet = createFleet(ctx, live)
     // everything essential is finished before the first picture, the rest streams in
     ctx.runJobs(options.firstBudget ?? 2200)

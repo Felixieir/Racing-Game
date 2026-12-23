@@ -7,6 +7,7 @@ const BASE = {
   altitude: 300,
   mie: 1,
   energy: 4.2,
+  fill: 1.9, // brightens ambient light on the ground, the sky itself is unaffected
   sunElevation: 40,
   sunAzimuth: 140, // degrees, relative to the start heading, 0 = straight ahead, positive = right
   sunScale: 1,
@@ -42,6 +43,7 @@ const PRESETS = {
     sunAzimuth: 42,
     mie: 2.1,
     energy: 4.6,
+    fill: 2,
     sunScale: 1.15,
     sunTint: [1.06, 0.93, 0.78],
     skyTint: [1.08, 0.95, 1.12],
@@ -71,6 +73,7 @@ const PRESETS = {
     lamps: 0.4
   },
   night: {
+    fill: 2.1,
     sunElevation: 34,
     sunAzimuth: 60,
     night: 1,
@@ -90,6 +93,7 @@ const PRESETS = {
     shadow: 0.85
   },
   rain: {
+    fill: 1.25,
     sunElevation: 48,
     overcast: 1,
     overcastLevel: 0.5,

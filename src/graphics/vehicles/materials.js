@@ -60,6 +60,8 @@ export function carUniforms(THREE) {
     uCarA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uCarB: { value: new THREE.Vector4(0, 0, 0, 0) },
     uAxVis: { value: new THREE.Vector2(1, 1) },
+    uCarRow: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uCarDir: { value: new THREE.Vector4(0, -1, 0, 0) },
     uPaint: { value: new THREE.Vector4(0.9, 0.35, 0, 0) }, // flake, pearl shift, stripe, unused
     uBody: { value: new THREE.Color(1, 0, 0) },
     uBones: { value: Array.from({ length: 11 }, () => new THREE.Matrix4()) }
@@ -79,6 +81,7 @@ export function paintMaterial(ctx, uniforms, lite = false) {
   patch(ctx, m, {
     key: lite ? 'paint-lite' : 'paint',
     vis: 'uniform',
+    rows: true,
     shadow: true,
     head: !lite,
     uniforms,
@@ -259,6 +262,7 @@ export function trimMaterial(ctx, uniforms, { lite = false } = {}) {
   patch(ctx, m, {
     key: lite ? 'trim-lite' : 'trim',
     vis: 'uniform',
+    rows: true,
     shadow: true,
     head: !lite,
     uniforms,
@@ -297,6 +301,7 @@ export function glassMaterial(ctx, uniforms) {
   patch(ctx, m, {
     key: 'glass',
     vis: 'uniform',
+    rows: true,
     shadow: true,
     uniforms,
     vertexPars: VPARS,

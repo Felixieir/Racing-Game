@@ -29,6 +29,8 @@ export function createContext(THREE, scene, options = {}) {
     strip: false,
     /** true for worlds with baked tree shadows. */
     canopy: false,
+    /** description of the periodic lamps, set by createLamps. */
+    rows: null,
     /** Registers anything with dispose() for release with the view. */
     own(resource) {
       owned.add(resource)
@@ -93,6 +95,7 @@ export function createContext(THREE, scene, options = {}) {
   const white = ctx.texture(new Uint8Array([255]), 1, 1, { format: THREE.RedFormat, clamp: true, mipmaps: false })
   ctx.u = {
     uAxSky: { value: null },
+    uAxEnv: { value: null },
     uAxNoise: { value: noiseTex },
     uAxGlyph: { value: ctx.texture(glyphAtlas(), ATLAS.size, ATLAS.size, { format: THREE.RedFormat, clamp: true, mipmaps: false }) },
     uAxFog: v4(0, 0.004, 0, 0),
@@ -115,6 +118,9 @@ export function createContext(THREE, scene, options = {}) {
     uAxCanopyP: v4(0, 0, 0, 1),
     uAxStrip: { value: null },
     uAxStripP: v4(0, 1, 0, 0),
+    uAxRowA: v4(12, 7, 1, 0.2),
+    uAxRowB: v4(4, 2, 0.06, 0),
+    uAxRowC: v3(0, 0, 0),
     uAxHeadP: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     uAxHeadD: { value: [new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7), new THREE.Vector4(0, 0, -1, 0.7)] }
   }
