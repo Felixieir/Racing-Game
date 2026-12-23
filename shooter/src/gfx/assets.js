@@ -2,15 +2,18 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { bin } from './bin.js'
 
+// Entspricht HDRLoader.load, nur aus einem bereits geladenen Puffer
+const hdr = b => { const d = new HDRLoader().setDataType(THREE.FloatType).parse(b), t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, d.type); t.colorSpace = THREE.LinearSRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = true; t.needsUpdate = true; return t }
 const flat = a => { const o = new Float32Array(a.count * a.itemSize), g = ['getX', 'getY', 'getZ', 'getW']; for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) o[i * a.itemSize + k] = a[g[k]](i); return new THREE.BufferAttribute(o, a.itemSize) }
 
 export class Assets {
   async load(progress) {
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     const [world, soldier, sky, meta] = await Promise.all([
-      gl.loadAsync('./assets/world.glb').then(progress), gl.loadAsync('./assets/soldier.glb').then(progress),
-      new HDRLoader().setDataType(THREE.FloatType).loadAsync('./assets/sky.hdr').then(progress), fetch('./assets/world.json').then(r => r.json())
+      bin('world.glb').then(b => gl.parseAsync(b, '')).then(progress), bin('soldier.glb').then(b => gl.parseAsync(b, '')).then(progress),
+      bin('sky.hdr').then(hdr).then(progress), fetch('./assets/world.json').then(r => r.json())
     ])
     this.meta = meta; this.soldier = soldier; this.sky = sky; this.map = {}
     world.scene.updateMatrixWorld(true)

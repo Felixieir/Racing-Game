@@ -1,3 +1,4 @@
+import { bin as laden } from '../gfx/bin.js'
 import * as THREE from 'three'
 import { pbr, terrainMaterial } from '../gfx/materials.js'
 import { clamp, noise, smooth } from './util.js'
@@ -6,7 +7,7 @@ export const ARENA = 66 // Radius des Einsatzgebiets
 
 export class Terrain {
   static async load() {
-    const [meta, bin] = await Promise.all([fetch('./assets/height.json').then(r => r.json()), fetch('./assets/height.bin').then(r => r.arrayBuffer())])
+    const [meta, bin] = await Promise.all([fetch('./assets/height.json').then(r => r.json()), laden('height.bin')])
     return new Terrain(meta, new Uint16Array(bin))
   }
   constructor(meta, raw) {
