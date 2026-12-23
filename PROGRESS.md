@@ -11,3 +11,8 @@ Branch codex/gameplay. Basis main f3005d9 ist die Vorschau für Claude. src/grap
 ## 02 · Erste fahrbare Integration
 - src/main.js verbindet createRace mit 120-Hz-Schritten, WebGL-Kamera und Tastatur/Controller/Pointer-Adapter. In Chromium (Software-WebGL) Costa Aurea mit Gegnern gestartet, W gedrückt, Beschleunigung im Bild beobachtet. 404 (vermutlich Favicon) noch zu prüfen. Simulationszeit läuft bei <10 FPS langsamer.
 - Noch einfacher Startknopf und Textanzeige. Menü, HUD, Touch-Tasten und weitere Modi in der UI folgen.
+
+## 03 · Simulation, Katalog und Ton
+- 5 Streckenthemen, 8 Modi, 25 Datensätze, 5 Meisterschaften mit je 10 Events und Boss, 6 Tuningpfade, lokale JSON-Profile. Web-Audio-Motor, Geräusche und prozeduraler Soundtrack. Eigene 3D-Ersatzgrafik mit Studio und Wetter.
+- npm test: 18 Tests bestanden. Headless-Audiotest prüft getrennt Start, Suspend, Resume und Offline-Mix. Kein Hörtest. Die Fahrzeuge teilen sich prozedurale Bauteile. Keine 25 handmodellierten Assets.
+- Nächste Integration: UI, Audio und Moduswahl an main.js binden. Browser- und Mobiltests, Dokumentation und PR folgen.

@@ -1,3 +1,4 @@
+import { scenery } from './scenery.js'
 import { Batch, texture } from './batch.js'
 
 const skies={
@@ -7,11 +8,11 @@ const skies={
   rain:['#26324d','#586981','#a7b5ca','#f6f7ea','#ccdcff','#7a8090']
 }
 
-function sky(T,root,palette) {
+function sky(T,root,palette,rain) {
   const values=palette.map(c=>new T.Color(c))
   const mesh=new T.Mesh(new T.SphereGeometry(1,32,20),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,
-    uniforms:{top:{value:values[0]},mid:{value:values[1]},low:{value:values[2]},sun:{value:values[3]}},
+    uniforms:{rain:{value:rain},top:{value:values[0]},mid:{value:values[1]},low:{value:values[2]},sun:{value:values[3]}},
     vertexShader:`
       varying vec3 dir;
       void main(){
@@ -22,14 +23,25 @@ function sky(T,root,palette) {
     fragmentShader:`
       varying vec3 dir;
       uniform vec3 top,mid,low,sun;
+      uniform float rain;
+      float noise(float x){
+        float u=fract(x);
+        vec2 ids=floor(x)+vec2(0.,1.);
+        vec2 v=fract(sin(ids*13.837)*3417.387);
+        return mix(v.x,v.y,smoothstep(0.,1.,u));
+      }
       void main() {
         vec3 n=normalize(dir);
         float y=max(n.y,0.);
-        float d=distance(n,normalize(vec3(-.25,.148,-1.)));
+        float d=distance(n,normalize(vec3(-.177,.203,-1.)));
         vec3 col=mix(low,mid,smoothstep(.0,.24,y));
         col=mix(col,top,smoothstep(.12,.72,y));
         float haze=exp(-d*6.);
-        col=mix(col,sun,.58*haze+1.-smoothstep(.078,.081,d));
+        col=mix(col,sun,(1.-rain)*(.58*haze+1.-smoothstep(.078,.081,d)));
+        float heading=n.x*1.35+n.z*.45;
+        float h=heading*4.;
+        float ridge=.03+.115*noise(h)+.025*noise(h*6.)+.012*noise(h*18.);
+        col=mix(col,mix(top,low,.68),1.-smoothstep(ridge-.002,ridge+.002,y));
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }
@@ -89,10 +101,13 @@ function arch(T,root,point,width) {
         c.fill()
       }
     }
+    c.translate(335,28)
+    c.scale(1.7,1.7)
+    c.fillStyle='#ff2539'
+    c.fill(new Path2D('M0 42 32 0h12l14 42H23l8-10h11L36 13 14 42Z'))
     c.fillStyle='white'
-    c.font='italic 1000 116px sans-serif'
-    c.textAlign='center'
-    c.fillText('APEX',w/2,104)
+    c.fill(new Path2D('M71 0h35q12 0 8 12l-2 7q-2 9-13 9H75l-4 14H58ZM81 10l-2.6 8H98l2.5-8Z'),'evenodd')
+    c.fill(new Path2D('M122 0h43l-3 10h-30l-2 6h28l-3 9h-28l-2 7h30l-3 10h-43Zm44 0h15l6 12 13-12h10l-20 21 11 21h-15l-6-12-13 12h-14l23-22Z'))
   })
   const g=new T.Group()
   g.position.copy(point)
@@ -119,16 +134,18 @@ function road(T,root,track,night,wet) {
   const road=new Batch(T), edge=new Batch(T)
   const w=width/2
   const n=points.length
-  const route=closed?[...points,{...points[0],s:length}]:[...points]
+  const extension=(p,d)=>({...p,x:p.x-Math.sin(p.yaw)*d,z:p.z-Math.cos(p.yaw)*d,s:p.s+d})
+  const route=closed ? [...points,{...points[0],s:length}]
+    : [extension(points[0],-36),...points,extension(points[n-1],52)]
   const at=(p,offset,h=0)=>[p.x+Math.cos(p.yaw)*offset,p.y+h,p.z-Math.sin(p.yaw)*offset]
   for(let i=1;i<route.length;i++) {
     const a=route[i-1], b=route[i]
     road.panel(at(a,-w),at(a,w),at(b,w),at(b,-w),a.s/8,b.s/8)
     for(const s of [-w,w]){
       const outer=s*1.065
-      edge.quad(at(a,s,-6),at(b,s,-6),at(b,s,.81),at(a,s,.81),i%4?0x585562:0x3c3b4d)
+      edge.quad(at(a,s,-42),at(b,s,-42),at(b,s,.81),at(a,s,.81),i%4?0x585562:0x3c3b4d)
       edge.quad(at(a,s,.81),at(b,s,.81),at(b,outer,.81),at(a,outer,.81),0xafabb0)
-      edge.quad(at(a,s*.999,.54),at(b,s*.999,.54),at(b,s*.999,.71),at(a,s*.999,.71),i%6<3?0xff2538:0xe6e1d6)
+      edge.quad(at(a,s*.997,.54),at(b,s*.997,.54),at(b,s*.997,.71),at(a,s*.997,.71),i%6<3?0xff2538:0xe6e1d6)
     }
   }
   road.draw(root,{map:asphalt(T,night,wet)})
@@ -137,25 +154,28 @@ function road(T,root,track,night,wet) {
       const i=route.findIndex(p=>p.s>=s)
       const a=route[Math.max(i-1,0)], b=route[i]
       const f=(s-a.s)/(b.s-a.s||1)
-      return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f+.01+(s-ramp.start)*ramp.height/(ramp.end-ramp.start),z:a.z+(b.z-a.z)*f,yaw:b.yaw}
+      return {s,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f+.01+(s-ramp.start)*ramp.height/(ramp.end-ramp.start),z:a.z+(b.z-a.z)*f,yaw:b.yaw}
     }
     const count=Math.ceil((ramp.end-ramp.start)/3)
     let a=point(ramp.start)
     for(let i=1;i<=count;i++) {
-      const b=point(ramp.start+(ramp.end-ramp.start)*i/count)
+      const d=ramp.start+(ramp.end-ramp.start)*i/count
+      const b=point(d)
       edge.quad(at(a,-w),at(a,w),at(b,w),at(b,-w),0x21232a)
       for(const s of [-w,w]){
         edge.quad(at(a,s,-ramp.height),at(b,s,-ramp.height),at(b,s,.08),at(a,s,.08),0xbb1724)
         edge.quad(at(a,s,.04),at(b,s,.04),at(b,.93*s,.04),at(a,.93*s,.04),0xff3546)
-        if(i>1 && i%3===0)edge.quad(at(a,s*.85,.04),at(a,s*.85,.04).map((v,j)=>v+[-Math.sin(a.yaw),ramp.height/(ramp.end-ramp.start),-Math.cos(a.yaw)][j]),at(b,0,.04),at(b,0,.04).map((v,j)=>v+[Math.sin(a.yaw),-ramp.height/(ramp.end-ramp.start),Math.cos(a.yaw)][j]),0xffbd38)
+        if(i%3===0) {
+          const c=point(d-1.6),e=point(a.s+1.6)
+          edge.quad(at(a,s*.83,.04),at(e,s*.83,.04),at(b,0,.04),at(c,0,.04),0xffbd38)
+        }
       }
       a=b
     }
   }
   for(const o of track.obstacles)edge.box(o.x,o.y+1,o.z,o.radius*1.8,2,o.radius*1.8,0xff5523)
   edge.draw(root)
-  arch(T,root,points[0],width)
-  if(!closed)arch(T,root,points[n-1],width)
+  arch(T,root,points[closed ? 0 : n-1],width)
 }
 
 export function world(T,scene,root,state) {
@@ -163,10 +183,11 @@ export function world(T,scene,root,state) {
   const night=weather.preset==='night'
   const palette=skies[weather.preset]||skies.sunset
   scene.fog=new T.FogExp2(palette[2],.0018+.002*weather.fog)
-  sky(T,root,palette)
+  sky(T,root,palette,weather.rain)
   const water = new Batch(T)
-  water.box(0,-6,0,9000,3,9000,night?0x1d2541:0x43839d)
+  water.box(0,-6,0,9000,3,9000,night?0x1d2541:track.id==='dunes'?0xc58568:track.id==='forest'?0x29615d:0x43839d)
   water.draw(root)
   road(T,root,track,night,weather.rain>0)
+  scenery(T,root,track,night)
   return palette
 }

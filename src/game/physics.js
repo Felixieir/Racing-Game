@@ -30,7 +30,7 @@ function hit(state, car, other, severity) {
   const intensity = clamp(severity/23,0,1)
   if (intensity < 0.045 || car.impact>0) return
   car.impact = 0.22
-  car.damage = Math.min(1,car.damage+0.18*intensity)
+  car.damage = Math.min(1,car.damage+0.09*intensity)
   car.bounce = 0.36*intensity
   state.collisions.push({id:car.id, other, intensity, position:{...car.position}})
 }
@@ -77,18 +77,18 @@ export function drive(state, car, input, dt) {
   const braking = brake*Math.min(grip*1.12,spec.braking*g) + handbrake*2.7
   let accel = thrust-resistance-braking-p.slope*g
   if (car.speed<0 || car.reverse>0.35) {
-    accel = 5*gas-3.5*brake + v*0.32
+    accel = 5*gas-3.5*brake + v*0.32 + (brake ? 0 : 0.62)
   }
   car.speed = clamp(car.speed+accel*dt, car.reverse>0.35 || car.speed<0 ? -10 : 0, spec.topSpeed*1.2)
   car.load = smooth(car.load,clamp(accel*0.017,-0.16,0.15),6,dt)
 
-  const lateral = grip*Math.sqrt(1-0.6*clamp(accel/grip,-1,1)**2)
+  const lateral = grip*(1-car.drift*0.16)*Math.sqrt(1-0.6*clamp(accel/grip,-1,1)**2)
   const direction = car.speed<0 ? -1 : 1
   const maxTurn = Math.min(v*0.17,1.3,lateral/Math.max(1,v))
   const error = angle(p.yaw-car.motionYaw)
   const bias = p.curvature*car.speed/(1-car.offset*p.curvature)
   const guide = 0.68*bias + 2.4*error
-  const target = guide - car.steer*maxTurn*1.38*direction
+  const target = guide - car.steer*maxTurn*1.38*direction + car.slide*0.28
   car.yawRate = smooth(car.yawRate,clamp(target,-maxTurn,maxTurn),12,dt)
   car.motionYaw += car.yawRate*dt
   const oversteer = spec.drive==='RWD' ? 1 : spec.drive==='AWD' ? 0.85 : 0.73
@@ -130,7 +130,7 @@ function wall(state,car) {
   hit(state,car,'wall',lateral+Math.abs(car.speed)*0.08)
   car.motionYaw = car.roadYaw + side*0.13*Math.sign(car.speed)
   car.yawRate = 0
-  car.speed *= 0.72
+  car.speed *= clamp(0.77-lateral*0.012,0.42,0.76)
 }
 
 export function contacts(state) {

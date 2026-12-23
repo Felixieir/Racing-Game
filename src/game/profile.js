@@ -108,12 +108,18 @@ export function reward(profile, event, result) {
   const id = quick ? ['quick', event.mode, event.trackId, event.weather, event.laps].join('-') : event.id
   const previous = profile.records[id]
   const byScore = ['drift','jump'].includes(event.mode)
-  const record = !previous || (byScore ? result.score > previous.score : result.time < previous.time)
-  profile.records[id] = {
-    won:result.won || !!previous?.won,
-    rank:Math.min(previous?.rank ?? Infinity, result.rank),
-    time:Math.min(previous?.time ?? Infinity, result.time),
-    score:Math.max(previous?.score ?? 0, result.score)
+  // An early elimination has no finish time. A zero-point attempt cannot set a PB.
+  const completed = event.mode !== 'elimination' || result.won
+  const record = completed && (byScore
+    ? result.score > (previous?.score ?? 0)
+    : result.time < (previous?.time ?? Infinity))
+  if (completed) {
+    profile.records[id] = {
+      won:result.won || !!previous?.won,
+      rank:Math.min(previous?.rank ?? Infinity, result.rank),
+      time:Math.min(previous?.time ?? Infinity, result.time),
+      score:Math.max(previous?.score ?? 0, result.score)
+    }
   }
   if (quick) return {...none, record}
   const payout = !result.won ? 0.15 : previous?.won ? 0.45 : 1

@@ -1,23 +1,21 @@
-import { vehicle } from './car.js'
+import { vehicle, lightbox } from './car.js'
 import { world } from './world.js'
+import { effects } from './effects.js'
 import { release } from './batch.js'
 
-function studio(T,root) {
-  const floor=new T.Mesh(new T.PlaneGeometry(250,250),new T.MeshPhongMaterial({color:0x15151a,specular:0x30303a,shininess:6}))
-  floor.rotation.x=-Math.PI/2
-  root.add(floor)
-  return ['','','','','#fff3ed','#c5c6e8']
-}
+import { studio, reflect } from './studio.js'
 
 export function createGraphics(T,scene) {
   const root=new T.Group(), cars=new Map()
   scene.add(root)
   const previousFog=scene.fog
-  let ready=false
+  let ready=false, envMap, animate
   return {
-    update(state) {
+    update(state,dt=0) {
       if(!ready){
+        envMap=lightbox(T,state.phase==='menu')
         const palette=state.phase==='menu'?studio(T,root):world(T,scene,root,state)
+        if(state.phase!=='menu')animate=effects(T,root,state.weather)
         const key=new T.DirectionalLight(palette[4],2.65)
         key.position.set(-5,9,-7)
         const rim=new T.DirectionalLight(0xffe6dc,1.22)
@@ -25,7 +23,9 @@ export function createGraphics(T,scene) {
         root.add(key,rim,new T.HemisphereLight(0xe4f0ff,palette[5],1.61))
         ready=true
       }
+      animate?.(state,dt)
       for(const [id,model] of cars)if(!state.cars.some(car=>car.id===id)){
+        model.reflection?.remove()
         release(model.body)
         cars.delete(id)
       }
@@ -33,14 +33,21 @@ export function createGraphics(T,scene) {
         const key=[car.vehicleId,car.color,car.rims,car.spoiler].join('/')
         const last=cars.get(car.id)
         if(last?.key!==key) {
+          last?.reflection?.remove()
           if(last) release(last.body)
-          cars.set(car.id,{...vehicle(T,root,car),key})
+          const model=vehicle(T,root,car,envMap)
+          if(state.phase==='menu')model.reflection=reflect(T,root,model.body)
+          cars.set(car.id,{...model,key})
         }
-        cars.get(car.id).update(car,state.time)
+        const model=cars.get(car.id)
+        model.update(car,state.time,dt)
+        model.reflection?.sync()
       }
     },
     dispose() {
+      for(const model of cars.values())model.reflection?.remove()
       release(root)
+      envMap?.dispose()
       cars.clear()
       scene.fog=previousFog
     }
