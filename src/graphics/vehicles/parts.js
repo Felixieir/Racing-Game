@@ -207,7 +207,9 @@ export function roofSpoiler(edge, { out = 0.14, kick = 0.015, lap = 0.12, thick 
  * flare; profile: [radius offset, 0..1 between body and lip] from the body to the arch edge,
  * `from`, `to` in degrees, 0 = forwards, 90 = up. surf is the smooth body.
  */
-export function flare(surf, a, { lip, profile = [[0.115, 0], [0.085, 0.72], [0.07, 0.97], [0.03, 1], [0.004, 1], [-0.006, 0.93], [-0.006, 0.2]], from = -24, to = 204, seg = 28 }) {
+export function flare(surf, a, { lip, profile = [[0.115, 0], [0.085, 0.72], [0.07, 0.97], [0.03, 1], [0.004, 1], [-0.006, 0.93], [-0.006, 0.2]], from = -24, to = 204, seg = 28, lod = 0 }) {
+  // far levels keep the outer edge, the widest line and the arch edge
+  if (lod) profile = profile.filter((q, i, all) => !i || (lod < 2 && i % 2 === 0) || i === all.findIndex(o => o[1] >= 1) || i === all.length - 1)
   // outer skin sampled as height field x(z, y) around the wheel
   const near = []
   const reach = a.r + profile[0][0] + 0.12
@@ -253,4 +255,66 @@ export function flare(surf, a, { lip, profile = [[0.115, 0], [0.085, 0.72], [0.0
     k = e
   }
   return g
+}
+
+/** Height y(x, z) of the upward facing skin of a mesh inside a rectangle, as smooth as the mesh. */
+export function skinOf(surf, x0, x1, z0, z1, margin = 0.12) {
+  const near = []
+  for (let i = 0; i < surf.nv; i++) {
+    const k = i * 3
+    const [x, z] = [surf.pos[k], surf.pos[k + 2]]
+    if (surf.nor[k + 1] < 0.35 || x < x0 - margin || x > x1 + margin || z < z0 - margin || z > z1 + margin) continue
+    near.push([x, surf.pos[k + 1], z, surf.nor[k], surf.nor[k + 1], surf.nor[k + 2]])
+  }
+  return (x, z) => {
+    let sum = 0
+    let h = 0
+    for (const [px, py, pz, nx, ny, nz] of near) {
+      const w = 1 / ((px - x) ** 2 + (pz - z) ** 2 + 4e-5) ** 2
+      h += (py - ((x - px) * nx + (z - pz) * nz) / ny) * w
+      sum += w
+    }
+    return h / sum
+  }
+}
+
+/**
+ * Air scoop on bonnet or roof. z: mouth, length: to the tail, negative values open rearwards;
+ * width and height of the mouth, taper: width share at the tail, rake: overhang of the upper
+ * lip, square: 0 round .. 1 boxy. Returns { shell, mouth }, mouth is the dark inside.
+ */
+export function scoop(surf, { x = 0, z, length, width = 0.34, height = 0.05, taper = 0.72, rake = 0.03, lip = 0.007, square = 0.6, tail = 1 }, lod = 0) {
+  const dir = Math.sign(length)
+  const [nu, nv] = [[20, 10], [10, 5], [6, 2]][lod] || [6, 2]
+  const skin = skinOf(surf, x - width / 2, x + width / 2, Math.min(z, z + length), Math.max(z, z + length))
+  const [e1, e2] = [lerp(1, 0.42, square), lerp(1, 0.36, square)]
+  // u across, t from the mouth to the tail, d: wall thickness, back: metres into the duct
+  const at = (u, t, d = 0, back = 0) => {
+    const a = (u - 0.5) * Math.PI
+    const k = Math.abs(Math.cos(a)) < 1e-6 ? 0 : Math.abs(Math.cos(a)) ** e2
+    const w = (width / 2) * lerp(1, taper, t ** 1.3) - d
+    const h = height * (1 - t * t * (3 - 2 * t)) ** tail
+    const px = x + Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** e1 * w
+    const pz = z + length * t + dir * (back - rake * k * (1 - t) ** 2)
+    return [px, skin(px, pz) - 0.004 + Math.max(0, h - d) * k, pz]
+  }
+  const flipped = dir > 0
+  const shell = grid(nu, nv, (u, v) => at(u, v), { flipped })
+  const mouth = new Geo()
+  if (lod > 1) {
+    append(mouth, grid(nu, 1, (u, v) => (v < 0.5 ? at(u, 0) : [lerp(x - width / 2, x + width / 2, u), skin(x, z) - 0.004, z]), { flipped: !flipped }))
+    return { shell, mouth }
+  }
+  append(shell, grid(nu, 1, (u, v) => at(u, 0, v < 0.5 ? 0 : lip), { flipped: !flipped }))
+  const depth = Math.min(0.14, Math.abs(length) * 0.5)
+  append(mouth, grid(nu, 1, (u, v) => at(u, 0, lip, v * depth), { flipped: !flipped }))
+  const floor = (u, v) => {
+    const px = lerp(x - width / 2 + lip, x + width / 2 - lip, u)
+    const pz = z + dir * v * depth
+    return [px, skin(px, pz) + 0.002, pz]
+  }
+  append(mouth, grid(4, 1, floor, { flipped: true }))
+  // back wall of the duct
+  append(mouth, grid(nu, 1, (u, v) => { const p = at(u, 0, lip, depth); return v < 0.5 ? p : [p[0], skin(p[0], p[2]), p[2]] }, { flipped: !flipped }))
+  return { shell, mouth }
 }

@@ -233,6 +233,39 @@ export const waterTexture = () =>
     return { size, data: pack(size, signed(nx), signed(ny), foam, height) }
   })
 
+/** Replaces the values of a field by their rank, so that all values 0..1 are equally frequent. */
+function rank(f) {
+  const count = new Uint32Array(4097)
+  normalize(f)
+  for (let i = 0; i < f.length; i++) count[Math.floor(f[i] * 4095) + 1]++
+  for (let i = 1; i < count.length; i++) count[i] += count[i - 1]
+  for (let i = 0; i < f.length; i++) {
+    const k = Math.floor(f[i] * 4095)
+    f[i] = lerp(count[k], count[k + 1], f[i] * 4095 - k) / f.length
+  }
+  return f
+}
+/**
+ * Foam on water: a net of strands around open holes, r coarse, g fine. A threshold of 1 - c
+ * leaves the share c of the surface white.
+ */
+export const laceTexture = () =>
+  cached('lace', () => {
+    const size = 256
+    const wx = tileFbm(size, 5, 4, 0.55, 171)
+    const wy = tileFbm(size, 5, 4, 0.55, 172)
+    const net = (period, seed) => {
+      const patch = tileFbm(size, 4, 5, 0.55, seed + 9)
+      const out = new Float32Array(size * size)
+      eachWorley(size, period, period, seed, (i, f1, f2) => (out[i] = 1 - (f2 - f1) * 1.5), wx, wy, 0.3)
+      eachWorley(size, period * 2 + 3, period * 2 + 3, seed + 1, (i, f1, f2) => {
+        out[i] = Math.max(out[i], 0.82 - (f2 - f1)) + (patch[i] - 0.5) * 0.9
+      }, wx, wy, 0.3)
+      return rank(out)
+    }
+    return { size, data: pack(size, net(7, 31), net(10, 47), new Float32Array(size * size), new Float32Array(size * size).fill(1)) }
+  })
+
 // --- terrain layers ----------------------------------------------------------
 // Every layer yields linear-light style authored sRGB colour + height and normal/rough/ao.
 const L = 256
@@ -372,6 +405,44 @@ const layerBuilders = {
     const height = field(L, (u, v, i) => 0.5 + 0.32 * Math.sin((v * 16 + (warp[i] - 0.5) * 5) * 6.28318) + (fine[i] - 0.5) * 0.5)
     normalize(height)
     return finish(height, 2.2, 0.93, i => ramp(P, 0.25 + height[i] * 0.4 + (fine[i] - 0.5) * 0.8))
+  },
+  /** Trodden beach sand: soft dents, fine grain and a few shell fragments. */
+  beach(seed = 9, palette = [0xb59c76, 0xcdb68e, 0xdfcba5, 0xeedfc0]) {
+    const P = palette.map(hex)
+    const broad = normalize(tileFbm(L, 3, 4, 0.5, seed))
+    const dents = normalize(tileFbm(L, 11, 3, 0.45, seed + 3))
+    const grain = field(L, (u, v, i) => hash3(i, seed, 5))
+    const shell = new Float32Array(L * L)
+    eachWorley(L, 38, 38, seed + 5, (i, f1, f2, id) => (shell[i] = id > 0.95 ? smooth(0.2, 0.1, f1) : 0))
+    const height = broad.map((v, i) => v * 0.5 + dents[i] * 0.42 + grain[i] * 0.05 + shell[i] * 0.06)
+    return finish(height, 2.6, 0.92, i => ramp(P, 0.24 + broad[i] * 0.22 + dents[i] * 0.26 + (grain[i] - 0.5) * 0.3 + shell[i] * 0.3))
+  },
+  /** Dry soil with scattered small stones, for the edges of roads. */
+  grit(seed = 10, palette = [0x85704f, 0xa38b67, 0xbda582, 0xd6c4a2]) {
+    const P = palette.map(hex)
+    const soil = normalize(tileFbm(L, 5, 6, 0.6, seed))
+    const grain = field(L, (u, v, i) => hash3(i, seed, 5))
+    const stone = new Float32Array(L * L)
+    const tone = new Float32Array(L * L)
+    for (const [period, rare, amp] of [
+      [26, 0.86, 1],
+      [47, 0.72, 0.7],
+      [82, 0.55, 0.45]
+    ]) {
+      eachWorley(L, period, period, seed + period, (i, f1, f2, id) => {
+        const h = id > rare ? amp * Math.sqrt(Math.max(0, 1 - (f1 / 0.42) ** 2)) : 0
+        if (h > stone[i]) {
+          stone[i] = h
+          tone[i] = (id - rare) / (1 - rare)
+        }
+      })
+    }
+    const height = soil.map((v, i) => v * 0.3 + grain[i] * 0.05 + stone[i] * 0.6)
+    normalize(height)
+    return finish(height, 3.4, 0.92, i => {
+      const k = smooth(0, 0.3, stone[i])
+      return ramp(P, lerp(0.16 + soil[i] * 0.5 + (grain[i] - 0.5) * 0.24, 0.3 + tone[i] * 0.7, k))
+    })
   },
   strata(seed = 7, palette = [0x6e2f1c, 0x94452a, 0xb8613a, 0xd08a5c, 0xe0ab80]) {
     const P = palette.map(hex)

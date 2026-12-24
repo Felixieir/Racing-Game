@@ -2,7 +2,7 @@
 // variation against tiling, distance simplification, wetness and snow.
 import { cached, terrainLayer, TERRAIN_LAYER_SIZE as L } from '../core/texgen.js'
 import { shaderMaterial } from '../core/shaderlib.js'
-import { WASH } from './water.js'
+import { laceMap, WASH } from './water.js'
 
 /**
  * layers: five [builder, seed, palette] entries: base, second, loose, rock, top (snow).
@@ -57,7 +57,10 @@ export function createSurface(ctx, options) {
     uLeafy: { value: new THREE.Vector2(...leafy) },
     ...x.uniforms
   }
-  if (o.shore) uniforms.uShore = { value: new THREE.Vector2(o.shore.level, o.shore.reach ?? 1) }
+  if (o.shore) {
+    uniforms.uShore = { value: new THREE.Vector2(o.shore.level, o.shore.reach ?? 1) }
+    uniforms.uLace = { value: laceMap(ctx) }
+  }
   const material = ctx.own(
     shaderMaterial(ctx, {
       surface: true,

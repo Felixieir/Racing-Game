@@ -261,7 +261,26 @@ export function buildInterior(b, driverBucket, m, style, lod = 0) {
   // bulkhead and parcel shelf
   const w = m.halfWidth(m.zRear) - 0.03
   b.add(loft([[[-w, m.floor, m.zRear], [w, m.floor, m.zRear]], [[-w, m.belt(m.zRear) - 0.02, m.zRear + 0.06], [w, m.belt(m.zRear) - 0.02, m.zRear + 0.06]], [[-w * 0.8, m.belt(m.shelf) - 0.03, m.shelf], [w * 0.8, m.belt(m.shelf) - 0.03, m.shelf]]], true), soft)
-  if (style.cage) {
+  if (style.cage && style.lean) {
+    // cage that follows roof rails and A pillars from the inside
+    const bar = { color: style.cage === true ? [0.5, 0.5, 0.52] : style.cage, rough: 0.35, metal: 0.4 }
+    const { rail } = m
+    const n = lod ? 4 : 8
+    const hz = m.seatZ + 0.42
+    const hw = m.halfWidth(hz) - 0.1
+    const [cx, cy] = [rail.x(hz) - 0.06, rail.y(hz) - 0.055]
+    const [tz, bz] = [rail.top + 0.09, rail.base[1] + 0.13]
+    const [tx, ty] = [rail.x(rail.top) - 0.055, rail.y(rail.top) - 0.055]
+    const foot = [rail.base[0] - 0.075, m.belt(bz) - 0.02]
+    b.add(tube([[-hw, m.floor, hz], [-hw, m.belt(hz) + 0.05, hz], [-cx, cy - 0.06, hz], [-cx + 0.07, cy, hz], [cx - 0.07, cy, hz], [cx, cy - 0.06, hz], [hw, m.belt(hz) + 0.05, hz], [hw, m.floor, hz]], 0.021, n), bar)
+    for (const s of [-1, 1]) {
+      b.add(tube([[s * hw, m.floor + 0.17, hz], [-s * (cx - 0.07), cy, hz]], 0.018, n), bar)
+      b.add(tube([[s * (cx - 0.03), cy - 0.02, hz], [s * tx, ty, tz], [s * foot[0], foot[1], bz], [s * foot[0], m.floor, bz + 0.02]], 0.019, n), bar)
+      b.add(tube([[s * (cx - 0.05), cy - 0.02, hz], [s * hw * 0.78, m.floor + 0.3, hz + 0.72]], 0.018, n), bar)
+      b.add(tube([[s * hw, m.floor + 0.3, hz], [s * foot[0], m.floor + 0.12, bz + 0.02]], 0.018, n), bar)
+    }
+    b.add(tube([[-tx, ty, tz], [tx, ty, tz]], 0.018, n), bar)
+  } else if (style.cage) {
     const bar = { color: style.cage === true ? [0.5, 0.5, 0.52] : style.cage, rough: 0.35, metal: 0.4 }
     const hz = m.seatZ + 0.42
     const hw = m.halfWidth(hz) - 0.1

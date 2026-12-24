@@ -1,6 +1,6 @@
 // Water surfaces: calm lakes and the ocean share one shader (depth tinted absorption,
 // reflections from the surroundings panorama, sun glitter, shore foam), plus waterfalls.
-import { waterTexture } from '../core/texgen.js'
+import { laceTexture, waterTexture } from '../core/texgen.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 
 export function waterMaterial(ctx, { shallow = [0.09, 0.2, 0.19], deep = [0.006, 0.035, 0.045], clarity = 0.55, waves = 0, foam = 0.5, scale = 1 } = {}) {
@@ -297,6 +297,14 @@ void main() {
  * seam. above: metres over the still water. Returns wetness of the sand, water film and foam.
  */
 export const WASH = /* glsl */ `
+uniform sampler2D uLace;
+// foam that covers the given share of the surface: closed, a net, loose strands
+float axLace(vec2 p, float cover) {
+  vec2 e = fwidth(p);
+  float soft = mix(0.13, 0.5, clamp((e.x + e.y) * 1.6, 0.0, 1.0));
+  float v = texture2D(uLace, p * 0.071).r + (texture2D(uLace, p * 0.227 + 0.31).g - 0.5) * 0.36;
+  return clamp(0.5 + (v - 1.0 + cover) / (2.0 * soft), 0.0, 1.0) * smoothstep(0.0, 0.12, cover);
+}
 float axBeat(vec2 p, float t) { return t * 0.128 + textureLod(uAxNoise, p * 0.0031, 0.0).r * 1.7; }
 vec3 axWash(vec2 p, float above, float t) {
   float ph = fract(axBeat(p, t));
@@ -304,15 +312,24 @@ vec3 axWash(vec2 p, float above, float t) {
   // quick rush up the sand, slow retreat
   float run = ph < 0.27 ? sin(ph * 5.8178) : 0.5 + 0.5 * cos((ph - 0.27) * 4.3036);
   float film = 0.05 + run * (0.16 + 0.42 * m.r) - above;
-  float lace = texture2D(uAxNoise, p * 0.13 + ph * 0.02).b * 0.6 + texture2D(uAxNoise, p * 0.37 - ph * 0.03).b * 0.4;
-  lace = 1.0 - lace;
   float rush = smoothstep(0.36, 0.16, ph);
-  float front = smoothstep(0.0, 0.008, film) * smoothstep(0.03 + 0.07 * rush + 0.05 * m.g, 0.0, film);
-  float tail = smoothstep(0.42, 0.62, lace + 0.24 * rush - film * 1.1) * smoothstep(0.95, 0.4, ph);
-  float foam = step(0.0, film) * max(front * mix(0.4, 1.0, rush), tail * 0.8);
+  // a closed line leads, the sheet behind it tears into a net and dissolves on the way back
+  float front = smoothstep(0.03 + 0.06 * rush + 0.04 * m.g, 0.0, film);
+  float sheet = (0.2 + 0.42 * rush) * smoothstep(1.0, 0.45, ph) * exp(-max(film, 0.0) * 2.2);
+  float foam = smoothstep(0.0, 0.01, film) * axLace(p + ph * 0.5, max(front * mix(0.45, 1.15, rush), sheet)) * mix(0.75, 1.0, rush);
   return vec3(smoothstep(0.72 + 0.2 * m.g, 0.34, above), smoothstep(0.0, 0.05, film), clamp(foam, 0.0, 1.0));
 }
 `
+
+const laces = new WeakMap()
+/** Foam texture for WASH, one per graphics context. */
+export function laceMap(ctx) {
+  if (!laces.has(ctx)) {
+    const l = laceTexture()
+    laces.set(ctx, ctx.texture(l.data, l.size, l.size, { aniso: Math.min(4, ctx.quality.tier.aniso) }))
+  }
+  return laces.get(ctx)
+}
 
 const PIXEL = /* glsl */ `
   vec2 fx = dFdx(w.xz), fy = dFdy(w.xz);
@@ -336,7 +353,8 @@ export function oceanMaterial(ctx, { shallow = [0.1, 0.33, 0.29], middle = [0.01
         uMiddle: { value: new THREE.Vector3(...middle) },
         uDeep: { value: new THREE.Vector3(...deep) },
         uWind: { value: new THREE.Vector4(...wind, choppy, glitter) },
-        uFoam: { value: foam }
+        uFoam: { value: foam },
+        uLace: { value: laceMap(ctx) }
       },
       defines: rich ? { RICH: 1 } : {},
       vertex: /* glsl */ `
@@ -414,13 +432,14 @@ void main() {
       s += vShore.xy * (back * 0.3 - front * 0.55) * near_ * mix(0.35, 1.0, power) * mix(0.5, 1.0, vSea.z);
       lift = (front + exp(-x * 9.0)) * near_ * power;
       float breaking = smoothstep(34.0, 17.0, q) * smoothstep(-2.0, 1.0, q);
-      float lace = 1.0 - (texture2D(uAxNoise, w.xz * 0.11 + id * 0.17).b * 0.6 + texture2D(uAxNoise, w.xz * 0.31 - x * 0.06).b * 0.4);
-      float lip = smoothstep(0.955, 0.99, x) + smoothstep(0.13, 0.0, x);
-      foam = max(foam, breaking * power * lip * smoothstep(0.24, 0.5, lace + 0.24 * power));
-      foam = max(foam, breaking * power * smoothstep(0.44, 0.64, lace + 0.2 * exp(-x * 4.0)) * smoothstep(0.85, 0.15, x) * 0.85);
+      // the lip is closed white water, the sheet it leaves behind tears into a net and fades
+      float lip = smoothstep(0.95, 0.985, x) + smoothstep(0.12, 0.0, x);
+      float sheet = 0.78 * exp(-x * 2.6) * smoothstep(1.0, 0.6, x);
+      float cover = breaking * power * max(lip * 1.2, sheet);
       // rocky shores churn all the time
       float churn = smoothstep(9.0 + 5.0 * sin(beat * 6.2832), 0.5, q) * (1.0 - vSea.z) * swell;
-      foam = max(foam, smoothstep(0.52, 0.8, lace + churn * 0.42) * step(0.01, churn));
+      cover = max(cover, churn * 0.72);
+      foam = axLace(w.xz + id * 3.7, cover) * mix(0.7, 1.0, cover);
     }
   #endif
   // white caps far out
@@ -663,6 +682,7 @@ export function createSurf(ctx, land, level, list, { width = 3.2, sides = 18 } =
   g.computeBoundingSphere()
   const material = ctx.own(
     shaderMaterial(ctx, {
+      uniforms: { uLace: { value: laceMap(ctx) } },
       vertex: 'attribute vec4 aRing; varying vec4 vRing;\nvoid main() { vRing = aRing; vec4 w = modelMatrix * vec4(position, 1.0); vAxW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= 0.0004 * gl_Position.w; axFar(); }',
       fragment: /* glsl */ `
 varying vec4 vRing;
@@ -672,9 +692,8 @@ void main() {
   float x = max(vRing.x, 0.0);
   float ph = fract(axBeat(p, uAxTime) + vRing.y);
   // every wave throws a collar of foam that spreads and breaks up into lace
-  float lace = 1.0 - (texture2D(uAxNoise, p * 0.14 + ph * 0.03).b * 0.6 + texture2D(uAxNoise, p * 0.39 - ph * 0.04).b * 0.4);
-  float ring = smoothstep(0.2 + 0.8 * ph, 0.05, x) * mix(1.0, 0.45, ph);
-  float foam = smoothstep(0.42, 0.72, lace + ring * 0.42 - x * 0.22) * smoothstep(1.0, 0.5, x);
+  float ring = smoothstep(0.2 + 0.8 * ph, 0.05, x) * mix(0.95, 0.35, ph);
+  float foam = axLace(p + vRing.y * 9.0, ring) * smoothstep(1.0, 0.6, x) * mix(0.7, 1.0, ring);
   vec3 white = vec3(0.82) * (uAxSunCol * 0.31831 * (max(uAxSun.y, 0.0) * 0.8 + 0.16) * vRing.z * axCloudShadow(vAxW) + mix(uAxHorizon, uAxUp, 0.7) * vRing.w);
   gl_FragColor = vec4(axTone(axFog(white, vAxW)), foam * 0.9);
   #include <colorspace_fragment>

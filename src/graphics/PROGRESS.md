@@ -13,8 +13,9 @@ Der Kern (Himmel, Licht, Schatten, Effekte, Kameras), der Hero-Sportwagen und de
 | --- | --- | --- |
 | `apex-01` AERA R1 | Sportwagen | fertig, vier Detailstufen, Cockpit |
 | `apex-02` VICO 16 | Kompaktwagen | fertig |
-| `apex-04` LYNX S | Kompaktwagen | in Arbeit |
-| `apex-07` KAIRO S2 | Sportwagen | in Arbeit |
+| `apex-04` LYNX S | Kompaktwagen | fast fertig, Feinschliff offen |
+| `apex-07` KAIRO S2 | Sportwagen | fast fertig, Feinschliff offen |
+| `apex-08` VICO R | Kompaktwagen (Rallye) | fast fertig, Feinschliff offen |
 | übrige bis `apex-25` | alle Klassen | offen, bis dahin erscheint ein fertiges Modell derselben Klasse in der gewählten Farbe |
 
 Jedes fertige Auto hat eine gewölbte Karosserie aus einer Unterteilungsfläche, eingeschnittene Fugen und Öffnungen, Scheinwerfer mit Tagfahrlicht, Rück- und Bremslicht, Glas mit sichtbarem Innenraum, Spiegel, drei Felgen- und drei Spoilervarianten, drehende Räder, lenkbare Vorderräder, Bremsscheiben, Auspuff (außer Elektro), Schmutz und Schäden.
@@ -28,9 +29,9 @@ Jedes fertige Auto hat eine gewölbte Karosserie aus einer Unterteilungsfläche,
 | Studio für Garage und Händler | jede Strecke bei `phase: 'menu'` | fertig |
 | NEON CITY | `metro` | weit fortgeschritten, läuft ohne Grafikfehler |
 | PACIFIC COAST | `coast` | weit fortgeschritten, läuft ohne Grafikfehler |
-| RED CANYON | `dunes` | in Arbeit, bis dahin Ersatz durch eine fertige Welt |
-| APEX MOTORSPORT und Dragstrip | unbekannte Kennungen, `mode: 'drag'` | in Arbeit, bis dahin Ersatz |
-| SKY LAUNCH | `mode: 'jump'` | offen, bis dahin Ersatz |
+| RED CANYON | `dunes` | Bausteine für Felsen fertig, Welt noch nicht eingebunden, bis dahin Ersatz durch die Alpenwelt |
+| APEX MOTORSPORT und Dragstrip | unbekannte Kennungen, `mode: 'drag'` | Planung, Boden und Schilder fertig, Welt noch nicht eingebunden, bis dahin Ersatz |
+| SKY LAUNCH | `mode: 'jump'` | geplant (Hochplateau über einem Wolkenmeer), bis dahin Ersatz |
 
 Alle Welten folgen genau `state.track` (Punkte, Breite, Rampen, Hindernisse). Drei zusätzliche Streckenvorschläge mit passender Landschaft liegen in `track/blueprints.js`.
 

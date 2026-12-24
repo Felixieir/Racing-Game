@@ -1,7 +1,7 @@
 // Buildings, boats and landmarks of the coast world. Frames have y up and +z towards the
 // viewer; everything that stands in the sea is given relative to its water level.
 import { append, box, ellipsoid, extrude, flip, Geo, grid, lathe, M, transform, tube } from '../core/geo.js'
-import { lerp, makeRng } from '../core/math.js'
+import { lerp, makeRng, smooth } from '../core/math.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 import { block, gable, gableWall, GLOW, SURF } from './kit.js'
 import { DARK, face, STEEL } from './props.js'
@@ -22,7 +22,7 @@ const POOL = { color: [0.12, 0.68, 0.78], rough: 0.05, surf: SURF.lamp, glow: GL
 const GLOBE = { color: [1, 0.8, 0.52], surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.7 }
 const STRAW = { color: [0.36, 0.26, 0.13], rough: 1, surf: SURF.hedge }
 const HEDGE = { color: [0.09, 0.13, 0.04], rough: 1, surf: SURF.hedge }
-const BLOOM = { color: [0.42, 0.03, 0.13], rough: 1, surf: SURF.hedge }
+const BLOOM = { color: [0.33, 0.07, 0.17], rough: 1, surf: SURF.hedge }
 export const CORAL = [0.72, 0.12, 0.06]
 export const TURQUOISE = [0.03, 0.4, 0.42]
 export const SUN = [0.86, 0.46, 0.04]
@@ -773,23 +773,53 @@ void main() {
 /** Sea stack with undercut foot, ledges and a level top. Radius about 1, stands on y = 0. */
 export function seaStack(seed, tall = 2.4) {
   const rand = makeRng('stack' + seed)
-  const n = 16
-  const lobes = Array.from({ length: 5 }, (_, i) => [i + 2, rand() * 6.283, (0.2 / (i + 1.4)) * (0.5 + rand())])
-  const bands = Array.from({ length: 12 }, () => 0.9 + rand() * 0.18)
-  const lean = [(rand() - 0.5) * 0.35, (rand() - 0.5) * 0.35]
-  const rows = [-0.9, -0.05, 0.12, 0.3, 0.42, 0.55, 0.66, 0.78, 0.88, 0.95, 1, 1.01]
-  const g = grid(n, rows.length - 1, (u, v) => {
-    const k = Math.round(v * (rows.length - 1))
-    const t = rows[k]
+  const n = 20
+  const [p1, p2, p3, p4] = Array.from({ length: 4 }, () => rand() * 6.283)
+  const lobes = Array.from({ length: 5 }, (_, i) => [i + 2, rand() * 6.283, (0.24 / (i + 1.5)) * (0.5 + rand())])
+  const ledge = Array.from({ length: 10 }, () => (rand() - 0.5) * 0.13)
+  const lean = [(rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5]
+  // the walls end at uneven heights, a broken summit lies off the middle
+  const rim = a => 0.66 + 0.17 * Math.cos(a - p1) + 0.07 * Math.cos(2 * a - p2) + 0.05 * Math.cos(5 * a - p3)
+  const peak = [Math.cos(p1) * 0.2, Math.sin(p1) * 0.2]
+  const walls = [-0.8, -0.04, 0.08, 0.2, 0.36, 0.52, 0.68, 0.84, 1]
+  const roof = [0.86, 0.6, 0.32, 0]
+  return grid(n, walls.length + roof.length - 1, (u, v) => {
+    const k = Math.round(v * (walls.length + roof.length - 1))
     const a = u * 6.2832
-    let r = k >= rows.length - 1 ? 0.02 : (t < 0 ? 1.18 : lerp(1.02, 0.7, t ** 0.8)) * bands[k]
-    if (k === 1) r *= 0.9 // waves gnaw at the foot
-    if (k === rows.length - 2) r *= 0.82
+    const t = k < walls.length ? walls[k] : 1
+    let r = t < 0 ? 1.2 : lerp(1.04, 0.66, t ** 0.85) * (1 + ledge[k % 10])
+    if (k === 2) r *= 0.9 // waves gnaw at the foot
     let q = 1
-    for (const [f, p, h] of lobes) q += Math.cos(a * f + p + t * 0.9) * h
+    for (const [f, p, h] of lobes) q += Math.cos(a * f + p + t * 1.3) * h
     r *= q
-    const top = k > rows.length - 4 ? Math.cos(a + lobes[0][1]) * 0.08 : 0
-    return [Math.cos(a) * r + lean[0] * t, t * tall + top, Math.sin(a) * r + lean[1] * t]
+    let y = t * rim(a)
+    let [x, z] = [Math.cos(a) * r, Math.sin(a) * r]
+    if (k >= walls.length) {
+      const c = roof[k - walls.length]
+      x = lerp(peak[0], x, c)
+      z = lerp(peak[1], z, c)
+      y = lerp(0.97, y, c ** 1.4) + Math.cos(a * 3 + p4) * 0.05 * c * (1 - c) * 4
+    }
+    return [x + lean[0] * y, y * tall, z + lean[1] * y]
   }, { closeU: true, flipped: true })
-  return g
+}
+
+/** Natural arch of unit half span, both feet stand in the water. */
+export function seaArch(seed) {
+  const rand = makeRng('arch' + seed)
+  const [p1, p2, p3] = [rand() * 6.283, rand() * 6.283, rand() * 6.283]
+  return grid(14, 18, (u, v) => {
+    const phi = lerp(-0.42, 3.56, v)
+    const a = u * 6.2832
+    const c = Math.cos(phi)
+    const s = Math.sin(phi)
+    // the feet are massive, the crown carries a level remnant of the old cliff top
+    const thick = (c > 0 ? 0.46 : 0.62) + 0.3 * smooth(0.55, -0.3, s) + Math.sin(phi * 7 + p1) * 0.035
+    const rough = 1 + Math.cos(a * 3 + phi * 2 + p2) * 0.1 + Math.cos(a * 5 - phi * 5 + p3) * 0.07
+    const out = Math.cos(a) * thick * rough
+    const x = c * (1 + out)
+    let y = s * (1.12 + out * 0.95)
+    y = Math.min(y, 1.52 + 0.05 * Math.cos(x * 4 + p1) - Math.max(0, x) * 0.16)
+    return [x, y, Math.sin(a) * thick * rough * 0.92 + Math.cos(phi * 2 + p2) * 0.08]
+  }, { closeU: true })
 }

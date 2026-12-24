@@ -17,7 +17,7 @@ import { signSheet } from './signs.js'
 import { createProps } from './props.js'
 import { startLights } from './alpine.js'
 import { createOcean, createSurf, oceanMaterial } from './water.js'
-import { archBridge, beachBar, beachSet, beacon, billboard, coping, CORAL, cottage, FACES, ferrisWheel, flag, grandstand, gulls, hacienda, jetty, lifeguard, lighthouse, pier, sailboat, seaStack, SUN, TURQUOISE, villa, yacht } from './coast-props.js'
+import { archBridge, beachBar, beachSet, beacon, billboard, coping, CORAL, cottage, FACES, ferrisWheel, flag, grandstand, gulls, hacienda, jetty, lifeguard, lighthouse, pier, sailboat, seaArch, seaStack, SUN, TURQUOISE, villa, yacht } from './coast-props.js'
 
 const rad = Math.PI / 180
 // the sun of the evening stands over the sea when seen from the start, slightly to the left
@@ -126,15 +126,17 @@ export const coast = {
     const t2 = performance.now()
     const surface = createSurface(ctx, {
       layers: [
-        ['grass', 11, [0x4a4522, 0x6f6431, 0x937f42, 0xb39a55, 0xcdb574]],
-        ['forest', 12, [0x35331c, 0x4b4627, 0x655b34, 0x7d7145, 0x46522b]],
-        ['gravel', 14, [0x7a6c56, 0x9a8a6f, 0xb6a486, 0xcdbd9f]],
+        ['grass', 11, [0x5e5426, 0x8c7836, 0xb0964a, 0xcfb266, 0xe4cd8c]],
+        ['forest', 12, [0x3d3d1f, 0x5a5630, 0x776e3f, 0x948757, 0x566231]],
+        ['grit', 14, [0x86704e, 0xa58c67, 0xbfa782, 0xd9c7a5]],
         ['rock', 13, [0x5b4c3c, 0x826d56, 0xa68f71, 0xc4ac8b]],
-        ['snow', 15, [0xa88d68, 0xc0a47d, 0xd2b890, 0xe2cca6]]
+        ['beach', 15, [0xb59a72, 0xcdb48a, 0xdec9a1, 0xeddebd]]
       ],
-      scales: [3.2, 4.4, 1.9, 11, 4.6],
-      forest: [0.04, 0.046, 0.02],
-      shore: { level: SEA }
+      scales: [3.2, 4.4, 2.3, 11, 4.2],
+      forest: [0.05, 0.056, 0.024],
+      shore: { level: SEA },
+      // upright blades catch a low sun that only grazes the ground
+      extend: { paint: 'n = normalize(n + vec3(uAxSun.x, 0.0, uAxSun.z) * (0.32 * (1.0 - uAxSun.y) * leaf));' }
     })
     const { mean } = surface
     timing.surface = performance.now() - t2
@@ -564,8 +566,23 @@ function scatter({ path, land, P, scene, scrub, tier }) {
       const [a, b, c] = [rand(), rand(), rand()]
       if (land.spanned(s) > 0 || Math.abs(land.stepAt(s, side)) > 0.3) continue
       const [x, z] = beside(s + (a - 0.5) * 2, side, 4 + b * 0.6)
-      if (!town(s) && (D(x, z) < -14 || beach(x, z) < 0.6 || c < 0.35)) continue
+      // further on the rows only continue in groups
+      const row = D(x, z) < -14 ? noise(s / 260 + side * 0.31, 0.37) > 0.52 : beach(x, z) > 0.6 && c > 0.35
+      if (!town(s) && !row) continue
       put('fanPalm', x, z, 12.5 + rand() * 5, { own: 0.3 })
+    }
+  }
+  // --- low planting right behind the verge
+  for (const side of [-1, 1]) {
+    for (let s = 3; s < L; s += 2.6 / tier.trees) {
+      const [a, b, c, d] = [rand(), rand(), rand(), rand()]
+      if (land.spanned(s) > 0) continue
+      const e = (Math.abs(land.stepAt(s, side)) > 0.3 ? 3.2 : 2.5) + a * a * 7
+      const [x, z] = beside(s, side, e)
+      const bed = noise(s / 44 + side * 0.4, 0.61)
+      if (D(x, z) > 1 || bed < 0.45) continue
+      if (c < 0.3) put('agave', x, z, 0.8 + b * 0.8, { own: 0.4, sink: 0.04, room: 2 })
+      else if (d > 0.35) put('shrub', x, z, 0.7 + b * b * 1.3, { own: 0.4, room: 2 })
     }
   }
   // --- leaning coconut palms on the upper beach
@@ -586,7 +603,7 @@ function scatter({ path, land, P, scene, scrub, tier }) {
       put(name, ...at(u + rand() * 2 - 1, v + rand() * 2 - 1), name === 'fanPalm' ? 11 + rand() * 5 : 6.5 + rand() * 3, { own: 0, room: 4 })
     }
     for (let i = -2; i <= 2; i++) put('cypress', ...at(i * 3.4 + rand(), -9.5 - rand()), 7 + rand() * 4, { own: -4, room: 4 })
-    for (let i = 0; i < 7; i++) put('bougainvillea', ...at((rand() - 0.5) * 32, 15.6 + rand() * 3), 1.9 + rand() * 1.6, { own: 0, room: 3 })
+    for (let i = 0; i < 6; i++) put('bougainvillea', ...at((rand() - 0.5) * 32, 15.4 + rand() * 2), 2.2 + rand() * 1.8, { own: 0, room: 3, sink: 0.05 })
   }
   // --- slopes: scrub everywhere, groves of pines and palms in places
   const step = 6.4 / Math.sqrt(tier.trees)
@@ -609,7 +626,7 @@ function scatter({ path, land, P, scene, scrub, tier }) {
       }
       if (a > (0.12 + 0.75 * scrub(px, pz, 0)) * thin * smooth(1.5, 9, d + b * 4)) continue
       if (d < 34 && c < 0.2) put('agave', px, pz, 0.9 + b * 0.9, { own: 0.5, sink: 0.04 })
-      else if (d < 46 && c > 0.93) put('bougainvillea', px, pz, 1.8 + b * 1.4, { own: 0.8 })
+      else if (d < 60 && c > 0.975) put('bougainvillea', px, pz, 2 + b * 1.6, { own: 0.8, sink: 0.05 })
       else put('shrub', px, pz, 0.9 + b * b * 2.1, { own: 0.5, room: 2.2 + b })
     }
   }
@@ -694,9 +711,17 @@ function boulders({ path, land, P, line }) {
       const n = 1 + Math.floor(rand() * 3)
       for (let k = 0; k < n; k++) drop(x + (rand() - 0.5) * 8, z + (rand() - 0.5) * 8, 0.7 + rand() ** 2.4 * 4.2)
     } else if (w > 14 && w < 95 && stacks.length < 11 && passage(x, z) > 62 && stacks.every(s => Math.hypot(s.x - x, s.z - z) > 24) && (!house || Math.hypot(x - house.x, z - house.z) > 58)) {
-      const size = 3.4 + rand() ** 1.6 * 6.5
+      const arch = !stacks.length && w > 26
+      const size = arch ? 9.5 : 3.4 + rand() ** 1.6 * 6.5
       stacks.push({ x, z })
-      list.push({ x, y: SEA - 0.4, z, size, turn: rand() * 6.28, tilt: (rand() - 0.5) * 0.1, geo: seaStack(i, 1.5 + rand() * 1.5) })
+      if (arch) {
+        // the opening looks along the coast
+        const turn = Math.atan2(q.fx, q.fz) + 0.35
+        list.push({ x, y: SEA - 0.4, z, size, turn, geo: seaArch(i) })
+        for (const k of [-1, 1]) surf.push({ x: x + Math.cos(turn) * k * size, z: z - Math.sin(turn) * k * size, r: size * 0.62, power: 1 })
+        continue
+      }
+      list.push({ x, y: SEA - 0.4, z, size, turn: rand() * 6.28, tilt: (rand() - 0.5) * 0.1, geo: seaStack(i, 1.5 + rand() * 1.4) })
       surf.push({ x, z, r: size * 1.08, power: 1 })
       // broken pieces around its foot
       for (let k = 0; k < 3; k++) {

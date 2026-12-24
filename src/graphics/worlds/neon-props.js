@@ -995,16 +995,16 @@ export function stall(kit, halos, letters, m, { color = [0.5, 0.03, 0.03], text 
 export const CITY_SURF = { vending: 40, container: 41, deck: 42 }
 export const KIT_SURF = /* glsl */ `
   else if (surf == ${CITY_SURF.vending}) {
-    // rows of cans behind lit glass
-    vec2 q = uv * vec2(7.0, 4.0);
+    // rows of cans behind lit glass, always a few of the same kind side by side
+    vec2 q = uv * vec2(6.0, 4.0);
     vec2 id = floor(q);
     vec2 f = fract(q) - vec2(0.5, 0.42);
-    float h = h21(id + floor(vAxW.xz));
-    float can = step(abs(f.x), 0.33) * step(abs(f.y), 0.36);
-    vec3 tone = 0.5 + 0.5 * cos(6.2832 * (h * 3.0 + vec3(0.0, 0.33, 0.67)));
-    vec3 c = mix(vec3(0.55, 0.62, 0.66), tone * tone * (0.35 + 0.9 * exp(-pow((f.x + 0.1) * 6.0, 2.0))), can);
-    c = mix(c, vec3(0.9, 0.95, 1.0), step(0.38, f.y) * 0.7);
-    glowCol = mix(c, vec3(0.42, 0.45, 0.47), smoothstep(0.05, 0.25, px)) * 0.85;
+    float h = h21(floor(id * vec2(0.34, 1.0)) + floor(vAxW.xz));
+    float w = 0.04 + px * 4.0;
+    float can = (1.0 - smoothstep(0.32 - w, 0.32 + w, abs(f.x))) * (1.0 - smoothstep(0.34 - w, 0.34 + w, abs(f.y)));
+    vec3 tone = mix(vec3(0.5), 0.5 + 0.5 * cos(6.2832 * (h * 3.0 + vec3(0.0, 0.33, 0.67))), 0.6);
+    vec3 c = mix(vec3(0.42, 0.47, 0.5) * (0.6 + 0.8 * uv.y), tone * (0.12 + 0.24 * exp(-pow((f.x + 0.1) * 5.0, 2.0))), can);
+    glowCol = c * 0.8;
     albedo = vec3(0.02);
     rough = 0.1;
   } else if (surf == ${CITY_SURF.container}) {

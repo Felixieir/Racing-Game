@@ -539,10 +539,16 @@ function fascia(c, city, lot, f, x0, x1, y, text, color, rand) {
   const S = [lot.S(x0), lot.S(x1)].sort((a, b) => a - b)
   const v = y - lot.y
   if (kind < 0.42) {
-    const pale = color.map(k => 0.25 * k + 0.12)
-    city.box(f, x0 + 0.12, x1 - 0.12, y, y + h, 0, 0.24, { style: FAC.glow, color: pale, power: 0.42 }, { under: true })
-    c.letters.text(onWall(f, mid, y + 0.2, 0.27), text, 0.52, [0, 0, 0], { mode: INK.ink, weight: 0.62, fit: w * 0.72 })
-    c.strip.add(lot.side, S[0], S[1], v, v + h, pale, 2.6)
+    // light box: cream with dark letters or a deep colour with white ones
+    const cream = kind < 0.13
+    const tone = cream ? [0.62, 0.52, 0.38] : color.map(k => 0.3 * k * k + 0.012)
+    city.box(f, x0 + 0.12, x1 - 0.12, y, y + h, 0, 0.24, { style: FAC.glow, color: tone, power: 0.2 }, { under: true })
+    c.letters.text(onWall(f, mid, y + 0.2, 0.27), text, 0.52, cream ? [0, 0, 0] : [1, 0.97, 0.92], { mode: cream ? INK.ink : INK.solid, power: 1.05, weight: 0.62, fit: w * 0.72 })
+    for (const e of [y + 0.03, y + h - 0.03]) {
+      const [a, b] = [f.at(x0 + 0.14, 0.26), f.at(x1 - 0.14, 0.26)]
+      c.lines.line([a[0], e, a[1]], [b[0], e, b[1]], 0.05, cream ? HUE.warm : color, { power: 0.9, halo: 0.12 })
+    }
+    c.strip.add(lot.side, S[0], S[1], v, v + h, tone, 1.3)
   } else {
     city.box(f, x0 + 0.12, x1 - 0.12, y, y + h, 0, 0.16, DARK, { under: true })
     c.letters.text(onWall(f, mid, y + 0.2, 0.2), text, 0.54, color, { mode: rand() < 0.07 ? INK.faulty : kind < 0.75 ? INK.tube : INK.solid, power: 1.3, fit: w * 0.78, seed: lot.seed & 255 })
@@ -946,7 +952,7 @@ function build({ ctx, path, lighting, shadows }) {
   const period = length / Math.max(1, Math.round(length / 30))
   const lampLat = half - 1.4
   const lampH = 9
-  const power = 6.2 * lampH * lampH * E
+  const power = 8 * lampH * lampH * E
   const inside = s => p.under && s > p.under.from - 3 && s < p.under.to + 3
   const warmth = s => QUARTERS[p.quarter(s)].warm
   const led = s => QUARTERS[p.quarter(s)].led
@@ -1051,7 +1057,7 @@ function build({ ctx, path, lighting, shadows }) {
       mirror: {
         glsl: ROAD_MIRROR,
         uniforms: mirror,
-        defines: { MIRROR_SPOTS: 3, MIRROR_LAMPS: tier.water ? 1 : 0, ...(tier.shadowTaps > 1 ? {} : { MIRROR_LITE: 1 }) },
+        defines: { MIRROR_SPOTS: 3, MIRROR_LAMPS: tier.water ? 1 : 0, MIRROR_TAPS: tier.shadowTaps > 1 ? 2 : 1 },
         at: s => [...led(s), warmth(s), cover(s, 5, 5)]
       }
     },
@@ -1075,7 +1081,7 @@ function build({ ctx, path, lighting, shadows }) {
     ground: p.ground,
     horizon() {
       const look = paintSkyline(towers, eye, { glow: [0.05, 0.036, 0.034] })
-      for (const t of c.peaks) look.spot(t.x, t.y - 3, t.z, t.w * 0.5, 4, t.color.map(v => v * 0.8))
+      for (const t of c.peaks) look.spot(t.x, t.y - 3, t.z, t.w * 0.3, 3, t.color.map(v => v * 0.5 + 0.06))
       const out = [0, 0, 0, 1]
       return (azimuth, y) => {
         const h = look(azimuth, y)
@@ -1130,7 +1136,7 @@ vec3 roadMirror(float s, float x, vec3 n, float wet, float gloss, float rough, f
   vec3 up = normalize(vN);
   vec3 m = normalize(mix(up, n, mix(0.35, 1.0, gloss) / (1.0 + dist * 0.06)));
   vec3 r = reflect(-v, m);
-  float a = mix(0.115, 0.018, gloss);
+  float a = mix(0.12, 0.034, gloss);
   vec3 c = axMirror(vAxW, r, vec2(s, x), vDir.xyz, a, vLed, vDir.w);
   return c * axSheen(dot(up, v), wet * mix(0.62, 1.0, gloss) * (1.0 - 0.45 * paint));
 }

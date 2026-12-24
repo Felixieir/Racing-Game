@@ -75,8 +75,8 @@ const STYLES = [
   [4.6, 4.4, 2, 3, 0.03, 0.97, 0.07, 0.72, 0.45, 0.85, 0.5, 6, 3, 1.35, 0, 0.6],
   [3.1, 3.2, 1, 1, 0.17, 0.83, 0.26, 0.84, 0.4, 1, 0.45, 4.2, 2, 1, 0, 0.5],
   [2.35, 3.5, 1, 1, 0.24, 0.76, 0.23, 0.8, 0.45, 1, 0.4, 4.2, 2, 0.95, 1, 0.7],
-  [1.6, 3.7, 5, 1, 0, 1, 0.3, 0.88, 0, 0.6, 0.6, 9, 1, 0.9, 2, 0.4],
-  [1.5, 3.9, 6, 1, 0, 1, 0.06, 0.97, 0, 0.62, 1, 9, 1, 0.8, 5, 0.1],
+  [1.6, 3.7, 3, 2, 0, 1, 0.3, 0.88, 0.05, 0.6, 0.6, 9, 1, 0.8, 2, 0.4],
+  [1.5, 3.9, 4, 2, 0, 1, 0.06, 0.97, 0, 0.62, 1, 9, 1, 0.66, 5, 0.1],
   [1.9, 3.7, 2, 1, 0.27, 0.73, 0.08, 0.9, 0.25, 0.95, 0.5, 6, 1, 0.95, 4, 0.8],
   [4, 4, 1, 3, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 0],
   [4, 4, 1, 3, 0, 1, 0, 1, 0, 1, 0.3, 1, 1, 1, 5, 0],
@@ -575,25 +575,35 @@ void main() {
   vec4 r = textureGrad(uRooms, (mix(id + 0.5, room, small) + shift) / ${ROOMS}.0, dFdx(room) / ${ROOMS}.0, dFdy(room) / ${ROOMS}.0);
   int occ = int(A.w + 0.5);
   float lit = occ == 0 ? r.r : occ == 1 ? r.g : occ == 2 ? r.b : max(max(r.r, r.g), max(r.b, 0.1));
+  bool office = st == ${FAC.band} || st == ${FAC.glass};
+  if (office) lit = mix(lit, 0.6 * smoothstep(0.04, 0.4, lit), 0.6);
   lit *= float(vKind.w) / 127.5;
-  vec3 tint = lampTint(mix(C.x, C.y, r.a));
+  // a house buys its lamps in one colour, flats are more personal
+  vec3 tint = lampTint(mix(C.x, C.y, mix(fract(float(vKind.y) * 0.618 + 0.3), r.a, office ? 0.22 : 0.65)));
   // the odd violet, green or red room
   float odd = fract(r.a * 23.7);
   if (small < 0.5 && odd > 0.93 && (st == ${FAC.flat} || st == ${FAC.brick})) tint = odd > 0.977 ? vec3(1.0, 0.16, 0.72) : odd > 0.953 ? vec3(0.18, 0.75, 1.0) : vec3(0.75, 0.25, 1.0);
 
   vec3 glow = tint * lit * D.y;
   vec2 f = fract(g);
+  if (office) {
+    // blinds and lamps differ from bay to bay, ceilings are brighter than desks
+    glow *= mix(0.78 + 0.5 * cellHash(floor(g) + shift).b, 1.0, smoothstep(0.35, 0.8, w.x));
+    glow *= mix(0.62 + 0.72 * smoothstep(B.z, B.w, f.y), 1.0, smoothstep(0.25, 0.6, w.y));
+  }
   float bars = 0.0;
   float near_ = 1.0 - smoothstep(0.05, 0.13, px);
+  float grid = 1.0 - smoothstep(0.35, 0.7, px);
   float shut = 0.0;
-  if (near_ > 0.0 && win > 0.0) {
+  if (grid > 0.0 && win > 0.0) {
     // panes and frames
     vec2 span = vec2(max(B.y - B.x, 1e-3), max(B.w - B.z, 1e-3));
     vec2 m = (f - B.xz) / span * vec2(D.x, st == ${FAC.brick} ? 2.0 : 1.0);
     vec2 mw = w / span * vec2(D.x, 1.0);
-    vec2 bar = vec2(0.045, 0.05) / (A.xy * span) * vec2(D.x, 1.0);
+    vec2 bar = (office ? vec2(0.07, 0.05) : vec2(0.045, 0.05)) / (A.xy * span) * vec2(D.x, 1.0);
     bars = max(1.0 - pulse(m.x, bar.x, 1.0 - bar.x, mw.x), 1.0 - pulse(m.y, bar.y, 1.0 - bar.y, mw.y));
     #ifdef INSIDE
+    if (near_ > 0.0) {
       vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
       vec3 d = vec3(dot(-v, T), -v.y, max(dot(v, N), 0.02));
       vec3 R = vec3(A.x * A.z, A.y, C.w);
@@ -611,6 +621,7 @@ void main() {
         scene = mix(scene, vec3(0.62, 0.55, 0.46) * (0.75 + 0.25 * sin(vUv.x * 46.0 + sin(vUv.x * 9.0) * 2.0)), drawn * 0.85);
       }
       glow = mix(glow * 0.62, glow * scene * 1.15, near_);
+    } else glow *= 0.62;
     #else
       glow *= 0.62;
     #endif
@@ -661,11 +672,13 @@ void main() {
   if (win > 0.0) {
     vec3 n = N;
     vec2 pane = floor(vec2(g.x * D.x, g.y));
-    n.xz += (cellHash(pane + shift).rg - 0.5) * 0.035 * (1.0 - smoothstep(0.1, 0.8, px));
+    n.xz += (cellHash(pane + shift).rg - 0.5) * 0.03 * (1.0 - smoothstep(0.05, 0.3, px));
     vec3 q = reflect(-v, normalize(n));
     float nv = clamp(dot(N, v), 0.0, 1.0);
     float F = mix(0.04, 0.12, C.z) + mix(0.5, 0.85, C.z) * pow(1.0 - nv, 5.0);
-    vec3 mirror = axPanorama(vec3(q.x, max(q.y, 0.015), q.z)) * mix(0.55, 1.0, high);
+    // the painted skyline is too coarse for a mirror: the sky above it and a band of haze
+    float up_ = max(q.y, 0.0);
+    vec3 mirror = (axPanorama(normalize(vec3(q.x, up_ + 0.36, q.z))) + axAmbient(vec3(N.x, 0.0, N.z)) * 0.55 * exp(-up_ * 5.0)) * mix(0.5, 1.0, high);
     vec3 pane_ = mirror * F + vec3(0.004) * axAmbient(N);
     if (st == ${FAC.gallery} || st == ${FAC.deck}) pane_ = vec3(0.0);
     pane_ += glow * E * (1.0 - F);
@@ -674,16 +687,19 @@ void main() {
       vec2 cell = vUv / 0.8;
       vec2 e = floor(cell);
       float z = sin(e.x * 0.11 + uAxTime * 0.5 + float(vKind.y)) + sin(e.y * 0.09 - uAxTime * 0.8) + sin((e.x + e.y) * 0.05 + uAxTime * 0.33);
-      vec3 hue = 0.5 + 0.5 * cos(vec3(0.0, 2.2, 4.1) + z * 1.15 + float(vKind.y));
+      float pick = fract(float(vKind.y) * 0.37);
+      vec3 ha = pick < 0.34 ? vec3(1.0, 0.10, 0.55) : pick < 0.67 ? vec3(0.05, 0.75, 1.0) : vec3(1.0, 0.42, 0.06);
+      vec3 hb = pick < 0.34 ? vec3(0.16, 0.12, 1.0) : pick < 0.67 ? vec3(0.42, 0.10, 0.95) : vec3(0.85, 0.05, 0.42);
+      vec3 hue = mix(ha, hb, 0.5 + 0.5 * sin(z * 1.1 + vUv.y * 0.03));
       float dot_ = mix(pulse(cell.x, 0.15, 0.85, fwidth(cell.x)) * pulse(cell.y, 0.15, 0.85, fwidth(cell.y)), 0.5, smoothstep(0.3, 1.0, px));
-      pane_ = hue * hue * (0.25 + 0.5 * smoothstep(-1.0, 2.2, z)) * dot_ * E * 1.3 * float(vKind.w) / 127.5 + mirror * F * 0.5;
+      pane_ = hue * (0.10 + 0.55 * smoothstep(-0.8, 2.4, z)) * dot_ * E * float(vKind.w) / 127.5 + mirror * F * 0.5;
     }
     vec3 frame = alb * 0.5 * (axAmbient(N) * ao + lamp * 0.31831) + glow * E * 0.03;
     if (shut > 0.5) {
       float rib = abs(fract(vUv.y / 0.11) - 0.5) * 2.0;
       pane_ = vec3(0.16, 0.165, 0.17) * (0.55 + 0.5 * rib * fine) * (0.8 + grime.g * 0.4) * (axAmbient(N) * ao + lamp * 0.31831);
     }
-    c = mix(c, mix(pane_, frame, bars * near_), glass);
+    c = mix(c, mix(pane_, frame, bars * grid), glass);
   }
   #ifdef AX_HEAD
     if (dist < 90.0) {
@@ -846,20 +862,29 @@ vec3 axMirror(vec3 w, vec3 r, vec2 q, vec3 dir, float a, vec4 led, float inner) 
   float s = q.x + d.x * t / max(1.0 + dir.z * 0.5 * (q.y + side * W), 0.45);
   float y = d.y * t;
   float bow = uAxFacadeP.w;
-  float texel = (y + bow) * (y + bow) / (bow * ${STRIP.rows}.0);
-  float lod = log2(max(a * t * 1.7 / texel, 1.0));
-  vec3 at = vec3(s * uAxFacadeP.x, y / (y + bow), side > 0.0 ? 1.0 : 0.0);
-  vec4 f = textureLod(uAxFacade, at, lod);
-  #ifndef MIRROR_LITE
-    f = mix(f, textureLod(uAxFacade, at, lod + 1.8), 0.45);
-  #endif
+  float hd = max(length(d.xz), 1e-4);
+  float el = d.y / hd;
+  // taps along the height smear upright lights, the mip level covers the gaps between them
+  float run = a * t * 2.0 + 0.2;
+  float across = t * (a * el * 1.3 + 0.0025) / max(abs(d.z) / hd, 0.07);
+  float size = float(textureSize(uAxFacade, 0).x);
+  vec4 f = vec4(0.0);
+  float sum = 0.0;
+  for (int i = -MIRROR_TAPS; i <= MIRROR_TAPS; i++) {
+    float k = float(i) / float(MIRROR_TAPS);
+    float h = y + (k + 0.6 * k * abs(k)) * run;
+    float w_ = exp(-k * k * 1.9) * (h < 0.0 ? 0.35 : 1.0);
+    h = abs(h);
+    float lod = log2(max(max(run * (0.8 + 0.8 * abs(k)) / float(MIRROR_TAPS) * bow * ${STRIP.rows}.0 / ((h + bow) * (h + bow)), across * uAxFacadeP.x * size), 1.0));
+    f += textureLod(uAxFacade, vec3(s * uAxFacadeP.x, h / (h + bow), side > 0.0 ? 1.0 : 0.0), lod) * w_;
+    sum += w_;
+  }
+  f /= sum;
   float air = exp(-uAxFog.x * 1.5 * t) * smoothstep(420.0, 160.0, t);
   vec3 far_ = axPanorama(vec3(r.x, max(r.y, 0.02) + a * 0.35, r.z));
   vec3 c = f.rgb * uAxFacadeP.z * air / uAxGrade.x + far_ * (1.0 - f.a * mix(1.0, air, 0.6));
   // lamps hang in two rows above the street
-  float hd = length(d.xz);
-  vec2 az = d.xz / max(hd, 1e-4);
-  float el = d.y / max(hd, 1e-4);
+  vec2 az = d.xz / hd;
   vec3 lampCol = mix(vec3(0.80, 0.93, 1.1), vec3(1.05, 0.72, 0.38), led.a);
   float lamps = 0.0;
   float k0 = floor((q.x + clamp(az.x * uMirL.y / el, -150.0, 150.0)) / uMirL.x);
