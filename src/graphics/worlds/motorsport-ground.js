@@ -2,13 +2,13 @@
 // traps and mown lawn in one mesh with course coordinates, then rails, walls, tyre barriers
 // and catch fences along the line that the plan of the course provides.
 import { box, Geo, M } from '../core/geo.js'
-import { clamp, lerp, mod } from '../core/math.js'
+import { clamp, lerp, mod, smooth } from '../core/math.js'
 import { GLOW_GLSL } from '../core/facade.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 import { block, SURF } from './kit.js'
 import { sweep } from './verge.js'
 
-export const LAWN = [0x2b3a17, 0x3c5120, 0x4f652b, 0x63793a, 0x7b8d4c]
+export const LAWN = [0x34451e, 0x495e29, 0x5f7536, 0x778c48, 0x93a35d]
 export const MEADOW = [0x343d1b, 0x4c5529, 0x656b38, 0x81824d, 0x9d9966]
 export const TRAP = [0x6d614c, 0x8f8167, 0xad9e82, 0xc9bb9d]
 
@@ -59,7 +59,7 @@ ${lit ? GLOW_GLSL : ''}`,
   float lawn = (1.0 - g.y) * (1.0 - rock);
   // the mower leaves bands across and along the course
   float mow = abs(msWave(s / 15.0, fs / 15.0) - msWave(e / 11.0 + 0.2, fe / 11.0));
-  alb *= mix(1.0, 0.84 + mow * 0.32, lawn * smoothstep(46.0, 26.0, e));
+  alb *= mix(1.0, 0.8 + mow * 0.4, lawn * smoothstep(46.0, 26.0, e));
   n = normalize(mix(n, N, lawn * 0.35));
   // direction of growing distance from the road, for raked gravel and ribbed kerbs
   float ex = dFdx(e), ey = dFdy(e);
@@ -134,8 +134,11 @@ ${lit ? GLOW_GLSL : ''}`,
   }
 }
 
-/** The ground mesh between the road and the landscape behind the barriers. */
-export function createTrackside(ctx, land, P, { material, step = 3, section = 160 }) {
+/**
+ * The ground mesh between the road and the landscape behind the barriers. G (layout) adds the
+ * grass banks for spectators.
+ */
+export function createTrackside(ctx, land, P, G, { material, step = 3, section = 160 }) {
   const { THREE } = ctx
   const path = P.stage
   const { half, closed, length } = path
@@ -145,16 +148,19 @@ export function createTrackside(ctx, land, P, { material, step = 3, section = 16
   const vis = [1, 1]
   const per = Math.max(8, Math.round(section / step))
   const HIGH = [0.35, 0.8, 0.8, 0.12] // kerb profile between road, crest and lawn
-  const COLS = 14
   let triangles = 0
   const q = (list, s) => {
     const v = clamp(s, 0, length) / P.ds
     const i = Math.min(P.n - 1, v | 0)
     return list[i] + (list[i + 1] - list[i]) * (v - i)
   }
-  const cols = new Float32Array(COLS)
+  const cols = new Float32Array(18)
   for (let from = 0; from < n; from += per) {
     const to = Math.min(n, from + per)
+    // more columns where a bank rises
+    let banks = false
+    for (let i = from - 1; i <= to + 1; i++) if (G.bank((i / n) * length, -1) > 0 || G.bank((i / n) * length, 1) > 0) banks = true
+    const COLS = banks ? 18 : 14
     const rows = to - from + 1
     const count = rows * 2 * COLS
     const position = new Float32Array(count * 3)
@@ -179,7 +185,11 @@ export function createTrackside(ctx, land, P, { material, step = 3, section = 16
         const g1 = q(z.g1, s)
         const c = p.curvature * -sg
         const most = Math.min(q(P.room[sd], s) + 3, c > 1e-4 ? 1 / c - half - 1.2 : 99)
-        const list = [-0.4, 0, 0.45, 1.05, 1.5, 1.7, lerp(1.7, wall, 0.3), lerp(1.7, wall, 0.62), wall - 0.5, wall + 0.9, wall + 3.4, wall + 6.8, wall + 11, wall + 17]
+        const list = [-0.4, 0, 0.45, 1.05, 1.5, 1.7, lerp(1.7, wall, 0.3), lerp(1.7, wall, 0.62), wall - 0.5, wall + 0.9]
+        if (banks) {
+          const b = smooth(0, 0.3, G.bank(s, sg))
+          for (const [flat, high] of [[2.6, 2.6], [4.4, 5.8], [6.2, 9], [8.2, 12.3], [10.4, 15.5], [12.6, 18.5], [14.8, 23], [17, 28]]) list.push(wall + lerp(flat, high, b))
+        } else list.push(wall + 3.4, wall + 6.8, wall + 11, wall + 17)
         for (let k = 0; k < COLS; k++) cols[k] = k < 3 ? list[k] : Math.max(cols[k - 1] + 0.06, Math.min(list[k], most - (COLS - 1 - k) * 0.06))
         for (let k = 0; k < COLS; k++) {
           const v = base + i * COLS + k
@@ -191,7 +201,7 @@ export function createTrackside(ctx, land, P, { material, step = 3, section = 16
           if (k < 2) y = p.y - (k ? 0.012 : 0.075)
           else if (k < 6) y = p.y - 0.02 + (P.kind === 'strip' ? 0 : (k < 6 ? HIGH[k - 2] : 0) * 0.052 * (kerb / 1.5)) - (e > 1.2 ? 0.02 : 0)
           else {
-            y = land.height(x, zz, f)
+            y = land.height(x, zz, f) + (banks ? G.hill(s, sg, e) : 0)
             // the last column dives below the terrain that takes over there
             if (k === COLS - 1) y -= 0.8
           }
@@ -256,7 +266,7 @@ export function createTrackside(ctx, land, P, { material, step = 3, section = 16
 }
 
 // --- barriers ------------------------------------------------------------------------------------
-const STEEL = { color: [0.52, 0.54, 0.56], rough: 0.42, metal: 0.85, surf: SURF.metal }
+const STEEL = { color: [0.36, 0.37, 0.385], rough: 0.5, metal: 0.6, surf: SURF.metal }
 const POST = { color: [0.3, 0.31, 0.33], rough: 0.6, metal: 0.6, surf: SURF.metal }
 const WALL = { color: [0.44, 0.44, 0.43], rough: 0.82, surf: SURF.concrete }
 
@@ -434,5 +444,5 @@ void main() {
 
 /** Large tyres around a post, for example at the end of a pit wall. */
 export function tyrePile(kit, m, stack, n = 3) {
-  for (let i = 0; i < n; i++) kit.add(box(0.66, 0.92, 0.66, 0.24, 2), { color: [0.03, 0.03, 0.032], rough: 0.85, surf: stack }, M.mul(m, M.t((i - (n - 1) / 2) * 0.68, 0.46, 0)))
+  for (let i = 0; i < n; i++) kit.add(box(0.66, 0.92, 0.66, 0.24, 1), { color: [0.03, 0.03, 0.032], rough: 0.85, surf: stack }, M.mul(m, M.t((i - (n - 1) / 2) * 0.68, 0.46, 0)))
 }

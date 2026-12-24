@@ -273,17 +273,20 @@ export function lowerCage(s) {
     return [x, height(z, j), z]
   }
   // further creases: { row } along the flank, { col } along bonnet and deck, { end: 'nose' | 'tail' }
-  // for the upright corner edge; sharp: number or curve over z
+  // for the upright corner edge, { face: 'nose' | 'tail', row } across that end; sharp: number or
+  // curve over z
   const along = [zf, ...stations, zr]
   const extra = (d.creases || []).map(e => ({ ...e, at: c(e.sharp) }))
+  // `shoulderCrease`: one number or a curve over z
+  const ridge = Array.isArray(d.shoulderCrease) ? c(d.shoulderCrease) : () => d.shoulderCrease ?? 0
   const sharp = (a, b) => {
     // crisp tail lip and optional nose edge
     if (a[1] === J && b[1] === J && a[2] === K && b[2] === K) return tail.lip ?? 1.6
     if (a[1] === J && b[1] === J && a[2] === 0 && b[2] === 0) return nose.lip ?? 0
-    if (a[0] === I && b[0] === I && a[1] === J && b[1] === J) return d.shoulderCrease ?? 0
+    if (a[0] === I && b[0] === I && a[1] === J && b[1] === J) return ridge((along[a[2]] + along[b[2]]) / 2)
     if (d.crease && a[0] === I && b[0] === I && a[1] === d.crease.row && b[1] === d.crease.row) return d.crease.sharp
     for (const e of extra) {
-      const hit = e.end ? a[0] === I && b[0] === I && a[2] === b[2] && a[2] === (e.end === 'nose' ? 0 : K) : e.col !== undefined ? a[1] === J && b[1] === J && a[0] === e.col && b[0] === e.col : a[0] === I && b[0] === I && a[1] === e.row && b[1] === e.row
+      const hit = e.face ? a[1] === e.row && b[1] === e.row && a[2] === b[2] && a[2] === (e.face === 'nose' ? 0 : K) : e.end ? a[0] === I && b[0] === I && a[2] === b[2] && a[2] === (e.end === 'nose' ? 0 : K) : e.col !== undefined ? a[1] === J && b[1] === J && a[0] === e.col && b[0] === e.col : a[0] === I && b[0] === I && a[1] === e.row && b[1] === e.row
       if (hit) return e.at((along[a[2]] + along[b[2]]) / 2)
     }
     return 0

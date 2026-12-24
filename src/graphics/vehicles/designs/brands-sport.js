@@ -77,7 +77,8 @@ export function word(text, { cut = 0.22, steps = 1, gap = 0.34, bar = true } = {
           soft.push(steps < 2 ? [x + (k ? v : u)[0], (k ? v : u)[1]] : [x + u[0] * s * s + p[0] * 2 * s * t + v[0] * t * t, u[1] * s * s + p[1] * 2 * s * t + v[1] * t * t])
         }
       })
-      out.push(soft)
+      // two full corners meet in the middle of a side
+      out.push(soft.filter((p, i) => !i || Math.hypot(p[0] - soft[i - 1][0], p[1] - soft[i - 1][1]) > 1e-4))
     }
     x += w + gap
   }

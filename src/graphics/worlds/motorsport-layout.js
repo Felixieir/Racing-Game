@@ -62,7 +62,7 @@ export function layout(P) {
     const r = rect(s, side, e, w, d, o.grow)
     if (!fits(r, o.gap)) return null
     rects.push(r)
-    const site = { type, s: wrap(s), side, e, w, d, rect: r, ...o }
+    const site = { type, s, side, e, w, d, rect: r, ...o }
     sites.push(site)
     return site
   }
@@ -87,7 +87,7 @@ export function layout(P) {
   const stand = (s, side, w, rows, o = {}) => {
     const e = front(s, side, w, o.gap ?? 3)
     for (let r = rows; r >= Math.min(rows, 8); r -= 2) {
-      const site = put('stand', s, side, e, w, r * 0.84 + (o.roof ? 2 : 0.6), { rows: r, ...o })
+      const site = put('stand', s, side, e, w, r * 0.84 + (o.roof ? 2 : 0.6), { rows: r, ...o, gap: 1 })
       if (site) return site
     }
     return null
@@ -128,7 +128,7 @@ export function layout(P) {
     const m0 = closed ? Math.max(a, -72) : a + 6
     const m1 = Math.min(b - 10, m0 + 8 * (w + 0.4))
     for (let s = m0 + w / 2, i = 0; s + w / 2 <= m1; s += w + 0.4, i++) {
-      const site = stand(s, far, w, 24, { roof: 5.2, main: true, index: i })
+      const site = stand(s, far, w, 24, { roof: 5.2, main: true, index: i, grow: -0.7 })
       if (site) o.main.push(site)
     }
     const last = o.main[o.main.length - 1]
@@ -137,7 +137,11 @@ export function layout(P) {
       const depth = last.d + 3
       const mid = (o.main[0].s + last.s) / 2
       const fair = put('fair', mid, far, last.e + depth, Math.min(150, (o.main.length + 1) * w), 44, { gap: 4 }) || put('fair', mid, far, last.e + depth, 70, 26, { gap: 4 })
-      if (fair) level(fair, 26)
+      if (fair) {
+        level(fair, 26)
+        const lot = put('cars', mid + 10, far, fair.e + fair.d + 4, 96, 50, { gap: 4 })
+        if (lot) level(lot, 30)
+      }
       for (const [ds, e] of [[74, 34], [90, 52], [60, 70], [-80, 60], [120, 40]]) {
         const wheel = put('wheel', last.s + ds, far, e, 46, 16, { gap: 4 })
         if (!wheel) continue
@@ -154,7 +158,7 @@ export function layout(P) {
     for (const side of [-1, 1]) {
       const until = P.lead + P.course * 0.86
       let i = 0
-      for (let s = line + 6 + (side > 0 ? 24 : 0); s + w / 2 < until; s += w + 1.6, i++) stand(s + w / 2, side, w, side > 0 ? 14 : 18, { roof: i < 4 ? 4.6 : 0, index: i, gap: 4.4 })
+      for (let s = line + 6 + (side > 0 ? 24 : 0); s + w / 2 < until; s += w + 1.6, i++) stand(s + w / 2, side, w, side > 0 ? 14 : 18, { roof: i < 4 ? 4.6 : 0, index: i, tone: side > 0 ? 0 : 1, gap: 4.4, grow: 0.1 })
       put('screen', P.end + 46, side, 5, 13, 6, { w2: 12.8, h2: 7.2, lift: 3, show: side > 0 ? 1 : 2 })
     }
     o.tower = put('tower', line + 13, 1, 11, 13, 13, { grow: 0.2, floors: 4 })
@@ -170,14 +174,15 @@ export function layout(P) {
   if (P.arena) {
     const w = 17
     for (const side of [1, -1]) {
+      // the screens take their places first
+      for (const ds of [0, 40, -40, 80, -80]) {
+        const s = P.arena.at + ds
+        if (put('screen', s, side, front(s, side, 14, 3.4), 16, 6, { w2: 14.4, h2: 8.1, lift: 5, show: side > 0 ? 0 : 1 })) break
+      }
       let i = 0
       for (let s = P.arena.from + 6; s < P.arena.to - 6; s += w + 1.4, i++) {
         const big = side > 0 ? i % 7 < 3 : i % 7 > 2 && i % 7 < 6
-        stand(s, side, w, big ? 20 : 14, { roof: big ? 4.6 : 0, index: i, arena: true, tone: i % 3 })
-      }
-      for (const ds of [0, 40, -40, 80, -80]) {
-        const s = P.arena.at + ds
-        if (put('screen', s, side, front(s, side, 14, 3.4), 15, 6, { w2: 14.4, h2: 8.1, lift: 5, show: side > 0 ? 0 : 1 })) break
+        stand(s, side, w, big ? 20 : 14, { roof: big ? 4.6 : 0, index: i, arena: true, tone: i % 3, grow: 0.1 })
       }
     }
   }
@@ -193,9 +198,10 @@ export function layout(P) {
     const calm = P.mood(c.apex) !== 'arena' && P.mood(c.apex) !== 'start'
     if (calm && i % 2 === 0) {
       const at = c.from + 8
-      for (let k = 0; k < 3; k++) stand(at + (k - 1) * 17.4, side, 16, 11, { index: k, tone: (i >> 1) % 3, corner: true, truss: true })
+      for (let k = 0; k < 3; k++) stand(at + (k - 1) * 17.4, side, 16, 11, { index: k, tone: (i >> 1) % 3, corner: true, grow: 0.1 })
     }
-    if (calm) want(c.from - 70, c.to + 24, side)
+    // people stand where cars brake, the rest of a wooded part belongs to the trees
+    if (calm && (c.drop > 11 || i % 3 === 0)) want(c.from - 44, c.from + Math.min(70, (c.to - c.from) * 0.7), side)
     if (c.drop > 11) {
       for (const [d, name] of [[50, 'b50'], [100, 'b100'], [150, 'b150']]) {
         const s = c.from - d
@@ -210,7 +216,6 @@ export function layout(P) {
   })
   if (P.fast) {
     want(P.fast.from, P.fast.from + P.fast.len, -pit)
-    want(P.fast.from + 30, P.fast.from + P.fast.len, pit)
     if (P.fast.len > 90) o.arch = P.fast.at + 10
   }
 
@@ -237,7 +242,7 @@ export function layout(P) {
   }
 
   // --- car parks behind everything else ------------------------------------------------------------------
-  let parks = 0
+  let parks = sites.filter(q => q.type === 'cars').length
   for (const e of [40, 52, 66, 84]) {
     for (let s = strip ? 60 : 160; s < length - 60 && parks < 3; s += 70) {
       for (const side of [-1, 1]) {

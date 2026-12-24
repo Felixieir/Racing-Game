@@ -6,14 +6,14 @@ import { cached } from '../core/texgen.js'
 import { GLOW_GLSL } from '../core/facade.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 
-const CW = 64
-const CH = 96
+const CW = 80
+const CH = 128
 const POSES = 8
 export const POSE = { sit: 0, clap: 1, stand: 2, cheer: 3, scarf: 4, photo: 5, cap: 6, umbrella: 7 }
 
 /**
- * Channels: red = light and shade, green = shirt, blue = skin, alpha = shape. What is neither
- * shirt nor skin becomes trousers and hair.
+ * Painted figures, 71 texels per metre. Channels: red = light and shade, green = shirt,
+ * blue = skin, alpha = shape. What is neither shirt nor skin becomes trousers and hair.
  */
 const atlas = () =>
   cached('motorsport:crowd', () => {
@@ -21,68 +21,99 @@ const atlas = () =>
     const shirt = v => [v, 255, 0]
     const skin = v => [v, 0, 255]
     const dark = v => [v, 0, 0]
-    const limb = (list, w, c) => r.line(list, w, c)
+    // a dark seam below every limb separates it from the body
+    const limb = (list, w, c) => {
+      r.line(list, w + 2.6, [70, c[1], c[2]])
+      r.line(list, w, c)
+    }
+    const oval = (x, y, rx, ry, c) => r.shape(x - rx - 1, y - ry - 1, x + rx + 1, y + ry + 1, c, (px, py) => (Math.hypot((px - x) / rx, (py - y) / ry) - 1) * Math.min(rx, ry))
+    const arm = (a, b, c) => {
+      limb([a, b], 7.4, shirt(180))
+      limb([b, c], 5.6, skin(190))
+      oval(c[0], c[1], 3.4, 3.6, skin(215))
+    }
     for (let i = 0; i < POSES; i++) {
-      const x = i * CW + 32
+      const x = i * CW + CW / 2
       const sits = i === POSE.sit || i === POSE.clap || i === POSE.cap
       // height of the shoulders in the picture, the lower edge is the floor
-      const y = sits ? 40 : i === POSE.umbrella ? 46 : 27
-      const hip = y + (sits ? 32 : 28)
+      const y = sits ? 58 : i === POSE.umbrella ? 60 : 29
+      const hip = y + 37
       if (sits) {
-        r.poly([[x - 15, hip - 4], [x + 15, hip - 4], [x + 18, hip + 10], [x - 18, hip + 10]], dark(150))
-        limb([[x - 11, hip + 6], [x - 11, 95]], 9, dark(105))
-        limb([[x + 11, hip + 6], [x + 11, 95]], 9, dark(105))
+        limb([[x - 7, hip + 1], [x - 10, hip + 7], [x - 9, 125]], 9.5, dark(150))
+        limb([[x + 7, hip + 1], [x + 10, hip + 7], [x + 9, 125]], 9.5, dark(140))
+        r.poly([[x - 12, hip - 4], [x + 12, hip - 4], [x + 15, hip + 9], [x - 15, hip + 9]], dark(190))
       } else {
-        limb([[x - 6, hip - 4], [x - 7, 95]], 10, dark(130))
-        limb([[x + 6, hip - 4], [x + 7, 95]], 10, dark(110))
+        limb([[x - 5.5, hip - 2], [x - 6.5, 95], [x - 7, 125]], 9.5, dark(170))
+        limb([[x + 5.5, hip - 2], [x + 6, 95], [x + 7.5, 125]], 9.5, dark(150))
+        r.rect(x - 11, 123, 8, 4, dark(60))
+        r.rect(x + 3.5, 123, 8, 4, dark(60))
       }
-      // torso with shaded sides
-      r.poly([[x - 14, y + 3], [x - 8, y - 3], [x + 8, y - 3], [x + 14, y + 3], [x + 12, hip], [x - 12, hip]], shirt(150))
-      r.poly([[x - 8, y - 2], [x + 7, y - 2], [x + 7, hip - 1], [x - 7, hip - 1]], shirt(205))
-      r.rect(x - 3, y - 7, 6, 8, skin(140))
+      r.rect(x - 3.4, y - 9, 6.8, 11, skin(150))
+      r.poly([[x - 15, y + 5], [x - 13, y + 1], [x - 4, y - 2], [x + 4, y - 2], [x + 13, y + 1], [x + 15, y + 5], [x + 11.5, hip], [x - 11.5, hip]], shirt(205))
+      if (i % 3 === 0) r.rect(x - 0.8, y, 1.6, 36, shirt(120))
+      else if (i % 3 === 1) r.rect(x - 7, y + 12, 14, 5, shirt(255))
+      const hy = y - 14
       if (i === POSE.clap) {
-        limb([[x - 13, y + 5], [x - 15, y + 19], [x - 2, y + 15]], 7, shirt(170))
-        limb([[x + 13, y + 5], [x + 15, y + 19], [x + 2, y + 15]], 7, shirt(140))
-        r.disc(x, y + 13, 4.5, skin(210))
+        arm([x - 14, y + 5], [x - 16, y + 22], [x - 3, y + 14])
+        arm([x + 14, y + 5], [x + 16, y + 22], [x + 3, y + 13])
       } else if (i === POSE.cheer) {
-        limb([[x - 13, y + 4], [x - 21, y - 9], [x - 17, y - 21]], 7, shirt(180))
-        limb([[x + 13, y + 4], [x + 21, y - 9], [x + 18, y - 21]], 7, shirt(150))
-        r.disc(x - 17, y - 23, 4, skin(220))
-        r.disc(x + 18, y - 23, 4, skin(200))
+        arm([x - 13, y + 4], [x - 23, y - 8], [x - 19, y - 24])
+        arm([x + 13, y + 4], [x + 22, y - 9], [x + 21, y - 25])
       } else if (i === POSE.scarf) {
-        limb([[x - 13, y + 4], [x - 24, y - 6], [x - 25, y - 15]], 7, shirt(180))
-        limb([[x + 13, y + 4], [x + 24, y - 6], [x + 25, y - 15]], 7, shirt(150))
-        r.rect(x - 29, y - 23, 58, 9, shirt(255))
-        for (let k = 0; k < 5; k++) r.rect(x - 25 + k * 12, y - 23, 5, 9, dark(255))
+        arm([x - 13, y + 4], [x - 26, y - 4], [x - 29, y - 18])
+        arm([x + 13, y + 4], [x + 26, y - 4], [x + 29, y - 18])
+        r.rect(x - 36, y - 27, 72, 9, shirt(255))
+        for (let k = 0; k < 6; k++) r.rect(x - 33 + k * 12, y - 27, 5, 9, dark(255))
       } else if (i === POSE.photo) {
-        limb([[x - 13, y + 5], [x - 14, y + 12], [x - 4, y - 5]], 7, shirt(170))
-        limb([[x + 13, y + 5], [x + 14, y + 12], [x + 5, y - 5]], 7, shirt(145))
-        r.rect(x - 7, y - 13, 13, 8, dark(60))
+        arm([x - 14, y + 5], [x - 16, y + 17], [x - 6, y - 7])
+        arm([x + 14, y + 5], [x + 16, y + 17], [x + 6, y - 7])
       } else if (i === POSE.umbrella) {
-        limb([[x + 12, y + 4], [x + 13, y - 8]], 6, shirt(160))
-        limb([[x + 11, y - 34], [x + 11, y + 2]], 2, dark(70))
+        arm([x - 14, y + 5], [x - 17, y + 21], [x - 13, hip - 1])
+        arm([x + 13, y + 4], [x + 17, y + 16], [x + 13, y + 2])
+        r.line([[x + 12, y - 42], [x + 13, y + 4]], 2, dark(110))
+      } else if (i === POSE.cap) {
+        arm([x - 14, y + 5], [x - 18, y + 21], [x - 9, hip + 3])
+        arm([x + 14, y + 5], [x + 18, y + 21], [x + 9, hip + 3])
       } else {
-        limb([[x - 13, y + 5], [x - 16, y + 18], [x - 11, hip - 2]], 7, shirt(165))
-        limb([[x + 13, y + 5], [x + 16, y + 18], [x + 11, hip - 2]], 7, shirt(140))
-        r.disc(x - 10, hip, 3.5, skin(190))
-        r.disc(x + 10, hip, 3.5, skin(170))
+        arm([x - 14, y + 5], [x - 18, y + 21], [x - 14, hip + 1])
+        arm([x + 14, y + 5], [x + 18, y + 21], [x + 13, hip + 2])
       }
-      const hy = y - 13
-      r.disc(x, hy, 7.4, skin(190))
-      r.disc(x + 1.5, hy - 1, 5, skin(228))
+      // head with ears, hair or cap
+      oval(x, hy + 1, 7.4, 8, dark(120))
+      oval(x, hy + 1.6, 5.9, 7.6, skin(215))
+      r.rect(x - 4, hy + 0.4, 3, 1.4, skin(120))
+      r.rect(x + 1, hy + 0.4, 3, 1.4, skin(120))
+      r.shape(x - 9, hy - 9, x + 9, hy + 1, dark(100 + (i % 3) * 50), (px, py) => Math.max((Math.hypot((px - x) / 6.9, (py - hy - 0.5) / 8.6) - 1) * 7, py - hy + 3 - Math.abs(px - x) * 0.32))
       if (i === POSE.cap || i === POSE.stand) {
-        r.shape(x - 9, hy - 9, x + 9, hy - 1, shirt(230), (px, py) => Math.max(Math.hypot(px - x, py - hy) - 8.2, py - hy + 2))
-        r.rect(x - 8, hy - 4, 16, 2.4, shirt(120))
-      } else r.shape(x - 9, hy - 9, x + 9, hy, dark(90 + i * 14), (px, py) => Math.max(Math.hypot(px - x, py - hy) - 8, py - hy + 2 + Math.abs(px - x) * -0.12))
+        r.shape(x - 9, hy - 10, x + 9, hy - 1, shirt(225), (px, py) => Math.max((Math.hypot((px - x) / 7.2, (py - hy) / 9) - 1) * 7, py - hy + 3.4))
+        r.rect(x - 7, hy - 4, 14, 2, shirt(110))
+      }
+      if (i === POSE.photo) r.rect(x - 6, hy - 2, 12, 7, dark(40))
       if (i === POSE.umbrella) {
-        r.shape(x - 32, 2, x + 32, 26, shirt(225), (px, py) => Math.max(Math.hypot((px - x) * 0.72, py - 25) - 22, py - 24))
-        for (const k of [-14, 14]) r.line([[x, 3], [x + k, 24]], 1.4, shirt(120))
+        r.shape(x - 28, 2, x + 40, 28, shirt(230), (px, py) => Math.max(Math.hypot((px - x - 6) * 0.7, py - 26) - 23, py - 25))
+        for (const k of [-15, 0, 15]) r.line([[x + 6, 3], [x + 6 + k, 25]], 1.2, shirt(130))
       }
     }
+    // round the bodies: darker towards their outline, a little cloth noise
+    const { width: W, height: H, data } = r
+    const soft = new Float32Array(W * H)
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        let sum = 0
+        for (const [dx, dy] of [[-5, 0], [5, 0], [-3, 0], [3, 0], [0, -4], [0, 4], [-3, -3], [3, -3]]) {
+          const q = x + dx
+          const v = y + dy
+          sum += q < 0 || q >= W || v < 0 ? 0 : v >= H ? 255 : data[(v * W + q) * 4 + 3]
+        }
+        soft[y * W + x] = sum / 2040
+      }
+    }
+    for (let i = 0; i < W * H; i++) data[i * 4] = Math.min(255, data[i * 4] * (0.5 + 0.55 * soft[i]) * (0.93 + ((i * 7919) % 101) * 0.0014))
     return r
   })
 
-const SHIRTS = [[0.62, 0.62, 0.6], [0.5, 0.012, 0.018], [0.02, 0.022, 0.026], [0.012, 0.05, 0.24], [0.62, 0.36, 0.015], [0.03, 0.2, 0.42], [0.55, 0.13, 0.01], [0.2, 0.21, 0.22], [0.02, 0.17, 0.08], [0.5, 0.42, 0.33], [0.42, 0.05, 0.16], [0.3, 0.44, 0.5]]
+// what people wear on a warm day, mostly plain colours
+const SHIRTS = [[0.52, 0.52, 0.5], [0.44, 0.45, 0.46], [0.02, 0.022, 0.026], [0.05, 0.055, 0.062], [0.018, 0.035, 0.1], [0.05, 0.1, 0.2], [0.16, 0.22, 0.3], [0.3, 0.02, 0.022], [0.2, 0.045, 0.035], [0.42, 0.29, 0.07], [0.4, 0.13, 0.03], [0.05, 0.1, 0.055], [0.1, 0.13, 0.07], [0.36, 0.3, 0.22], [0.27, 0.19, 0.12], [0.3, 0.12, 0.16], [0.2, 0.32, 0.36], [0.14, 0.145, 0.15]]
 export { SHIRTS }
 
 /** Instance store: position and height, then bytes for pose, seed and light, then the shirt. */
@@ -146,11 +177,12 @@ void main() {
   float size = iA.w * (pose > 1.5 && pose < 5.5 ? 1.0 : 0.94);
   vec2 q = position.xy;
   float lean = sin(uAxTime * 0.9 + seed * 1.7) * 0.05 * q.y;
-  vec3 w = iA.xyz + r * ((q.x) * size * 0.667 + lean) + vec3(0.0, q.y * size + hop, 0.0);
+  vec3 w = iA.xyz + r * ((q.x) * size * ${(CW / CH).toFixed(4)} * (0.92 + 0.16 * h1(seed + 23.0)) + lean) + vec3(0.0, q.y * size + hop, 0.0);
   vAxW = w;
   float flip = h1(seed + 5.0) > 0.5 ? -1.0 : 1.0;
   vUv = vec2((pose + 0.5 + q.x * flip * 0.98) / ${POSES}.0, q.y);
   vShirt = iC.rgb * iC.rgb;
+  vShirt = mix(vec3(dot(vShirt, vec3(0.3, 0.55, 0.15))), vShirt, 0.62 + 0.38 * h1(seed + 21.0)) * (0.62 + 0.6 * h1(seed + 17.0));
   float s = h1(seed + 9.0);
   vSkin = mix(vec3(0.46, 0.27, 0.18), vec3(0.13, 0.065, 0.04), s * s);
   float t = h1(seed + 11.0);
@@ -177,7 +209,7 @@ void main() {
   if (a < 0.3) discard;
   t.rgb /= max(t.a, 0.2);
   vec3 c = mix(mix(vCloth, vShirt, clamp(t.g, 0.0, 1.0)), vSkin, clamp(t.b, 0.0, 1.0));
-  c *= (0.35 + 0.8 * t.r) * (0.62 + 0.38 * smoothstep(0.0, 0.75, vUv.y)) * vLight;
+  c *= (0.16 + 1.0 * t.r) * (0.5 + 0.5 * smoothstep(0.0, 0.7, vUv.y)) * vLight;
   if (vFlash > 0.5) {
     vec2 q = vec2(fract(vUv.x * ${POSES}.0) - 0.5, (vUv.y - 0.72) * 1.5);
     c += vec3(5.0, 5.2, 5.6) * exp(-dot(q, q) * 26.0) / uAxGrade.x;
@@ -337,8 +369,8 @@ const carGeo = () =>
     const turn = M.ry(-Math.PI / 2)
     add(extrude([[-2.2, 0.32], [-2.24, 0.62], [-2.05, 0.8], [-0.95, 0.94], [2.02, 0.98], [2.2, 0.72], [2.16, 0.34]], 1.78, 0.1), PART.paint, turn)
     add(extrude([[-1.02, 0.92], [-0.28, 1.4], [1.1, 1.42], [1.86, 0.97]], 1.5, 0.12), PART.glass, turn)
-    add(box(1.34, 0.05, 1.32, 0.02, 1), PART.paint, M.t(0, 1.44, 0.4))
-    for (const x of [-0.78, 0.78]) for (const z of [-1.35, 1.4]) add(box(0.22, 0.62, 0.62, 0.16, 1), PART.dark, M.t(x, 0.31, z))
+    add(box(1.34, 0.05, 1.32), PART.paint, M.t(0, 1.44, 0.4))
+    for (const x of [-0.78, 0.78]) for (const z of [-1.35, 1.4]) add(box(0.22, 0.5, 0.62), PART.dark, M.t(x, 0.27, z))
     for (const x of [-0.62, 0.62]) {
       add(box(0.36, 0.14, 0.06), PART.front, M.t(x, 0.66, -2.2))
       add(box(0.36, 0.14, 0.06), PART.rear, M.t(x, 0.76, 2.17))

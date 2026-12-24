@@ -62,10 +62,9 @@ export const VOLTAR = {
 }
 
 const shift = (x, lines) => lines.map(l => l.map(p => [p[0] + x, p[1]]))
-const hex = (x, y, r) => Array.from({ length: 6 }, (_, i) => [x + Math.sin((i * Math.PI) / 3) * r, y + Math.cos((i * Math.PI) / 3) * r])
 const A = [[[0, 0], [0.4, 1], [0.8, 0]], [[0.14, 0.33], [0.66, 0.33]]]
 
-/** BASALT: hewn letters, the emblem shows three basalt columns from above. */
+/** BASALT: hewn letters, the emblem is a flight of basalt columns with slanted tops. */
 export const BASALT = {
   logo: [
     [[0, 0], [0, 1], [0.45, 1], [0.62, 0.86], [0.62, 0.66], [0.45, 0.53], [0, 0.53]],
@@ -78,5 +77,5 @@ export const BASALT = {
     [[5.59, 1], [5.59, 0]]
   ],
   v8: [[[0, 1], [0.36, 0], [0.72, 1]], ...shift(1, VOLTAR.eight)],
-  emblem: [hex(0, 0.021, 0.0205), hex(-0.0205, -0.0145, 0.0205), hex(0.0205, -0.0145, 0.0205)]
+  emblem: [0, 1, 2, 3].map(i => [[-0.044 + i * 0.023, -0.03], [-0.025 + i * 0.023, -0.03], [-0.025 + i * 0.023, -0.008 + i * 0.013], [-0.044 + i * 0.023, -0.016 + i * 0.013]])
 }

@@ -1,7 +1,7 @@
 // Where things stand in the canyon world. Everything is derived from the course: the gorge
 // follows its most winding stretch, the arch gets a long view, mesas stand where drivers look.
 import { clamp, lerp, makeRng, smooth, TAU } from '../core/math.js'
-import { closeRing } from './canyon-rock.js'
+import { closeRing, RIMS } from './canyon-rock.js'
 
 const plans = new WeakMap()
 export function plan(path) {
@@ -19,6 +19,9 @@ function noise1(x) {
   return lerp(h(i), h(i + 1), smooth(0, 1, x - i))
 }
 
+/** Azimuth of the sun in clear weather, relative to the start: decides which walls throw shade. */
+export const SUN_CLEAR = 122
+
 function layout(path) {
   const { half, length, closed } = path
   const rand = makeRng('canyon' + Math.round(length))
@@ -26,20 +29,55 @@ function layout(path) {
   const p = {}
   const q = {}
   const wrap = s => (closed ? ((s % length) + length) % length : clamp(s, 0, length))
-  /** Free width beside the course up to the middle between two of its legs. */
-  const room = (s, side, max = 120) => {
-    path.at(wrap(s), p)
-    for (let e = 12; e < max; e += 6) {
-      const d = half + e
-      if (path.project(p.x + p.rx * side * d, p.z + p.rz * side * d, q).distance < d - 3) return half + e - 5
+  /** Free width beside the course up to the middle between two of its legs, in steps of 12 m. */
+  const rooms = new Map()
+  const m = {}
+  const room = (s, side) => {
+    const k = Math.round(wrap(s) / 12) * side || side * 1e6
+    if (!rooms.has(k)) {
+      path.at(wrap(Math.round(wrap(s) / 12) * 12), m)
+      let e = 12
+      while (e < 120 && path.project(m.x + m.rx * side * (half + e), m.z + m.rz * side * (half + e), q).distance >= half + e - 3) e += 6
+      rooms.set(k, half + (e < 120 ? e - 5 : 120))
     }
-    return half + max
+    return rooms.get(k)
   }
   const start = s => (closed ? Math.min(wrap(s), length - wrap(s)) : wrap(s))
   const ramped = (a, b) => path.ramps.some(r => r.end + 190 > a && r.start - 60 < b)
   const blocks = path.obstacles.map(o => path.project(o.x, o.z, q).s)
-  const site = { datum, walls: [], arches: [], buttes: [], mesas: [], spires: [], pads: [], boards: [], jacks: [], gorge: null, bridge: null, station: null, pump: null, mast: null, wrap, start }
+  /** Rim at least h above the ground at height y: the same beds everywhere, on hills a higher one. */
+  const rimFor = (y, h) => RIMS.find(t => t >= y - datum + h - 2) ?? RIMS[RIMS.length - 1]
+  const site = { datum, walls: [], arches: [], buttes: [], mesas: [], spires: [], pads: [], boards: [], jacks: [], gorge: null, station: null, pump: null, wrap, start, rimFor }
   const taken = []
+  const used = path.ramps.map(r => [r.start - 60, r.end + 190])
+
+  /** One wall along the course. near: distance from the road edge, flare: funnel at both ends. */
+  const wall = (side, from, to, { rise, depth, near = 5.2, wave = 4.4, flare = 13, fade = 46, seed, swell = 3.2, pillar = 15 }) => {
+    path.at(wrap((from + to) / 2), p)
+    site.walls.push({
+      side,
+      from,
+      to,
+      depth,
+      rim: rimFor(p.y, rise),
+      seed,
+      swell,
+      pillar,
+      room: s => room(s, side),
+      gap: (s, n) => {
+        // wider on the inside of bends for the view ahead, funnel shaped at both ends
+        const c = -path.bend(wrap(s), 34) * side
+        return near + wave * n(s / 210 + side * 0.31, 0.27 + seed) + clamp((c - 0.005) * 850, 0, 11) + flare * (1 - smooth(0, fade, s - from)) ** 2 + flare * (1 - smooth(0, fade, to - s)) ** 2
+      },
+      bench: ring => (ring.s === undefined ? 0.6 : lerp(0.35, 1.5, smooth(0.36, 0.62, noise1(ring.s / 57 + side * 3.1 + seed)))),
+      lower: ring => (ring.s === undefined ? 0 : 0.9 * (1 - smooth(0, Math.min(60, (to - from) * 0.4), Math.min(ring.s - from, to - ring.s))))
+    })
+    for (let s = from - 14; s <= to + 14; s += 22) {
+      path.at(wrap(s), p)
+      const d = Math.min(depth, room(s, side) - half) * 0.55
+      taken.push({ x: p.x + p.rx * side * (half + near + d), z: p.z + p.rz * side * (half + near + d), r: d + 4 })
+    }
+  }
 
   // --- gorge ----------------------------------------------------------------------------------
   if (length > 900) {
@@ -62,37 +100,9 @@ function layout(path) {
     }
     if (best) {
       site.gorge = best
-      for (const side of [-1, 1]) {
-        const a = best.from + (side > 0 ? 14 : 0)
-        const b = best.to - (side > 0 ? 0 : 18)
-        const cache = new Map()
-        site.walls.push({
-          side,
-          from: a,
-          to: b,
-          depth: 62,
-          rim: 67.8,
-          seed: side > 0 ? 3 : 8,
-          swell: 3.2,
-          pillar: 15,
-          room: s => {
-            const k = Math.round(s / 12)
-            if (!cache.has(k)) cache.set(k, room(k * 12, side))
-            return cache.get(k)
-          },
-          gap: (s, n) => {
-            // wider on the inside of bends for the view ahead, funnel shaped at both ends
-            const c = -path.bend(wrap(s), 34) * side
-            return 5.2 + 4.4 * n(s / 210 + side * 0.31, 0.27) + clamp((c - 0.005) * 850, 0, 11) + 13 * (1 - smooth(0, 46, s - a)) ** 2 + 13 * (1 - smooth(0, 46, b - s)) ** 2
-          },
-          bench: ring => (ring.s === undefined ? 0.6 : lerp(0.35, 1.5, smooth(0.36, 0.62, noise1(ring.s / 57 + side * 3.1)))),
-          lower: ring => (ring.s === undefined ? 0 : 0.9 * (1 - smooth(0, 60, Math.min(ring.s - a, b - ring.s))))
-        })
-      }
-      for (let s = best.from - 20; s <= best.to + 20; s += 24) for (const side of [-1, 1]) {
-        path.at(wrap(s), p)
-        taken.push({ x: p.x + p.rx * side * (half + 34), z: p.z + p.rz * side * (half + 34), r: 34 })
-      }
+      used.push([best.from - 40, best.to + 40])
+      wall(-1, best.from, best.to - 18, { rise: 62, depth: 62, seed: 8 })
+      wall(1, best.from + 14, best.to, { rise: 62, depth: 62, seed: 3 })
     }
   }
   const inGorge = (s, soft = 0) => !!site.gorge && s > site.gorge.from - soft && s < site.gorge.to + soft
@@ -104,7 +114,7 @@ function layout(path) {
     for (let s = 90; s < length - 90; s += 10) {
       if (inGorge(s, 90) || ramped(s, s) || start(s) < 90) continue
       if (blocks.some(b => Math.abs(b - s) < 24)) continue
-      if (room(s, 1, 60) < half + 40 || room(s, -1, 60) < half + 40) continue
+      if (room(s, 1) < half + 40 || room(s, -1) < half + 40) continue
       path.at(s, p)
       let score = -Math.abs(path.bend(s, 40)) * 60
       for (const back of [50, 90, 140, 200, 270]) {
@@ -123,13 +133,14 @@ function layout(path) {
       const frame = { x: p.x, y: p.y, z: p.z, rx: p.rx, rz: p.rz, fx: p.fx, fz: p.fz }
       const arch = { s: best.s, frame, w: half + 9, h: 20, left: half + 33, right: half + 26, tall: 36, depth: 13, seed: 4 }
       site.arches.push(arch)
+      used.push([best.s - 40, best.s + 40])
       // broken remains of the same fin continue on both sides
       for (const side of [-1, 1]) {
         const len = side < 0 ? 30 : 20
         const e = (side < 0 ? arch.left : arch.right) + len + (side < 0 ? -3 : 5)
         const x = p.x + p.rx * side * e
         const z = p.z + p.rz * side * e
-        if (path.project(x, z, q).distance > half + 20) site.buttes.push({ x, z, r: side < 0 ? 11 : 9, stretch: len / 10, turn: Math.atan2(p.rz, p.rx) + 0.06, rim: side < 0 ? 37.6 : 22, seed: 21 + side, rough: 0.3, swell: 1.9, pillar: 9 })
+        if (path.project(x, z, q).distance > half + 20) site.buttes.push({ x, z, r: side < 0 ? 11 : 9, stretch: len / 10, turn: Math.atan2(p.rz, p.rx) + 0.06, rim: rimFor(p.y, side < 0 ? 36 : 21), seed: 21 + side, rough: 0.3, swell: 1.9, pillar: 9 })
         for (const k of [0.25, 0.7, 1.1]) taken.push({ x: p.x + p.rx * side * e * k, z: p.z + p.rz * side * e * k, r: 20 })
       }
     }
@@ -143,7 +154,7 @@ function layout(path) {
     for (let s = 110; s < length - 60; s += 14) {
       if (inGorge(s, 75) || ramped(s - 40, s + 40) || start(s) < 110 || landmarks.some(a => apart(a, s) < 95)) continue
       for (const side of [1, -1]) {
-        if (room(s, side, 90) < half + 60) continue
+        if (room(s, side) < half + 60) continue
         const score = -Math.abs(path.bend(s, 70)) * 240 - Math.max(0, path.bend(s, 60) * side) * 60 + (side > 0 ? 0.2 : 0) + (Math.min(260, ...landmarks.map(a => apart(a, s))) / 260) * 0.8
         if (!best || score > best.score) best = { score, s, side }
       }
@@ -157,20 +168,73 @@ function layout(path) {
       site.station = { s, side, x, z, y: p.y, turn: Math.atan2(-side * p.rx, -side * p.rz) }
       site.pads.push({ x, z, r: 25, y: p.y + 0.02 })
       taken.push({ x, z, r: 31 })
+      used.push([s - 75, s + 70])
       // wind pump at the edge of the yard
-      const w = { x: x + p.fx * 33 + p.rx * side * 12, z: z + p.fz * 33 + p.rz * side * 12, r: 8 }
+      const w = { x: x + p.fx * 38 + p.rx * side * 14, z: z + p.fz * 38 + p.rz * side * 14, r: 8 }
       if (clear(w.x, w.z, 8)) {
         site.pump = w
         taken.push(w)
       }
     }
   }
-  const pads = site.pads
+
+  // --- more rock close to the road: one cutting through a ridge, then cliffs on one side ------------
+  const free = () => {
+    const out = []
+    let at = closed ? 75 : 60
+    for (const [a, b] of used.slice().sort((a, b) => a[0] - b[0])) {
+      if (a > at) out.push([at, a])
+      at = Math.max(at, b)
+    }
+    const end = length - (closed ? 130 : 50)
+    if (end > at) out.push([at, end])
+    return out.sort((a, b) => b[1] - b[0] - a[1] + a[0])
+  }
+  path.at(0, p)
+  const [sunX, sunZ] = [Math.cos((SUN_CLEAR * Math.PI) / 180), Math.sin((SUN_CLEAR * Math.PI) / 180)]
+  const sun = [p.fx * sunX + p.rx * sunZ, p.fz * sunX + p.rz * sunZ]
+  const cliffs = Math.round(length / 400)
+  for (let k = 0; k < cliffs + 1; k++) {
+    const [a, b] = free()[0] || [0, 0]
+    if (b - a < 110) break
+    const cut = k === 0 && b - a > 200
+    const len = cut ? 92 : clamp((b - a) * 0.42, 80, 190)
+    let best = null
+    for (let s = a + 10; s + len < b - 10; s += 14) {
+      for (const side of cut ? [0] : [1, -1]) {
+        let tight = 120
+        let shade = 0
+        let bend = 0
+        for (let t = s; t <= s + len; t += len / 4) {
+          path.at(wrap(t), p)
+          if (side) shade += ((sun[0] * p.rx + sun[1] * p.rz) * side) / 5
+          bend += path.bend(wrap(t), 40) / 5
+          tight = Math.min(tight, side ? room(t, side) : Math.min(room(t, 1), room(t, -1)))
+        }
+        if (tight < half + 24) continue
+        // cliffs prefer the outside of bends and the side that throws its shadow over the road
+        const centre = Math.abs(s + len / 2 - (a + b) / 2) / (b - a)
+        const score = cut ? -Math.abs(bend) * 60 - centre * 3 : bend * side * 70 + shade * 0.5 - Math.max(0, -bend * side - 0.004) * 160 - centre
+        if (!best || score > best.score) best = { score, s, side }
+      }
+    }
+    if (!best) {
+      used.push([a, b])
+      continue
+    }
+    const { s, side } = best
+    used.push([s - 24, s + len + 24])
+    const rise = [22, 37, 20, 41, 30][k % 5]
+    if (cut) for (const sg of [-1, 1]) wall(sg, s + (sg > 0 ? 8 : 0), s + len - (sg > 0 ? 0 : 10), { rise, depth: 30, near: 3.9, wave: 2.4, flare: 6, fade: 24, seed: 40 + sg, swell: 2, pillar: 10 })
+    else wall(side, s, s + len, { rise, depth: 26 + rise * 0.4, near: 4.6, wave: 5, flare: 9, fade: 34, seed: 44 + k * 3, swell: 2.7, pillar: 12 })
+  }
+
+  site.open = free()
 
   // --- billboards and oil pumps in the open ---------------------------------------------------------
   const spots = (count, step, lo, hi, r, accept) => {
     const list = []
-    for (let i = 0; i < 200 && list.length < count; i++) {
+    for (let i = 0; i < 240 && list.length < count; i++) {
       const s = 60 + rand() * (length - 120)
       const side = rand() > 0.5 ? 1 : -1
       if (inGorge(s, 60) || ramped(s, s) || start(s) < 70 || list.some(t => apart(t.s, s) < step) || !accept(s, side)) continue
@@ -198,7 +262,7 @@ function layout(path) {
     }
     if (pole.d > 110) {
       const r = clamp(pole.d * 0.2, 24, 52)
-      site.buttes.push({ x: pole.x, z: pole.z, r, stretch: 1.7, turn: rand() * 3, rim: 82.8, seed: 5, rough: 0.4, swell: r * 0.09, pillar: 17, lumps: 2, hero: true })
+      site.buttes.push({ x: pole.x, z: pole.z, r, stretch: 1.7, turn: rand() * 3, rim: rimFor(datum, 80), seed: 5, rough: 0.4, swell: r * 0.09, pillar: 17, lumps: 2, hero: true })
       taken.push({ x: pole.x, z: pole.z, r: r * 2 + 30 })
     }
   }
@@ -210,6 +274,7 @@ function layout(path) {
     const side = rand() > 0.5 ? 1 : -1
     if (inGorge(s, 50) || start(s) < 50 || ramped(s, s)) continue
     path.at(s, p)
+    const { y } = p
     if (rand() < 0.66) {
       const r = 6 + rand() ** 2 * 17
       const stretch = 1.2 + rand() * 1.5
@@ -217,7 +282,7 @@ function layout(path) {
       const x = p.x + p.rx * side * e
       const z = p.z + p.rz * side * e
       if (!clear(x, z, r * stretch)) continue
-      site.buttes.push({ x, z, r, stretch, turn: rand() * 3.1, rim: r > 14 ? 37.6 : r > 9 ? 22 : 4.7 + (rand() > 0.5 ? 17.3 : 0), seed: 30 + i, rough: 0.45, swell: r * 0.13, pillar: 7 + r * 0.3 })
+      site.buttes.push({ x, z, r, stretch, turn: rand() * 3.1, rim: rimFor(y, r > 14 ? 36 : r > 9 || rand() > 0.5 ? 21 : 4), seed: 30 + i, rough: 0.45, swell: r * 0.13, pillar: 7 + r * 0.3 })
       taken.push({ x, z, r: r * stretch + 4 })
     } else {
       const e = half + 20 + rand() * 40
@@ -273,8 +338,7 @@ function layout(path) {
     const tower = r < 70
     site.mesas.push({ x, z, r, stretch: tower ? 1 + rand() * 0.5 : 1.2 + rand() * 1.3, turn: rand() * 3.1, rim: back ? 149 : tower ? 121 : rand() > 0.5 ? 112 : 82.8, seed: 60 + k, rough: tower ? 0.35 : 0.5 })
   }
-  site.inGorge = inGorge
-  site.padded = (x, z) => pads.some(a => Math.hypot(x - a.x, z - a.z) < a.r + 6)
+  site.ramped = ramped
   return site
 }
 

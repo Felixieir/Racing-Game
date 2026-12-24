@@ -93,6 +93,35 @@ export const sportRims = ({ beam, around, pierced, coarse }) => ({
   }
 })
 /**
+ * Line at height y around one end of the body as n + 1 even points { p, n } on the right half,
+ * from the centre outwards. end: 1 rear, -1 front, keep(x, z): limits of the line.
+ */
+export function contour(surf, y, end, keep, n = 16) {
+  const hits = []
+  for (let i = 0; i < surf.ni; i += 3) {
+    for (let e = 0; e < 3; e++) {
+      const [a, b] = [surf.idx[i + e] * 3, surf.idx[i + ((e + 1) % 3)] * 3]
+      if (a > b || surf.pos[a + 1] < y === surf.pos[b + 1] < y) continue
+      const t = (y - surf.pos[a + 1]) / (surf.pos[b + 1] - surf.pos[a + 1])
+      const mix = l => [0, 1, 2].map(k => lerp(l[a + k], l[b + k], t))
+      const p = mix(surf.pos)
+      if (p[0] > -0.001 && p[2] * end > 0 && keep(p[0], p[2])) hits.push({ p, n: V.norm(mix(surf.nor)), a: Math.atan2(p[0], p[2] * end - 1) })
+    }
+  }
+  hits.sort((p, q) => p.a - q.a)
+  const run = [0]
+  for (let i = 1; i < hits.length; i++) run.push(run[i - 1] + V.len(V.sub(hits[i].p, hits[i - 1].p)))
+  const out = []
+  for (let i = 0, k = 0; i <= n && hits.length > 1; i++) {
+    const s = (run[run.length - 1] * i) / n
+    while (k < run.length - 2 && run[k + 1] < s) k++
+    const t = clamp((s - run[k]) / (run[k + 1] - run[k] || 1), 0, 1)
+    out.push({ p: V.mix(hits[k].p, hits[k + 1].p, t), n: V.norm(V.mix(hits[k].n, hits[k + 1].n, t)) })
+  }
+  return out
+}
+
+/**
  * Mid mounted V engine under a rear window: tub, heads, plenum with runners, brace and silencer.
  * h: kit of `extra`, z: [front, rear], y: height of the crankcase, half(z): half width of the
  * opening, rim(z): height of its edge, heads / plenum: styles.

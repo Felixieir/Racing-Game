@@ -22,6 +22,9 @@ const DEFAULTS = {
   curbColors: [[0.62, 0.03, 0.03], [0.7, 0.7, 0.68]],
   start: true,
   grid: true,
+  half: 0, // own half width for paved areas beside the course, 0 = the course itself
+  bands: null, // their lateral stations in metres, one list per strip: [[-36, -9], [9, 36]]
+  range: null, // [from, to] limits the surface to a section
   marks: null, // paint and rubber of one world: { glsl, uniforms }, glsl defines void roadMarks(...), see ROAD_MARKS below
   zebra: null, // pedestrian crossings: [[course position, length], ...]
   mirror: null // reflections of a lit street: { glsl, uniforms, defines, at(s) => [led r, g, b, lamp warmth, share of the underpass] }
@@ -51,10 +54,13 @@ export function racingLine(path, stations) {
 export function createRoad(ctx, path, style = {}, visibility = null) {
   const { THREE } = ctx
   const o = { ...DEFAULTS, ...style }
-  const { half } = path
-  const stations = path.stations(2)
+  const half = o.half || path.half
+  const [from, to] = o.range || [0, 0]
+  const stations = o.range ? [from, ...path.stations(2).filter(s => s > from + 0.01 && s < to - 0.01), to] : path.stations(2)
   const line = racingLine(path, stations)
-  const lat = [-1, -1 + 1.4 / half, -0.5, 0, 0.5, 1 - 1.4 / half, 1].map(a => a * half)
+  const bands = o.bands || [[-1, -1 + 1.4 / half, -0.5, 0, 0.5, 1 - 1.4 / half, 1].map(a => a * half)]
+  const lat = bands.flat()
+  const seams = new Set(bands.map((b, i) => bands.slice(0, i + 1).flat().length - 1))
   const m = lat.length
   const n = stations.length
   const position = new Float32Array(n * m * 3)
@@ -68,10 +74,11 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
   for (let i = 0; i < n; i++) {
     const s = stations[i]
     // the last station of a loop reuses the first sample but keeps its own arc length
-    path.at(path.closed && i === n - 1 ? 0 : s, p)
+    const last = path.closed && !o.range && i === n - 1
+    path.at(last ? 0 : s, p)
     let slope = p.slope
     for (const r of path.ramps) if (s >= r.start && s < r.end) slope += r.height / (r.end - r.start)
-    const y = p.y + (path.closed && i === n - 1 ? 0 : path.rampAt(s))
+    const y = p.y + (last ? 0 : path.rampAt(s))
     const l = Math.hypot(1, slope)
     const curve = Math.abs(path.bend(s, 30))
     const street = o.mirror?.at(s)
@@ -95,6 +102,7 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
       const gap = path.ramps.some(r => stations[i] < r.end && stations[i + 1] >= r.end - 1e-9 && stations[i + 1] - stations[i] < 1e-3)
       if (gap) continue
       for (let k = 0; k < m - 1; k++) {
+        if (seams.has(k)) continue
         const a = i * m + k
         index.push(a, a + 1, a + m + 1, a, a + m + 1, a + m)
       }

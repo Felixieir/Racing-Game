@@ -142,6 +142,7 @@ export function telegraph(kit, path, { side, lateral, floor, skip, spacing = 43,
     const a = tops[i]
     const b = tops[(i + 1) % count]
     if (!a || !b || (!path.closed && i === count - 1) || Math.hypot(a.x - b.x, a.z - b.z) > spacing * 1.7) continue
+    if ([0.25, 0.5, 0.75].some(t => skip(-1, lerp(a.x, b.x, t), lerp(a.z, b.z, t)))) continue
     const n = detail > 0.9 ? 7 : 5
     a.ends.forEach((e, k) => {
       const f = b.ends[k]
@@ -368,10 +369,14 @@ export function pickup(kit, m, color) {
   }
 }
 
-/**
- * Filling station with diner. m: frame on its level pad, +z points to the road. Returns lamps
- * [{ x, y, z, color, radius, power }] in the world for halos and light on the ground.
- */
+/** Lamps of the filling station in the world, for halos and light on the ground. */
+export const stationLamps = m =>
+  [[-5, 4.2, 3.6, 5, 60, [1, 0.8, 0.52]], [5, 3, -2.4, 4, 34, [1, 0.7, 0.42]], [-16, 8.4, 9, 7, 40, [1, 0.3, 0.16]]].map(([x, y, z, radius, power, color]) => {
+    const [px, py, pz] = at(m, [x, y, z])
+    return { x: px, y: py, z: pz, radius, power, color }
+  })
+
+/** Filling station with diner. m: frame on its level pad, +z points to the road. */
 export function station(kit, m, signs) {
   const glass = { color: [0.2, 0.24, 0.25], rough: 0.06, metal: 0.2, surf: SURF.glass, glow: GLOW.lamps, alpha: 0.9 }
   const neon = (c, a = 0.5) => ({ color: c, surf: SURF.lamp, glow: GLOW.neon, alpha: a })
@@ -414,10 +419,7 @@ export function station(kit, m, signs) {
     add(lathe([[0, 0.05], [0.1, 0.2], [0.24, 0.25], [0.4, 0.2], [0.48, 0]], 12), { color: [1, 0.86, 0.62], surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.25 }, x, 1.8, 3.6, M.rz(Math.PI / 2))
     add(tube([[0.36, 1.2, 0.1], [0.62, 0.75, 0.2], [0.5, 0.4, 0.15], [0.38, 0.95, 0.24]], 0.025, 5), DARK, x, 0, 3.6)
   }
-  const lamps = []
-  for (const x of [-9, -5, -1]) {
-    add(block(1.7, 0.07, 0.5, { bottom: true }), { color: [1, 0.86, 0.62], surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.9 }, x, 4.45, 3.6)
-  }
+  for (const x of [-9, -5, -1]) add(block(1.7, 0.07, 0.5, { bottom: true }), { color: [1, 0.86, 0.62], surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.9 }, x, 4.45, 3.6)
   // --- sign by the road
   for (const x of [-1.5, 1.5]) add(tube([[0, -0.4, 0], [0, 10.6, 0]], 0.13, 8), { color: [0.6, 0.56, 0.48], rough: 0.5 }, -16 + x, 0, 9)
   const tower = M.mul(m, M.t(-16, 0, 9), M.ry(Math.PI / 2))
@@ -437,11 +439,6 @@ export function station(kit, m, signs) {
   for (const x of [15.4, 17.4]) add(block(0.3, 0.6, 0.9), CONCRETE, x, 0.3, -8.6)
   pickup(kit, M.mul(m, M.t(3.2, 0.08, 0.8), M.ry(0.25)), [0.1, 0.27, 0.27])
   pickup(kit, M.mul(m, M.t(17.2, 0, 3.4), M.ry(2.2)), [0.3, 0.12, 0.06])
-  for (const [x, y, z, radius, power, color] of [[-5, 4.2, 3.6, 5, 60, [1, 0.8, 0.52]], [5, 3, -2.4, 4, 34, [1, 0.7, 0.42]], [-16, 8.4, 9, 7, 40, [1, 0.3, 0.16]]]) {
-    const [px, py, pz] = at(m, [x, y, z])
-    lamps.push({ x: px, y: py, z: pz, radius, power, color })
-  }
-  return lamps
 }
 
 /** Slender lattice mast with a blinking light. */

@@ -10,6 +10,7 @@ export default {
   name: 'VICO R',
   class: 'compact',
   lean: true,
+  loose: [1, 1, 1.2, 1.15],
   length: 3.88,
   width: 1.74,
   height: 1.41,

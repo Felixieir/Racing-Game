@@ -21,7 +21,7 @@ Object.assign(PAINT, {
       for (let x = 0; x < S; x++) {
         const u = (x / S) * ribs
         const k = Math.abs(u - Math.floor(u) - 0.5) * 2 // 0 on the crest
-        const c = mixc([0.47, 0.53, 0.33], [0.15, 0.19, 0.11], smooth(0.2, 1, k))
+        const c = mixc([0.5, 0.505, 0.375], [0.185, 0.2, 0.135], smooth(0.2, 1, k))
         const o = (y * S + x) * 3
         const v = 0.86 + rand() * 0.28
         s.rgb[o] = c[0] * v
@@ -40,35 +40,36 @@ Object.assign(PAINT, {
     const mid = S / 2
     for (let i = 0; i <= 40; i++) {
       const q = (i / 40) * 2 - 1
-      const c = mixc([0.36, 0.42, 0.26], [0.62, 0.62, 0.4], Math.abs(q) ** 2)
+      const c = mixc([0.4, 0.42, 0.3], [0.66, 0.63, 0.45], Math.abs(q) ** 2)
       s.stroke(0, mid + q * S * 0.2, lerp(S - 6, S * 0.4, Math.abs(q) ** 1.7), mid + q * S * 0.02, 6, 2, c)
     }
   },
-  /** Silver green bush on many pale twigs. */
+  /** Grey desert shrub: more pale twigs than leaves. */
   sage(s, rand) {
     const S = s.size
-    for (let i = 0; i < 64; i++) {
-      let x = S / 2 + (rand() - 0.5) * 44
+    for (let i = 0; i < 46; i++) {
+      let x = S / 2 + (rand() - 0.5) * 30
       let y = S
-      let a = -Math.PI / 2 + (rand() - 0.5) * 2.3
-      let w = 3.2
-      const lean = (rand() - 0.5) * 0.35
-      for (let k = 0; k < 7; k++) {
-        const l = S * 0.115 * (0.6 + rand() * 0.7)
+      let a = -Math.PI / 2 + (rand() - 0.5) * 2.1
+      let w = 3
+      const lean = (rand() - 0.5) * 0.4
+      const wood = mixc([0.34, 0.28, 0.22], [0.62, 0.54, 0.44], rand())
+      for (let k = 0; k < 6; k++) {
+        const l = S * 0.135 * (0.55 + rand() * 0.75)
         const nx = x + Math.cos(a) * l
         const ny = y + Math.sin(a) * l
-        s.stroke(x, y, nx, ny, w, w * 0.75, [0.42, 0.36, 0.28])
+        s.stroke(x, y, nx, ny, w, w * 0.72, wood)
         if (k > 1) {
-          for (let q = 0; q < 9; q++) {
+          for (let q = 0; q < 6; q++) {
             const t = rand()
-            const c = mixc([0.31, 0.35, 0.26], [0.63, 0.66, 0.53], sat(rand() * 0.7 + (S - ny) / S * 0.4))
-            s.leaf(lerp(x, nx, t), lerp(y, ny, t), a + (rand() - 0.5) * 2.4, 6 + rand() * 6, 3.4, c)
+            const c = mixc([0.36, 0.34, 0.28], [0.69, 0.66, 0.57], sat(rand() * 0.8 + ((S - ny) / S) * 0.35))
+            s.leaf(lerp(x, nx, t), lerp(y, ny, t), a + (rand() - 0.5) * 2, 5 + rand() * 6, 2.6, c)
           }
         }
         x = nx
         y = ny
-        w *= 0.76
-        a += lean + (rand() - 0.5) * 0.7
+        w *= 0.74
+        a += lean + (rand() - 0.5) * 0.75
       }
     }
   },
@@ -124,7 +125,7 @@ Object.assign(PAINT, {
       const a = rand() * TAU
       const l = S * (0.28 + rand() * 0.19)
       const k = i / 130
-      const c = mixc([0.3, 0.33, 0.2], [0.62, 0.65, 0.42], sat(k * 0.7 + rand() * 0.4))
+      const c = mixc([0.35, 0.335, 0.235], [0.64, 0.62, 0.46], sat(k * 0.7 + rand() * 0.4))
       s.stroke(S / 2 + Math.cos(a) * 6, S / 2 + Math.sin(a) * 6, S / 2 + Math.cos(a) * l, S / 2 + Math.sin(a) * l, 7, 1.2, tone(c, 0.72 + k * 0.4))
     }
   }
@@ -282,18 +283,26 @@ Object.assign(PLANTS, {
       return p
     }
   },
+  /** Several leaning fans of different size, so no two sides look alike. */
   sagebrush: {
     cells: ['sage'],
     aspect: 1,
     build(rand) {
       const p = new Plant()
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * Math.PI + rand() * 0.3
-        const c = Math.cos(a) * 0.5
-        const s = Math.sin(a) * 0.5
-        const q = [[-c, -0.04, -s], [c, -0.04, s], [c, 0.9, s], [-c, 0.9, -s]]
-        const uv = [[0, 0], [1, 0], [1, 1], [0, 1]]
-        p.quad(...q.map((v, i) => p.v(v, [v[0], 0.7 + v[1] * 0.5, v[2]], uvOf('sage', ...uv[i]), 0.35 + v[1] * 0.7, v[1] * 0.25)))
+      const uv = [[0, 0], [1, 0], [1, 1], [0, 1]]
+      for (let k = 0; k < 6; k++) {
+        const a = k * 2.4 + rand()
+        const d = k ? 0.1 + rand() * 0.16 : 0
+        const [ox, oz] = [Math.cos(a) * d, Math.sin(a) * d]
+        const w = (k ? 0.26 : 0.4) + rand() * 0.1
+        const h = k ? 0.34 + rand() * 0.36 : 0.86
+        for (const turn of [0.2, 1.75]) {
+          const b = a + turn
+          const [c, s] = [Math.cos(b) * w, Math.sin(b) * w]
+          const [lx, lz] = [ox * 0.9 + (rand() - 0.5) * 0.1, oz * 0.9 + (rand() - 0.5) * 0.1]
+          const q = [[ox - c, -0.03, oz - s], [ox + c, -0.03, oz + s], [ox + c + lx, h, oz + s + lz], [ox - c + lx, h, oz - s + lz]]
+          p.quad(...q.map((v, i) => p.v(v, [v[0], 0.6 + v[1] * 0.5, v[2]], uvOf('sage', ...uv[i]), 0.4 + v[1] * 0.75, v[1] * 0.25)))
+        }
       }
       return p
     }
@@ -385,7 +394,7 @@ export function plantDesert(ctx, { path, land, floor, light, open, shadows, avoi
     else if (k < 0.62) put(x, z, 5, 5 + rand() * 2.5)
     else for (let i = 0; i < 3; i++) put(x + (rand() - 0.5) * 4, z + (rand() - 0.5) * 4, k < 0.8 ? SAGE : BARREL, k < 0.8 ? 1 + rand() : 0.5 + rand() * 0.6)
   }
-  const plants = createPlants(ctx, items, KINDS, { cells: ['cactus', 'bark', 'spikes', 'sage'], shadows, radius: 60, tint: [1.12, 1.08, 1.02] })
+  const plants = createPlants(ctx, items, KINDS, { cells: ['cactus', 'bark', 'spikes', 'sage'], shadows, radius: 60, tint: [1.15, 1, 1.12] })
   createShade(ctx, land, plants.set, { strength: 0.6, shape: (kind, t) => (kind < 3 ? 0.055 : kind === 3 ? 0.05 + 0.16 * smooth(0.35, 0.7, t) : kind === SAGE ? 0.42 * (1 - t * 0.7) : kind === BARREL ? 0.36 : 0.05 + 0.08 * t) })
   timing.plants = plants.count
 
@@ -408,7 +417,7 @@ export function plantDesert(ctx, { path, land, floor, light, open, shadows, avoi
             const z = g.z + g.rz * side * q + g.fz * j
             const [a, b, c, d] = [r(), r(), r(), r()]
             const patch = smooth(0.38, 0.6, n(x / 90 + 0.1, z / 90 + 0.7))
-            if (a > lerp(0.1, 0.72, patch) * smooth(1.2, 3.6, e + b * 1.5)) continue
+            if (a > lerp(0.2, 0.8, patch) * smooth(1.2, 3.6, e + b * 1.5)) continue
             const y = floor(x, z, f)
             if (f.d < half + 1.5 || !open(x, z) || !free(x, z, 0)) continue
             light(x, z, v)
@@ -418,7 +427,7 @@ export function plantDesert(ctx, { path, land, floor, light, open, shadows, avoi
         if (++k % 14 === 0) yield
       }
       yield
-      tufts = createTufts(ctx, herbs, [{ name: 'straw', seed: 1, keep: 0.72 }, { name: 'straw', seed: 2, keep: 0.72 }, { name: 'brush', seed: 1, keep: 0.8 }, { name: 'yucca', seed: 1, keep: 0.95 }].map(e => e), { ground: [0.45, 0.24, 0.13], radius: 44, capacity: 1300 })
+      tufts = createTufts(ctx, herbs, [{ name: 'straw', seed: 1, keep: 0.72 }, { name: 'straw', seed: 2, keep: 0.72 }, { name: 'brush', seed: 1, keep: 0.8 }, { name: 'yucca', seed: 1, keep: 0.95 }], { ground: [0.45, 0.24, 0.13], radius: 44, capacity: 1300 })
       timing.tufts = tufts.count
     }
     ctx.job(sow(), 2)

@@ -123,7 +123,7 @@ function driver(style, reach, lod = 0) {
 export function steeringWheel(style, lod = 0) {
   const parts = []
   const low = style.lean && lod > 0
-  const n = lod ? 18 : 36
+  const n = low ? 12 : lod ? 18 : 36
   const R = 0.172
   const rim = []
   for (let i = 0; i < n; i++) {
@@ -139,7 +139,7 @@ export function steeringWheel(style, lod = 0) {
     [-R, 0.012],
     [0, -R * 0.84]
   ]) {
-    parts.push([tube([[x * 0.2, y * 0.3 - 0.005, -0.014], [x * 0.97, y, 0]], 0.017, 6, { flat: 0.45 }), dark])
+    parts.push([tube([[x * 0.2, y * 0.3 - 0.005, -0.014], [x * 0.97, y, 0]], 0.017, low ? 4 : 6, { flat: 0.45 }), dark])
   }
   parts.push([box(0.1, 0.085, 0.04, 0.016, low ? 1 : 2), { color: [0.045, 0.045, 0.048], rough: 0.6, metal: 0, pattern: PAT.leather }, M.t(0, -0.004, -0.008)])
   const r = low ? 0 : 0.002

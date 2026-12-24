@@ -1,7 +1,7 @@
 // Bolt on parts shared by the designs: emblems, logotypes, start numbers, hatch spoilers
 // and wheel arch flares. Pure geometry in vehicle space (front -z, right +x, up +y).
 import { lerp, sat, smooth } from '../core/math.js'
-import { append, computeNormals, extrude, Geo, grid, lathe, M, split, V } from '../core/geo.js'
+import { append, computeNormals, extrude, Geo, grid, lathe, M, split, triangulate, V } from '../core/geo.js'
 import { glyphDistance, glyphWidth } from '../core/font.js'
 
 const FLAT = M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0])
@@ -127,6 +127,44 @@ export function drape(flat, surf, { view, at, turn = 0, lift = 0.0015 }) {
     }
   }
   return g
+}
+
+/** Mean width of a long shape. */
+export function widthOf(poly) {
+  let [area, edge] = [0, 0]
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    area += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]
+    edge += Math.hypot(poly[i][0] - poly[j][0], poly[i][1] - poly[j][1])
+  }
+  return Math.abs(area) / edge
+}
+
+/**
+ * Polygon of a decal or opening (coordinates of that view, right side) laid over the body as a
+ * thin sheet. For narrow shapes on the far levels, where a clean cut would need too many faces.
+ */
+export function patch(poly, surf, view, { lift = 0.008, step = 0.15 } = {}) {
+  const [a, b] = { side: [-1, 1], top: [1, -1], front: [-1, 1], rear: [1, 1] }[view]
+  const pts = poly.map(p => [p[0] * a, p[1] * b])
+  const mid = [0, 1].map(k => pts.reduce((s, p) => s + p[k], 0) / pts.length)
+  const flat = new Geo()
+  // halving the longest edge keeps neighbours in line
+  const face = (p, q, r) => {
+    const l = [[p, q, r], [q, r, p], [r, p, q]].map(t => [Math.hypot(t[0][0] - t[1][0], t[0][1] - t[1][1]), t]).sort((x, y) => y[0] - x[0])[0]
+    if (l[0] <= step) return flat.tri(...[p, q, r].map(v => flat.v(v[0] - mid[0], v[1] - mid[1], 0, 0, 0, 1, v[0], v[1])))
+    const [u, v, w] = l[1]
+    const m = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2]
+    face(u, m, w)
+    face(m, v, w)
+  }
+  const t = triangulate(pts)
+  for (let i = 0; i < t.length; i += 3) {
+    const [p, q, r] = [pts[t[i]], pts[t[i + 1]], pts[t[i + 2]]]
+    if ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) > 0) face(p, q, r)
+    else face(p, r, q)
+  }
+  const at = { side: [0.8, mid[1], -mid[0]], top: [mid[0], 0.9, -mid[1]], front: [-mid[0], mid[1], -2], rear: [mid[0], mid[1], 2] }[view]
+  return drape(flat, surf, { view: view === 'side' ? 'right' : view, at, lift })
 }
 
 /** Rear edge of the roof as [x, y, z] from the centre line outwards, for hatch spoilers. */
@@ -255,6 +293,36 @@ export function flare(surf, a, { lip, profile = [[0.115, 0], [0.085, 0.72], [0.0
     k = e
   }
   return g
+}
+
+/**
+ * Spoiler that spans the boot like a bridge: the blade bends down to the deck at both ends.
+ * y(x): deck height, rise above it, half: outer end, z: centre, angle, sweep towards the ends.
+ */
+export function bridge(y, { half = 0.78, rise = 0.075, chord = 0.19, thick = 0.026, z = 2.3, angle = 0.12, sweep = -0.05, round = 0.13 }, seg = 18) {
+  // half section: nose, crown, tail, underside
+  const ring = [[0, 0], [0.05, 0.42], [0.22, 0.62], [0.55, 0.45], [1, 0.1], [1, -0.1], [0.55, -0.32], [0.2, -0.38], [0.04, -0.3], [0, 0]]
+  const path = []
+  for (let i = 0; i <= seg; i++) {
+    const a = (i / seg) * 2 - 1
+    const e = Math.abs(a)
+    // the outer fifth of the way is the bend and the leg
+    const t = Math.min(1, e / 0.72)
+    const b = Math.max(0, (e - 0.72) / 0.28)
+    const x = half - round * (1 - Math.sin((b * Math.PI) / 2))
+    const top = y(0) * 0.5 + y(half * 0.7) * 0.5 + rise
+    path.push([Math.sign(a) * (e < 0.72 ? (half - round) * t : x), lerp(top, y(half) - 0.012, b * b), e])
+  }
+  return grid(ring.length - 1, seg, (u, v) => {
+    const i = Math.round(v * seg)
+    const [p, q] = [path[Math.max(0, i - 1)], path[Math.min(seg, i + 1)]]
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1
+    const [nx, ny] = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]
+    const [c, h] = ring[Math.round(u * (ring.length - 1))]
+    const zz = (c - 0.5) * chord
+    const o = h * thick * 1.6 + zz * Math.sin(angle) * (1 - path[i][2] ** 4)
+    return [path[i][0] + nx * o, path[i][1] + ny * o, z + zz + sweep * path[i][2] ** 2]
+  })
 }
 
 /** Height y(x, z) of the upward facing skin of a mesh inside a rectangle, as smooth as the mesh. */

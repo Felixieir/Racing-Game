@@ -6,7 +6,7 @@ import { Bucket } from '../core/bucket.js'
 import { cabinCage, lowerCage, prepare, smoothCage, thin } from './cage.js'
 import { band, bezel, boundary, discRegion, lineField, nearest, obliqueRegion, recess, refine, rightHalf, roundPoly, sculpt, seam, slice, symmetric, viewRegion } from './features.js'
 import { buildInterior, steeringWheel } from './interior.js'
-import { drape, edgeAt, emblem, flare, lettering, roofEdge, roofSpoiler, scoop, strokes } from './parts.js'
+import { bridge, drape, edgeAt, emblem, flare, lettering, patch, roofEdge, roofSpoiler, scoop, skinOf, strokes, widthOf } from './parts.js'
 import { buildCaliper, buildWheel } from './wheels.js'
 import { CH, PAT } from './materials.js'
 
@@ -104,8 +104,7 @@ function guide(b, patch, points, depth, radius, style, sides = 6, closed = false
 }
 
 /** Aerofoil wing between -span/2 and span/2. */
-function wing({ span, chord, thick = 0.018, y, z, angle = 0.12, curveY = 0, sweep = 0, seg = 14, gurney = true }) {
-  const n = 12
+function wing({ span, chord, thick = 0.018, y, z, angle = 0.12, curveY = 0, sweep = 0, seg = 14, gurney = true, n = 12 }) {
   const prof = []
   for (let i = 0; i <= n; i++) {
     const t = i / n
@@ -142,8 +141,8 @@ function buildBody(d, lod) {
   // budgets (75k, 20k, 6k, 2.5k). Flat panels merge, outlines of all cuts are refined.
   const { lean } = d
   const level = (lean ? [3, 3, 2, 2] : [3, 2, 1])[lod] ?? 1
-  // `loose`: factor on the tolerances of the far levels for cars with rich liveries
-  const loose = lod ? d.loose ?? 1 : 1
+  // `loose`: factor on the tolerances for cars with rich detail, for the far levels or as [lod0, ...]
+  const loose = (Array.isArray(d.loose) ? d.loose[lod] : lod && d.loose) || 1
   const tight = LEAN[lod].map(v => v * loose)
   const sharpen = lean ? (g, fn, k = 1) => refine(g, fn, [0.0005, 0.0032, 0.012, 0.03][lod] * k * loose, [0.007, 0.042, 0.07, 0.13][lod] * k * loose) : g => g
   const cutter = lean ? slice : split
@@ -312,17 +311,20 @@ function buildBody(d, lod) {
     }
   }
 
+  // rings get wider and finally close at the coarse levels
+  const coarse = disc => (lod > 1 && disc.hole ? { ...disc, hole: lod > 2 ? 0 : Math.min(disc.hole, 0.6) } : disc)
   for (const h of front.lights || []) {
     // outline: `points` as a polygon or `disc` for round lamps (see discRegion)
-    const fn = h.disc ? discRegion(h.disc, h.dir) : obliqueRegion(h.points, h.dir, h.round ?? 0.02, 0.14)
+    const fn = h.disc ? discRegion(coarse(h.disc), h.dir) : obliqueRegion(h.points, h.dir, h.round ?? 0.02, 0.14)
+    if (h.disc?.hole) fn.grain = [0, 0.045, 0.035, 0][lod]
     const inward = V.norm(h.dir)
     const mid = h.disc ? h.disc.at : h.points.reduce((a, p) => V.mad(a, p, 1 / h.points.length), [0, 0, 0])
     if (lod > 1) {
       const { inside, outside } = cutter(sharpen(body, fn), fn)
       body = outside
       // dark lamp unit in daylight, the head channel lights it up at night
-      both(trim, inside, { color: [0.2, 0.21, 0.23], rough: 0.12, metal: 0.4, channel: CH.head })
-      anchors.head.push(mid)
+      both(trim, inside, h.disc?.hole ? LAMP.drl : { color: [0.2, 0.21, 0.23], rough: 0.12, metal: 0.4, channel: CH.head })
+      if (h.anchor !== false) anchors.head.push(mid)
       continue
     }
     const r = recess(sharpen(body, fn), fn, h.depth ?? 0.05, inward, cutter)
@@ -358,7 +360,8 @@ function buildBody(d, lod) {
     if (h.disc) arcs(local, r.lid, fn, h.arcs || [], LAMP.drl, 0.012, 0.0055)
     glow(local, r.lid, fn, inward, h.elements)
     mergeStyled(trim, local)
-    if (!h.lamps?.length) anchors.head.push(mid)
+    // `anchor: false`: light signature without a beam of its own
+    if (!h.lamps?.length && h.anchor !== false) anchors.head.push(mid)
   }
 
   for (const v of [...(front.vents || []).map(q => ['front', q]), ...(rear.vents || []).map(q => ['rear', q]), ...(d.side?.vents || []).map(q => ['side', q]), ...(d.top?.vents || []).map(q => ['top', q])]) {
@@ -376,7 +379,13 @@ function buildBody(d, lod) {
     const poly = q.center ? symmetric(q.poly) : q.poly
     const fn = viewRegion(view, poly, q.round ?? 0.02, q.where)
     const dir = q.dir || { front: [0, 0, 1], rear: [0, 0, -1], side: [-1, 0, 0], top: [0, -1, 0] }[view]
-    // `minor` openings of lean cars are flat dark patches on the second level
+    // `minor` openings of lean cars are flat dark patches on the second level, narrow ones lie on top
+    const narrow = lean && lod === 1 && widthOf(poly) < 0.05
+    if (narrow) fn.thin = Math.max(0.016, widthOf(poly) * 0.9)
+    if (narrow && q.minor && !q.where) {
+      both(trim, patch(q.poly, lowerFull, view), styleOf(q.fill, STYLE.gap))
+      continue
+    }
     if (lean && lod && q.minor) {
       fn.grain = 0.07
       const cut = cutter(sharpen(body, fn), fn)
@@ -431,7 +440,8 @@ function buildBody(d, lod) {
     // `far`: plain outline for the coarse levels, where slim shapes would fall apart
     const half = lod > 1 && t.far ? t.far : t.poly
     const poly = t.center ? symmetric(half) : half
-    const fn = t.disc ? discRegion(t.disc, t.dir) : t.points ? obliqueRegion(t.points, t.dir, t.round ?? 0.012, 0.14) : viewRegion('rear', poly, t.round ?? 0.012, t.where)
+    const fn = t.disc ? discRegion(coarse(t.disc), t.dir) : t.points ? obliqueRegion(t.points, t.dir, t.round ?? 0.012, 0.14) : viewRegion('rear', poly, t.round ?? 0.012, t.where)
+    if (t.disc?.hole) fn.grain = [0, 0.045, 0.035, 0][lod]
     const mid = t.anchor || t.disc?.at || (t.points ? t.points.reduce((a, p) => V.mad(a, p, 1 / t.points.length), [0, 0, 0]) : [d.width * 0.36, (poly[0][1] + poly[1][1]) / 2, d.length / 2 - 0.05])
     anchors.tail.push(mid)
     if (lod > 1) {
@@ -672,7 +682,7 @@ function buildBody(d, lod) {
       both(trim, extrude(roundedRect(w * 0.8, h * 0.66, 0.03, round), 0.003), STYLE.mirror, M.mul(back, M.t(0, 0, 0.0018), M.rx(-0.035)))
     }
     const foot = nearest(surf, x - 0.05, y - 0.05, z - 0.01)
-    both(trim, tube([V.mad(foot.p, foot.n, -0.012), [x + 0.005, y - 0.022, z + 0.002], [x + w * 0.22, y + 0.004, z + 0.012]], t => lerp(0.03, 0.02, t), lod > 1 ? 4 : 8, { flat: 0.5 }), STYLE.gloss)
+    both(trim, tube([V.mad(foot.p, foot.n, -0.012), [x + 0.005, y - 0.022, z + 0.002], [x + w * 0.22, y + 0.004, z + 0.012]], t => lerp(0.03, 0.02, t), lod > 1 ? 4 : lean && lod ? 5 : 8, { flat: 0.5 }), STYLE.gloss)
   }
   if (d.wipers !== false && lod < 1) {
     const zb = d.cabin.front.base[0] * sz
@@ -731,7 +741,7 @@ function buildBody(d, lod) {
     const q = nearest(cabinFull, 0, d.height, z)
     trim.add(transform(extrude([[-0.075, 0], [0.06, 0], [0.072, 0.045], [0.05, 0.05], [-0.02, 0.018]], 0.03, 0.01), M.mul(M.t(0, q.p[1] - 0.003, z), [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])), STYLE.gloss)
   }
-  if (d.extra) d.extra({ paint, trim, glass, both, lod, fine, s, F, R, surf, cabin: cabinFull, STYLE, LAMP, nearest, snap, planar, M, V, box, tube, lathe, grid, extrude, ellipsoid, roundedRect, wing, lerp, smooth, circle, PAT, CH, emblem, strokes, lettering, drape, flare, styleOf, axles, deckAt, dish, projector })
+  if (d.extra) d.extra({ paint, trim, glass, both, lod, fine, s, F, R, surf, cabin: cabinFull, STYLE, LAMP, nearest, snap, planar, M, V, box, tube, lathe, grid, extrude, ellipsoid, roundedRect, wing, lerp, smooth, circle, PAT, CH, emblem, strokes, lettering, drape, flare, styleOf, axles, deckAt, dish, projector, skinOf })
 
   // --- interior --------------------------------------------------------------------------------
   let steering = null
@@ -795,6 +805,7 @@ function buildBody(d, lod) {
   anchors.axles = [F, R]
   anchors.spoiler = { z: lb.hi[2] * sz, y: s.center(2.1) * sy }
   if (lod < 3) anchors.roof = roofEdge(cabinFull)
+  anchors.deck = deckAt
   return { paint, trim, glass, driver, steer, anchors }
 }
 
@@ -830,7 +841,8 @@ function paintArea(g, q, sharpen, cutter, lod = 0) {
     return { area: i.inside, rest: append(o.outside, i.outside) }
   }
   const fn = q.disc ? discRegion(q.disc, q.dir) : viewRegion(q.view, q.center ? symmetric(q.poly) : q.poly, q.round ?? 0.004, q.where)
-  fn.grain = (q.grain ?? 0.07) * [1, 1.5, 4, 6][lod]
+  // `grain`: metres, one number or one per level
+  fn.grain = Array.isArray(q.grain) ? q.grain[lod] : (q.grain ?? 0.07) * [1, 1.5, 4, 6][lod]
   const { inside, outside } = cutter(sharpen(g, fn), fn)
   return { area: inside, rest: outside }
 }
@@ -1121,11 +1133,14 @@ function buildSpoiler(d, variant, lod, anchors) {
   const kind = custom?.kind ?? ['none', 'blade', 'wing'][variant]
   const y0 = anchors.spoiler.y
   const z0 = anchors.spoiler.z
-  const seg = [18, 10, 4][lod]
+  const seg = (d.lean ? [18, 6, 3] : [18, 10, 4])[lod]
+  // points along the wing profile and bevels of the plates
+  const n = d.lean ? [12, 6, 4][lod] : 12
+  const [corners, bevel] = d.lean && lod ? [1, 0] : [4, 0.002]
   if (kind === 'none') return { paint, trim }
   // `build(h)`: free form spoiler of a single design, h.edge is the rear edge of the roof
   if (custom?.build) {
-    custom.build({ paint, trim, lod, seg, edge: anchors.roof, anchors, STYLE, LAMP, M, V, box, tube, grid, lathe, extrude, transform, roundPoly, roofSpoiler, wing, caps, planar, lerp, smooth })
+    custom.build({ paint, trim, lod, seg, edge: anchors.roof, anchors, STYLE, LAMP, M, V, box, tube, grid, lathe, extrude, transform, roundPoly, roofSpoiler, wing: o => wing({ n, ...o }), caps, planar, lerp, smooth })
     return { paint, trim }
   }
   // hatchbacks: 'roof' continues the roof line, options see `roofSpoiler` in parts.js
@@ -1143,7 +1158,7 @@ function buildSpoiler(d, variant, lod, anchors) {
     const [ye, ze] = edgeAt(anchors.roof, 0)
     const [y, z] = [ye + o.rise, ze + o.out]
     const st = o.style === 'paint' ? null : STYLE[o.style] || STYLE.carbon
-    const main = planar(wing({ ...o, y, z, seg }), 0, 2)
+    const main = planar(wing({ n, ...o, y, z, seg }), 0, 2)
     if (st) trim.add(main, st)
     else paint.add(main, STYLE.paint)
     const upright = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0]
@@ -1164,24 +1179,31 @@ function buildSpoiler(d, variant, lod, anchors) {
     }
     return { paint, trim }
   }
+  // 'bridge': blade across the boot whose ends bend down to the deck, see `bridge` in parts.js
+  if (kind === 'bridge') {
+    const g = planar(bridge(x => anchors.deck(x, custom.z ?? 2.3), custom, seg), 0, 2)
+    if (custom.style) trim.add(g, styleOfSpoiler(custom.style))
+    else paint.add(g, STYLE.paint)
+    return { paint, trim }
+  }
   if (kind === 'blade') {
     const o = { span: d.width * 0.76, chord: 0.17, y: y0 + 0.075, z: z0 - 0.13, angle: 0.16, curveY: 0.012, sweep: -0.05, thick: 0.02, ...custom }
-    const g = wing({ ...o, seg })
+    const g = wing({ n, ...o, seg })
     ;(o.style ? trim : paint).add(planar(g, 0, 2), o.style ? STYLE[o.style] : STYLE.paint)
     caps(o.style ? trim : paint, o, o.style ? STYLE[o.style] : STYLE.paint)
     for (const s of [-1, 1]) trim.add(box(0.014, 0.085, 0.09, 0.005, 1), STYLE.gloss, M.t(s * o.span * 0.3, o.y - 0.04, o.z + 0.005))
   } else {
     const o = { span: d.width * 0.88, chord: 0.27, y: y0 + 0.27, z: z0 - 0.17, angle: 0.13, curveY: 0.015, sweep: 0, thick: 0.026, style: 'carbon', ...custom }
     const st = STYLE[o.style] || STYLE.carbon
-    trim.add(planar(wing({ ...o, seg }), 0, 2), st)
-    const plate = roundPoly([[-0.19, -0.1], [0.17, -0.1], [0.19, 0.055], [-0.12, 0.055]], 0.03, 4)
+    trim.add(planar(wing({ n, ...o, seg }), 0, 2), st)
+    const plate = roundPoly([[-0.19, -0.1], [0.17, -0.1], [0.19, 0.055], [-0.12, 0.055]], 0.03, corners)
     for (const s of [-1, 1]) {
       const m = M.mul(M.t(s * (o.span / 2 + 0.004), o.y + 0.01, o.z), [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])
-      trim.add(planar(transform(extrude(plate, 0.01, 0.002), m), 2, 1), st)
+      trim.add(planar(transform(extrude(plate, 0.01, bevel), m), 2, 1), st)
       // swan neck struts
       const x = s * o.span * (o.strut ?? 0.27)
       const pts = [[-0.1, y0 - o.y - 0.03], [0.03, y0 - o.y - 0.03], [0.0, -0.05], [0.03, 0.045], [0.0, 0.055], [-0.07, 0.02], [-0.075, -0.06]]
-      trim.add(transform(extrude(roundPoly(pts, 0.03, 3), 0.011, 0.002), M.mul(M.t(x, o.y, o.z), [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])), STYLE.black)
+      trim.add(transform(extrude(roundPoly(pts, 0.03, Math.min(3, corners)), 0.011, bevel), M.mul(M.t(x, o.y, o.z), [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])), STYLE.black)
     }
   }
   return { paint, trim }

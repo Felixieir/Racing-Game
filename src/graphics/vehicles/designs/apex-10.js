@@ -14,7 +14,7 @@ export default {
   name: 'LYNX CS',
   class: 'touring',
   lean: true,
-  loose: 1.25,
+  loose: [1.3, 1.55, 1.4, 1],
   length: 4.24,
   width: 1.84,
   height: 1.29,
@@ -28,7 +28,7 @@ export default {
   sill: [[-2.1, 0.11], [-1.3, 0.115], [0, 0.12], [1.3, 0.13], [1.75, 0.17], [2.1, 0.24]],
   valley: [[-2.05, 0], [-1.6, 0.015], [-1.1, 0.028], [-0.8, 0.012], [0, 0]],
   shoulderCrease: 1,
-  arch: { lip: -0.03, gap: 0.032 },
+  arch: { lip: 0.018, gap: 0.032, roll: [0.007, 0.014] },
   nose: {
     center: [[0.11, -2.03], [0.2, -2.1], [0.34, -2.125], [0.48, -2.125], [0.58, -2.095], [0.635, -2]],
     corner: [[0.75, 0.11, -1.76], [0.81, 0.2, -1.81], [0.83, 0.34, -1.835], [0.81, 0.5, -1.835], [0.76, 0.605, -1.815], [0.665, 0.665, -1.765]],
@@ -42,35 +42,34 @@ export default {
   },
   cabin: {
     front: { base: [-0.98, 0.868], baseCorner: [0.69, -0.6], top: [-0.1, 1.245], topCorner: [0.545, 0.06], bulge: 0.028 },
-    rear: { base: [1.78, 0.945], baseCorner: [0.6, 1.5], top: [0.98, 1.225], topCorner: [0.495, 0.84], bulge: 0.03 },
-    beltX: [[-0.6, 0.69], [-0.2, 0.728], [0.4, 0.745], [1, 0.725], [1.5, 0.6]],
-    railX: [[0.06, 0.54], [0.45, 0.562], [0.84, 0.495]],
-    railY: [[0.06, 1.206], [0.4, 1.238], [0.84, 1.186]],
-    roofY: [[-0.1, 1.245], [0.3, 1.29], [0.6, 1.283], [0.98, 1.225]],
+    rear: { base: [1.9, 0.948], baseCorner: [0.64, 1.68], top: [1.42, 1.196], topCorner: [0.485, 1.26], bulge: 0.03 },
+    beltX: [[-0.6, 0.69], [-0.2, 0.728], [0.4, 0.748], [1, 0.74], [1.68, 0.64]],
+    railX: [[0.06, 0.54], [0.5, 0.566], [1.26, 0.485]],
+    railY: [[0.06, 1.206], [0.42, 1.24], [0.85, 1.222], [1.26, 1.158]],
+    roofY: [[-0.1, 1.245], [0.3, 1.29], [0.8, 1.278], [1.42, 1.196]],
     bulge: 0.024
   },
   roof: 'body',
   windows: {
     // sun strip above the windscreen
     ws: { poly: [[-0.955, -0.2], [0.955, -0.2], [0.935, 0.79], [-0.935, 0.79]], round: 0.04 },
-    side: { poly: [[1.04, -0.2], [1.7, -0.2], [1.9, 0.28], [1.84, 0.46], [1.52, 0.86], [1.12, 0.9]], round: 0.03 },
+    side: { poly: [[1.04, -0.2], [1.66, -0.2], [1.9, 0.44], [1.86, 0.6], [1.62, 0.87], [1.12, 0.9]], round: 0.025 },
     back: { poly: [[2.2, 0.12], [3.8, 0.12], [3.76, 0.88], [2.24, 0.88]], round: 0.05 },
-    pillar: [1.42, 0.032],
+    pillar: [1.37, 0.03],
     belt: 0.012,
     blackout: [[[-0.01, 0.76], [1.02, 0.76], [1.02, 0.955], [-0.01, 0.955]], [[0.9, -0.3], [1.1, -0.3], [1.16, 0.97], [0.86, 0.97]]]
   },
-  sculpt: ({ smooth, lerp, sat }) => (x, y, z, nx) => {
-    if (nx < 0.35) return null
-    const w = smooth(-0.92, -0.6, z) * smooth(0.95, 0.6, z)
-    const s = y - lerp(0.27, 0.36, sat((z + 0.95) / 1.9))
-    return [-smooth(0.35, 0.8, nx) * w * 0.022 * Math.exp(-((s / 0.07) ** 2)), 0, 0]
-  },
-  flares: {
-    lip: 0.966,
-    from: -14,
-    to: 194,
-    front: { profile: [[0.098, 0], [0.095, 0.6], [0.078, 0.92], [0.05, 1], [0.004, 1], [-0.005, 0.9], [-0.005, 0.2]] },
-    rear: { profile: [[0.15, 0], [0.143, 0.62], [0.118, 0.92], [0.07, 1], [0.004, 1], [-0.005, 0.9], [-0.005, 0.2]] }
+  // wide body: square shoulders over the wheels that run out into bumpers and door
+  sculpt: ({ smooth, lerp, sat, curve }) => {
+    const wide = curve([[-2.02, 0], [-1.86, 0.45], [-1.66, 0.97], [-1.5, 1], [-1.02, 1], [-0.8, 0.78], [-0.45, 0.22], [-0.1, 0], [0.12, 0], [0.45, 0.24], [0.84, 0.8], [1.02, 1], [1.62, 1], [1.8, 0.93], [1.96, 0.6], [2.08, 0.3]])
+    const top = curve([[-2, 0.6], [-1.6, 0.735], [-1.3, 0.75], [-0.9, 0.725], [-0.3, 0.6], [0.2, 0.62], [0.9, 0.79], [1.3, 0.83], [1.7, 0.815], [2.08, 0.74]])
+    return (x, y, z, nx) => {
+      if (x < 0.6) return null
+      const w = sat(wide(z)) * smooth(0.012, -0.045, y - top(z)) * smooth(0.1, 0.45, nx)
+      const s = y - lerp(0.27, 0.36, sat((z + 0.95) / 1.9))
+      const hollow = smooth(0.35, 0.8, nx) * smooth(-0.8, -0.5, z) * smooth(0.8, 0.5, z) * 0.02 * Math.exp(-((s / 0.07) ** 2))
+      return [Math.max(0, 0.956 - x) * w - hollow, 0, 0]
+    }
   },
   front: {
     lights: [
@@ -122,7 +121,7 @@ export default {
       },
       { center: true, poly: [[0, 0.275], [0.54, 0.275], [0.7, 0.42], [0.62, 0.52], [0.3, 0.49], [0, 0.49]], depth: 0.07, fill: 'mesh', round: 0.02 },
       // rain light
-      { center: true, poly: [[0, 0.535], [0.1, 0.535], [0.1, 0.59], [0, 0.59]], depth: 0.012, fill: 'gloss', round: 0.008, lods: 1, elements: [0, 1].map(i => ({ type: 'brake', line: [[0, 0.552 + i * 0.021, 2.08], [0.085, 0.552 + i * 0.021, 2.08]], size: 0.007, depth: 0.006 })) }
+      { center: true, poly: [[0, 0.535], [0.1, 0.535], [0.1, 0.59], [0, 0.59]], depth: 0.012, fill: 'gloss', round: 0.008, lods: 0, elements: [0, 1].map(i => ({ type: 'brake', line: [[0, 0.552 + i * 0.021, 2.08], [0.085, 0.552 + i * 0.021, 2.08]], size: 0.007, depth: 0.006 })) }
     ],
     diffuser: { y: 0.285, width: 0.6, fins: 5, z: 2.02, finLow: 0.12, finStyle: 'black' },
     badge: { at: [0, 0.855, 2.07], shapes: LYNX.emblem },
@@ -133,18 +132,18 @@ export default {
   gaps: [
     { view: 'side', closed: true, line: [[-0.58, 0.95], [-0.7, 0.76], [-0.745, 0.52], [-0.7, 0.175], [0.5, 0.175], [0.68, 0.3], [0.76, 0.55], [0.72, 0.95]], round: 0.08 },
     { view: 'top', line: [[0, -1.97], [0.25, -1.96], [0.44, -1.91], [0.6, -1.74], [0.69, -1.38], [0.71, -1], [0.715, -0.62]] },
-    { view: 'rear', on: 'all', closed: true, center: true, line: [[0, 0.61], [0.5, 0.61], [0.6, 0.7], [0.62, 0.88], [0.56, 1], [0.47, 1.28], [0, 1.28]], round: 0.03 }
+    { view: 'rear', on: 'all', closed: true, center: true, line: [[0, 0.61], [0.5, 0.61], [0.6, 0.7], [0.63, 0.88], [0.58, 1], [0.45, 1.26], [0, 1.26]], round: 0.03 }
   ],
   decals: [
     { view: 'side', poly: [[-0.27, 0.395], [0.21, 0.395], [0.21, 0.735], [-0.27, 0.735]], round: 0.05, grain: 0.14, style: WHITE },
     { view: 'side', poly: slash(-0.78, 0.24, 1.28, 0.9, 0.085), round: 0.002, grain: 0.15, style: WHITE },
-    { view: 'side', poly: slash(-0.44, 0.2, 1.52, 0.83, 0.07), round: 0.002, grain: 0.15, style: 'gloss', lods: 1 },
+    { view: 'side', poly: slash(-0.44, 0.2, 1.52, 0.83, 0.07), round: 0.002, grain: 0.15, style: 'gloss', lods: 0 },
     { view: 'side', poly: slash(-0.08, 0.17, 1.2, 0.58, 0.055), round: 0.002, grain: 0.15, style: WHITE, lods: 0 },
-    { view: 'top', on: 'cabin', center: true, poly: [[0, 0.08], [0.27, 0.08], [0.27, 0.56], [0, 0.56]], round: 0.05, grain: 0.14, style: WHITE }
+    { view: 'top', on: 'cabin', center: true, poly: [[0, 0.22], [0.27, 0.22], [0.27, 0.7], [0, 0.7]], round: 0.05, grain: 0.14, style: WHITE }
   ],
   letters: [
     { text: '41', size: 0.23, weight: 0.8, view: 'side', at: [0.88, 0.565, -0.03], style: 'gloss' },
-    { text: '41', size: 0.32, weight: 0.8, view: 'top', on: 'cabin', at: [0, 1.29, 0.32], turn: Math.PI, style: 'gloss' },
+    { text: '41', size: 0.32, weight: 0.8, view: 'top', on: 'cabin', at: [0, 1.29, 0.46], turn: Math.PI, style: 'gloss' },
     { text: 'KRATO', size: 0.055, view: 'side', at: [0.88, 0.695, -0.47], style: WHITE },
     { lines: LYNX.logo, size: 0.055, weight: 0.24, slant: 0.2, view: 'front', on: 'cabin', at: [0, 1.185, -0.25], style: WHITE },
     { lines: LYNX.logo.map((l, i) => l.map(p => [p[0] + [0, 1, 1, 2, 3, 3][i] * 1.1, p[1]])), size: 0.034, weight: 0.22, slant: 0.2, view: 'rear', at: [-0.08, 0.655, 2.08], style: WHITE },
@@ -154,7 +153,7 @@ export default {
   cladding: { height: [[-2.05, 0.035], [-1, 0.05], [0.9, 0.055], [2, 0.03]], style: 'plastic' },
   splitter: { out: 0.085, thick: 0.014, y: 0.082, style: 'rubber' },
   blade: { out: 0.055, thick: 0.014, y: 0.092, from: -0.84, to: 0.84, style: 'rubber' },
-  antenna: [0.78],
+  antenna: [1.02],
   // dive planes, splitter rods, bonnet pins and tow loops
   extra: ({ trim, both, lod, M, V, STYLE, extrude, tube, lathe, snap, surf }) => {
     if (lod > 1) return
@@ -171,17 +170,17 @@ export default {
     for (const [x, y, z, s] of [[-0.4, 0.17, -2.08, -1], [-0.52, 0.31, 2.03, 1]]) trim.add(tube([[x - 0.028, y, z], [x - 0.03, y, z + s * 0.055], [x, y, z + s * 0.085], [x + 0.03, y, z + s * 0.055], [x + 0.028, y, z]], 0.008, 7), YELLOW)
   },
   spoilers: [
-    { kind: 'wing', span: 1.66, chord: 0.27, style: 'carbon' },
-    { kind: 'blade', style: 'gloss' },
+    { kind: 'wing', span: 1.6, chord: 0.25, y: 1.145, z: 1.93, style: 'carbon' },
+    { kind: 'roof', out: 0.15, lap: 0.12, kick: 0, thick: 0.024, width: 1, drop: 0.05, style: 'gloss' },
     {
       // double element wing on swan necks
       build: ({ trim, lod, seg, anchors, STYLE, M, wing, extrude, transform, roundPoly, planar }) => {
-        const [y, z] = [anchors.spoiler.y + 0.36, anchors.spoiler.z - 0.1]
+        const [y, z] = [anchors.spoiler.y + 0.27, anchors.spoiler.z - 0.2]
         const upright = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0]
         trim.add(planar(wing({ span: 1.84, chord: 0.25, thick: 0.024, y, z, angle: 0.1, curveY: 0.012, seg, gurney: false }), 0, 2), STYLE.carbon)
         trim.add(planar(wing({ span: 1.84, chord: 0.11, thick: 0.014, y: y + 0.045, z: z + 0.185, angle: 0.55, curveY: 0.012, seg }), 0, 2), STYLE.carbon)
         const plate = roundPoly([[-0.17, -0.14], [0.21, -0.14], [0.27, 0.12], [-0.13, 0.07]], 0.03, lod ? 2 : 4)
-        const neck = roundPoly([[-0.2, -0.4], [-0.06, -0.4], [-0.09, -0.06], [-0.03, 0.045], [-0.07, 0.055], [-0.16, -0.03]], 0.03, lod ? 1 : 3)
+        const neck = roundPoly([[-0.2, -0.31], [-0.06, -0.31], [-0.09, -0.06], [-0.03, 0.045], [-0.07, 0.055], [-0.16, -0.03]], 0.03, lod ? 1 : 3)
         for (const s of [-1, 1]) {
           trim.add(planar(transform(extrude(plate, 0.01, lod ? 0 : 0.002), M.mul(M.t(s * 0.924, y, z), upright)), 2, 1), STYLE.carbon)
           trim.add(transform(extrude(neck, 0.012, lod ? 0 : 0.003), M.mul(M.t(s * 0.44, y, z), upright)), STYLE.gloss)

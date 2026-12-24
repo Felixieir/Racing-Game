@@ -1,6 +1,6 @@
 // Buildings and equipment of the race venue. Every builder adds parts to the kit relative to a
 // local frame: x along the course, y up, z towards the road.
-import { box, extrude, Geo, lathe, M, tube } from '../core/geo.js'
+import { box, ellipsoid, extrude, Geo, lathe, M, tube } from '../core/geo.js'
 import { lerp, makeRng } from '../core/math.js'
 import { block, GLOW, SURF } from './kit.js'
 import { face } from './props.js'
@@ -51,13 +51,13 @@ export const PATTERNS = /* glsl */ `
     vec3 base = vec3(0.42, 0.43, 0.45);
     float gap = step(0.03, f.x) * step(f.x, 0.97) * step(0.04, f.y);
     vec3 c = base;
-    if (uv.y < 1.02) c = mix(albedo, vec3(0.06), step(0.62, h)) * (0.8 + 0.3 * step(0.1, fract(f.y * 4.0)));
+    if (uv.y < 1.02) c = mix(albedo, vec3(0.16, 0.165, 0.175), step(0.4, h)) * (0.86 + 0.2 * step(0.1, fract(f.y * 4.0)));
     else if (uv.y < 2.05) {
       vec2 k = floor(vec2(uv.x, uv.y) * vec2(5.2, 4.1));
       float t = h21(k + 31.0);
-      c = mix(vec3(0.12, 0.125, 0.135), mix(vec3(0.5, 0.5, 0.52), albedo * 1.3, step(0.8, fract(t * 7.0))), step(0.6, t) * step(0.2, fract(uv.y * 4.1)));
+      c = mix(vec3(0.2, 0.205, 0.215), mix(vec3(0.36, 0.36, 0.37), albedo * 1.2, step(0.8, fract(t * 7.0))), step(0.6, t) * step(0.2, fract(uv.y * 4.1)));
     } else if (uv.y < 2.5) c = albedo;
-    albedo = mix(c * gap, base * 0.7, smoothstep(0.2, 0.6, px));
+    albedo = mix(c * mix(0.6, 1.0, gap), base * 0.7, smoothstep(0.12, 0.4, px));
     glowCol = albedo * uGlow[glow] * vCol.a * (0.55 + 0.7 * smoothstep(0.0, 4.2, uv.y));
     rough = 0.45;
   } else if (surf == ${MS.curtain}) {
@@ -159,12 +159,11 @@ export { C }
 const paint = (color, o = {}) => ({ color, rough: 0.42, ...o })
 const lampOf = (power = 1, color = [1, 0.97, 0.9]) => ({ color, surf: SURF.lamp, glow: GLOW.lamps, alpha: power })
 
-const wheel = lathe([[-0.02, 0.2], [0, 0.33], [0.05, 0.36], [0.28, 0.36], [0.33, 0.33], [0.35, 0.2]], 12)
-const rim = lathe([[0.02, 0.0], [0.05, 0.21], [0.05, 0.21]], 10)
+const wheel = lathe([[0, 0.16], [0.02, 0.35], [0.3, 0.35], [0.33, 0.16]], 10)
 const cyl = (r, h, n = 10) => lathe([[0, r], [h, r], [h, 0.001]], n)
 
-/** Everything below shares the kit and the sign sheet. */
-export function createVenue(ctx, { kit, signs, lit = false }) {
+/** Everything below shares the kit and the sign sheet. sun(x, y, z) tells how much sun reaches a point. */
+export function createVenue(ctx, { kit, signs, sun = () => 1, lit = false }) {
   const add = (g, style, ...m) => kit.add(g, style, m.length > 1 ? M.mul(...m) : m[0])
   const print = (name, w, h, m, o = {}) => kit.add(face(w, h, signs.uv(name)), { color: [1, 1, 1], surf: SURF.sign, ...o }, m)
   const lamps = [] // world positions for halos: [x, y, z, radius, colour]
@@ -183,9 +182,6 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     const aisles = w > 14 ? [[-w / 2, -w / 2 + 0.6], [-0.6, 0.6], [w / 2 - 0.6, w / 2]] : [[-w / 2, -w / 2 + 0.6], [w / 2 - 0.6, w / 2]]
     const spans = []
     for (let i = 0; i < aisles.length - 1; i++) spans.push([aisles[i][1], aisles[i + 1][0]])
-    const treads = new Geo(256, 512)
-    const steps = new Geo(256, 512)
-    const chairs = [new Geo(256, 512), new Geo(256, 512)]
     const strip = (g, x0, x1, ya, yb, za, zb, ny, nz, len) => {
       const a = g.nv
       g.v(x0, ya, za, 0, ny, nz, 0, 0)
@@ -194,13 +190,21 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
       g.v(x0, yb, zb, 0, ny, nz, 0, len)
       g.quad(a, a + 1, a + 2, a + 3)
     }
-    for (let i = 0; i < rows; i++) {
-      const y = rise(i)
-      const z = -i * D
-      strip(treads, -w / 2, w / 2, y, y, z, z - D, 1, 0, D)
-      const y0 = i ? rise(i - 1) : 0
-      if (!i) strip(treads, -w / 2, w / 2, 0, y, z, z, 0, 1, y)
-      else {
+    // three rows share one light sample, that is enough for a soft edge of the roof shadow
+    for (let from = 0; from < rows; from += 3) {
+      const to = Math.min(rows, from + 3)
+      const treads = new Geo(32, 64)
+      const steps = new Geo(64, 128)
+      const chairs = [new Geo(32, 64), new Geo(32, 64)]
+      for (let i = from; i < to; i++) {
+        const y = rise(i)
+        const z = -i * D
+        strip(treads, -w / 2, w / 2, y, y, z, z - D, 1, 0, D)
+        const y0 = i ? rise(i - 1) : 0
+        if (!i) {
+          strip(treads, -w / 2, w / 2, 0, y, z, z, 0, 1, y)
+          continue
+        }
         spans.forEach(([a, b], k) => strip(chairs[(k + (i > rows * 0.55 ? 1 : 0)) % 2], a, b, y0, y, z, z, 0, 1, y - y0))
         for (const [a, b] of aisles) {
           // one step in between
@@ -210,10 +214,12 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
           strip(steps, a, b, mid, mid, z + 0.42, z, 1, 0, 0.3)
         }
       }
+      const c = M.apply(m, [0, rise(from + 1) + 1, -(from + 1) * D])
+      const v = [sun(c[0], c[1], c[2]), roof ? lerp(0.82, 0.42, from / rows) : 0.92]
+      kit.add(treads, C.slab, m, v)
+      kit.add(steps, { color: [0.42, 0.42, 0.41], rough: 0.9, surf: MS.steps }, m, v)
+      chairs.forEach((g, k) => kit.add(g, { color: seat[k % seat.length], rough: 0.5, surf: MS.seats }, m, v))
     }
-    kit.add(treads, C.slab, m)
-    kit.add(steps, { color: [0.42, 0.42, 0.41], rough: 0.9, surf: MS.steps }, m)
-    chairs.forEach((g, k) => kit.add(g, { color: seat[k % seat.length], rough: 0.5, surf: MS.seats }, m))
     const H = roof ? top + roof : top + 1.15
     // parapet in front, side panels following the rake, back wall
     add(block(w, 1.05, 0.12), C.white, m, M.t(0, lift + 0.45, 0.12))
@@ -243,8 +249,9 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
       // slightly curved skin, rising towards the track
       const n = 6
       const at = t => [H + 0.2 + 2.1 * Math.sin(t * 1.35), zb + L * t]
-      const skin = new Geo(64, 128)
+      const under = [0, 0.4]
       for (const up of [1, -1]) {
+        const skin = new Geo(32, 64)
         for (let i = 0; i <= n; i++) {
           const [y, z] = at(i / n)
           const [y2, z2] = at(i / n + 0.01)
@@ -257,11 +264,11 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
           if (up > 0) skin.quad(a, a + 2, a + 3, a + 1)
           else skin.quad(a, a + 1, a + 3, a + 2)
         }
+        kit.add(skin, { color: [0.62, 0.62, 0.61], rough: 0.55, surf: MS.membrane, glow: lit && up < 0 ? GLOW.lamps : 0, alpha: 0.22 }, m, up > 0 ? [1, 1] : [1, 0.4])
       }
-      kit.add(skin, { color: [0.62, 0.62, 0.61], rough: 0.55, surf: MS.membrane, glow: lit ? GLOW.lamps : 0, alpha: 0.22 }, m)
       const [yf, zf] = at(1)
-      add(block(w, 0.62, 0.16), C.red, m, M.t(0, yf - 0.02, zf + 0.05))
-      add(block(w, 0.16, 0.5), { ...C.white, ...(lit ? lampOf(0.5) : {}) }, m, M.t(0, yf - 0.45, zf - 0.35))
+      kit.add(block(w, 0.62, 0.16), C.red, M.mul(m, M.t(0, yf - 0.02, zf + 0.05)), [1, 1])
+      kit.add(block(w, 0.16, 0.5), { ...C.white, ...(lit ? lampOf(0.5) : {}) }, M.mul(m, M.t(0, yf - 0.45, zf - 0.35)), under)
       if (lit) glowAt(m, [0, yf - 0.6, zf], 1.6, [0.5, 0.48, 0.42])
       for (let i = 0; i <= Math.round(w / 8); i++) {
         const x = -w / 2 + 0.3 + (i * (w - 0.6)) / Math.round(w / 8)
@@ -269,12 +276,12 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
         const poly = []
         for (let k = 0; k <= n; k++) poly.push([at(k / n)[1], at(k / n)[0] - 0.18])
         for (let k = n; k >= 0; k--) poly.push([at(k / n)[1], at(k / n)[0] - 0.35 - 1.05 * Math.sin((1 - k / n) * 2.4) * 0.9])
-        add(extrude(poly, 0.2), C.white, m, M.t(x, 0, 0), M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0]))
+        kit.add(extrude(poly, 0.2), C.white, M.mul(m, M.t(x, 0, 0), M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0])), under)
         add(block(0.34, H + 0.6, 0.6), C.white, m, M.t(x, (H + 0.6) / 2, -depth - 0.9))
-        add(tube([[x, H * 0.55, -depth - 0.6], [x, at(0.42)[0] - 0.7, at(0.42)[1]]], 0.09, 6), C.white, m)
+        kit.add(tube([[x, H * 0.55, -depth - 0.6], [x, at(0.42)[0] - 0.7, at(0.42)[1]]], 0.09, 6), C.white, m, under)
       }
       if (glass) add(block(w, 2.5, 0.12), { color: [0.55, 0.55, 0.54], rough: 0.4, surf: MS.curtain, glow: GLOW.always, alpha: 0.9 }, m, M.t(0, top + 2.3, -depth + 0.5))
-      if (name) print(name, 17, 1.63, M.mul(m, M.t(0, yf + 1.15, zf + 0.12)), { glow: GLOW.always, alpha: lit ? 0.5 : 0.12 })
+      if (name) print(name, Math.min(17, w * 0.9), Math.min(17, w * 0.9) * 0.096, M.mul(m, M.t(0, yf + 1.15, zf + 0.12)), { glow: GLOW.always, alpha: lit ? 0.5 : 0.12 })
     }
     // places for spectators
     for (let i = 0; i < rows; i++) for (const [a, b] of spans) seatsOut.push({ m, a: a + 0.2, b: b - 0.2, y: rise(i), z: -i * D - 0.42, row: i, rows, share, roof: roof ? H : 0 })
@@ -296,8 +303,8 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     // car on its marks, tyres and tools
     if (car) car(M.mul(m, M.t(0, 0.07, -4.6), M.ry(Math.PI)), a, b, inside)
     for (let k = 0; k < 3; k++) put(cyl(0.34, 0.9 + (k % 2) * 0.32, 10), k === 1 ? { ...C.rubber, color: [0.03, 0.03, 0.032] } : C.rubber, M.t(-open / 2 + 0.55 + k * 0.74, 0.05, -1.2), M.rz(Math.PI / 2))
-    put(box(0.9, 1, 0.5, 0.04), paint(b), M.t(open / 2 - 0.6, 0.55, -1.6))
-    put(box(0.6, 0.38, 0.06), { color: [0.1, 0.5, 0.8], surf: SURF.lamp, glow: GLOW.always, alpha: 0.12 }, M.t(open / 2 - 0.6, 1.5, -1.6))
+    put(block(0.9, 1, 0.5), paint(b), M.t(open / 2 - 0.6, 0.55, -1.6))
+    put(block(0.6, 0.38, 0.06), { color: [0.1, 0.5, 0.8], surf: SURF.lamp, glow: GLOW.always, alpha: 0.12 }, M.t(open / 2 - 0.6, 1.5, -1.6))
     // pillars, lintel with the name of the team
     for (const sg of [-1, 1]) add(block(0.36, 4.9, 0.7), C.white, m, M.t((sg * w) / 2, 2.45, 0.1))
     add(block(w, 0.95, 0.5, { bottom: true }), C.dark, m, M.t(0, 4.65, 0.1))
@@ -352,7 +359,8 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     for (const x of [-2.1, 2.1]) add(block(0.08, 2.5, 0.08), C.steel, m, M.t(x, 1.4, -0.1))
     add(block(4.8, 0.14, 2.1, { bottom: true }), paint(a), m, M.t(0, 2.72, -0.7), M.rx(0.08))
     add(block(4.82, 0.1, 0.1), paint(b), m, M.t(0, 2.86, 0.36))
-    for (let i = 0; i < 5; i++) add(box(0.62, 0.4, 0.05), { color: i % 2 ? [0.1, 0.55, 0.4] : [0.15, 0.4, 0.9], surf: SURF.lamp, glow: GLOW.always, alpha: 0.1 }, m, M.t(-1.7 + i * 0.85, 1.75, -0.35), M.ry(Math.PI))
+    add(block(4.1, 0.46, 0.08), C.dark, m, M.t(0, 1.75, -0.3))
+    for (let i = 0; i < 5; i++) add(face(0.68, 0.38, [0, 0, 1, 1]), { color: i % 2 ? [0.1, 0.55, 0.4] : [0.15, 0.4, 0.9], surf: SURF.lamp, glow: GLOW.always, alpha: 0.1 }, m, M.t(-1.7 + i * 0.85, 1.75, -0.35), M.ry(Math.PI))
     print('team' + team, 3, 0.56, M.mul(m, M.t(0, 0.95, 0.07)))
     seatsOut.push({ m, a: -1.8, b: 1.8, y: 0.62, z: -1, row: 0, rows: 1, share: 0.75, team: a, roof: 2.6 })
   }
@@ -365,8 +373,8 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     print('team' + team, 7.2, 1.35, M.mul(m, M.t(-1.4, 3.05, 1.32)))
     print('team' + team, 7.2, 1.35, M.mul(m, M.t(1.4, 3.05, -1.32), M.ry(Math.PI)))
     // tractor
-    add(box(2.3, 2.9, 2.5, 0.22), paint(b, { rough: 0.3 }), m, M.t(8.7, 1.95, 0))
-    add(box(0.1, 1.05, 2.2, 0.03), C.glass, m, M.t(9.84, 2.55, 0))
+    add(box(2.3, 2.9, 2.5, 0.22, 1), paint(b, { rough: 0.3 }), m, M.t(8.7, 1.95, 0))
+    add(block(0.1, 1.05, 2.2), C.glass, m, M.t(9.82, 2.55, 0))
     for (const x of [-5.4, -4.2, 6.6, 9.2]) for (const z of [-1.2, 0.9]) add(wheel, C.rubber, m, M.t(x, 0.5, z), M.ry(-Math.PI / 2), M.s(1, 1.35, 1.35))
     if (awning) {
       add(block(10, 0.1, 5, { bottom: true }), { color: a, surf: MS.awning, rough: 0.7 }, m, M.t(-1, 3.7, 3.8), M.rx(0.09))
@@ -432,7 +440,7 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     // panel towards approaching cars
     const q = M.mul(m, M.t(1.9, 0, -0.2), M.ry(side * 0.9))
     add(tube([[0, 0, -0.1], [0, 3.1, -0.1]], 0.06, 6), C.steel, q)
-    add(box(1.05, 1.05, 0.14, 0.03), C.dark, q, M.t(0, 3.1, 0))
+    add(block(1.05, 1.05, 0.14, { bottom: true }), C.dark, q, M.t(0, 3.1, 0))
     add(face(0.92, 0.92, [0, 0, 1, 1]), { color: [0.03, 0.75, 0.16], surf: SURF.lamp, glow: GLOW.always, alpha: 0.32 }, q, M.t(0, 3.1, 0.08))
     if (lit) glowAt(q, [0, 3.1, 0.2], 0.9, [0.03, 0.5, 0.12])
     seatsOut.push({ m, a: -0.7, b: 0.7, y: 0.26, z: -0.9, row: 0, rows: 1, share: 0.9, stand: true, team: [0.62, 0.17, 0.006], roof: 2.4 })
@@ -452,7 +460,7 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     add(block(1.9, 0.75, 0.04), paint([0.012, 0.085, 0.4]), m, M.t(0, h + 0.5, 0.98))
     // camera on its tripod
     add(tube([[0.2, h, 0.2], [0.2, h + 1.25, 0.2]], 0.05, 5), C.dark, m)
-    add(box(0.32, 0.36, 0.7, 0.05), C.dark, m, M.t(0.2, h + 1.45, 0.25))
+    add(block(0.32, 0.36, 0.7, { bottom: true }), C.dark, m, M.t(0.2, h + 1.45, 0.25))
     add(cyl(0.13, 0.5, 9), C.dark, m, M.t(0.2, h + 1.45, 0.5), M.ry(-Math.PI / 2))
     add(block(2.6, 0.06, 2.6, { bottom: true }), { color: [0.55, 0.55, 0.53], rough: 0.7 }, m, M.t(0, h + 2.7, 0), M.rx(0.1))
     for (const x of [-0.9, 0.9]) for (const z of [-0.9, 0.9]) add(block(0.04, 1.7, 0.04), C.alu, m, M.t(x, h + 1.85, z))
@@ -481,11 +489,11 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     }
     if (lights) {
       const lens = lathe([[-0.02, 0.2], [0.05, 0.19], [0.1, 0.12], [0.12, 0]], 14)
-      add(block(7.4, 0.14, 0.3), C.steel, m, M.t(0, clear - 0.06, 0.62))
+      add(block(7.4, 0.12, 0.3, { bottom: true }), C.steel, m, M.t(0, clear - 0.09, 0.62))
       for (let i = 0; i < 5; i++) {
         const q = M.mul(m, M.t((i - 2) * 1.35, clear - 0.98, 0.7))
-        add(box(0.78, 1.7, 0.34, 0.08), C.dark, q)
-        add(box(0.12, 0.3, 0.12), C.steel, q, M.t(0, 0.95, -0.05))
+        add(box(0.78, 1.7, 0.34, 0.08, 1), C.dark, q)
+        add(block(0.12, 0.34, 0.12), C.steel, q, M.t(0, 0.95, -0.05))
         for (const y of [0.54, 0, -0.54]) {
           const g = lens.clone()
           for (let k = 0; k < g.nv; k++) {
@@ -573,19 +581,14 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     for (const sg of [-1, 1]) add(block(T + 1.6, 1.4, width + 1.2), C.concrete, m, M.t(sg * (R + T / 2), 0.1, 0))
   }
 
-  /** Mast with a bank of floodlights. */
+  /** Mast with a bank of floodlights, dozens of them stand around the course: few triangles. */
   function flood(m, h, { arm = 1.2, wide = 3.4 } = {}) {
-    add(tube([[0, -0.5, 0], [0, h * 0.5, 0], [0, h, 0]], t => lerp(0.2, 0.1, t), 7), { ...C.steel, color: [0.3, 0.31, 0.32] }, m)
-    add(block(1, 1, 1), C.concrete, m, M.t(0, 0.1, 0))
+    add(tube([[0, -0.5, 0], [0, h, 0]], t => lerp(0.2, 0.1, t), 6, { caps: false }), { ...C.steel, color: [0.3, 0.31, 0.32] }, m)
+    add(block(0.9, 0.9, 0.9), C.concrete, m, M.t(0, 0.1, 0))
     const q = M.mul(m, M.t(0, h, arm * 0.4), M.rx(0.62))
-    add(block(wide, 0.14, 0.14), C.steel, q, M.t(0, 0, -0.16))
-    for (let i = 0; i < 4; i++) {
-      for (const y of [-0.42, 0.42]) {
-        const x = ((i - 1.5) * wide) / 4
-        add(box(wide / 4 - 0.1, 0.7, 0.22, 0.05), C.dark, q, M.t(x, y, 0))
-        add(face(wide / 4 - 0.2, 0.56, [0, 0, 1, 1]), lit ? { color: [1, 0.97, 0.9], surf: SURF.lamp, glow: GLOW.lamps, alpha: 1 } : { color: [0.3, 0.32, 0.34], rough: 0.12, metal: 0.6 }, q, M.t(x, y, 0.13))
-      }
-    }
+    for (const y of [-0.42, 0.42]) add(block(wide, 0.74, 0.2, { bottom: true }), C.dark, q, M.t(0, y, 0))
+    const lens = lit ? { color: [1, 0.97, 0.9], surf: SURF.lamp, glow: GLOW.lamps, alpha: 1 } : { color: [0.34, 0.36, 0.38], rough: 0.12, metal: 0.6 }
+    for (let i = 0; i < 8; i++) add(face(wide / 4 - 0.2, 0.56, [0, 0, 1, 1]), lens, q, M.t((((i % 4) - 1.5) * wide) / 4, i < 4 ? -0.42 : 0.42, 0.11))
     if (lit) glowAt(q, [0, 0, 0.5], 2.6, [1.15, 1.1, 1])
   }
 
@@ -613,7 +616,7 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     add(block(0.22, 3.1, 0.22), C.dark, m, M.t(0, 1.6, 0))
     const lens = lathe([[-0.02, 0.11], [0.03, 0.1], [0.06, 0.06], [0.07, 0]], 12)
     for (const sg of [-1, 1]) {
-      add(box(0.36, 2.5, 0.2, 0.05), C.dark, m, M.t(sg * 0.32, 1.85, 0))
+      add(box(0.36, 2.5, 0.2, 0.05, 1), C.dark, m, M.t(sg * 0.32, 1.85, 0))
       const rows = [2.9, 2.62, 2.28, 1.98, 1.68, 1.32, 0.98]
       rows.forEach((y, i) => {
         const g = lens.clone()
@@ -627,13 +630,103 @@ export function createVenue(ctx, { kit, signs, lit = false }) {
     }
   }
 
-  return { stand, garage, gableEnd, tower, timing, truck, motorhome, pagoda, stall, post, camera, portal, bridge, tyreArch, flood, screenFrame, board, tree, print, add, seats: seatsOut, lamps, wheel, rim }
+  /** Winners' balcony above the pit lane. */
+  function podium(m, w = 13) {
+    add(block(w, 0.4, 4.6, { bottom: true }), C.white, m, M.t(0, 5.24, 2.2))
+    for (const x of [-w / 2 + 0.6, w / 2 - 0.6]) add(block(0.5, 5.1, 0.5), C.white, m, M.t(x, 2.55, 4))
+    add(block(w, 4.2, 0.3), C.dark, m, M.t(0, 7.5, -0.6))
+    const names = ['volta', 'krato', 'kestrel', 'helio', 'lumora', 'meridian', 'oktara', 'tessaro', 'zendo']
+    for (let i = 0; i < 9; i++) print(names[i], w * 0.31, w * 0.31 * 0.1875, M.mul(m, M.t(((i % 3) - 1) * w * 0.325, 6.35 + Math.floor(i / 3) * 1.05, -0.43)))
+    print('podium', 5.4, 1.08, M.mul(m, M.t(0, 10.2, -0.38)), { glow: GLOW.always, alpha: 0.24 })
+    add(block(5.8, 1.3, 0.24), C.dark, m, M.t(0, 10.2, -0.55))
+    for (const [x, h, c] of [[0, 1.1, [0.6, 0.4, 0.04]], [-1.7, 0.8, [0.45, 0.46, 0.48]], [1.7, 0.55, [0.35, 0.17, 0.06]]]) {
+      add(block(1.6, h, 1.3), C.white, m, M.t(x, 5.44 + h / 2, 1.4))
+      add(block(1.62, 0.12, 1.32), paint(c), m, M.t(x, 5.44 + h, 1.4))
+    }
+    add(block(w, 0.95, 0.05), { ...C.glass, color: [0.35, 0.42, 0.45] }, m, M.t(0, 5.95, 4.45))
+    add(block(w, 0.07, 0.1), C.alu, m, M.t(0, 6.46, 4.45))
+    seatsOut.push({ m, a: -w / 2 + 0.6, b: w / 2 - 0.6, y: 5.45, z: 3.7, row: 0, rows: 1, share: 0.7, stand: true, roof: 0 })
+  }
+
+  /** Legs of a big wheel, the wheel itself is returned as a part that can turn. */
+  function ferris(m, R = 18) {
+    const h = R + 3.5
+    for (const z of [-2.6, 2.6]) {
+      for (const sg of [-1, 1]) add(tube([[0, h, z * 0.75], [sg * R * 0.52, 0, z * 1.5]], 0.34, 8), C.white, m)
+      add(tube([[-R * 0.3, h * 0.42, z * 1.18], [R * 0.3, h * 0.42, z * 1.18]], 0.16, 6), C.white, m)
+    }
+    add(lathe([[-2.4, 0.001], [-2.4, 0.9], [2.4, 0.9], [2.4, 0.001]], 14), C.red, m, M.t(0, h, 0), M.ry(Math.PI / 2))
+    add(block(R * 1.2, 0.5, 9), C.concrete, m, M.t(0, 0.1, 0))
+    add(block(R * 0.5, 0.3, 4), C.white, m, M.t(0, 3.1, 3.4))
+    for (const x of [-R * 0.22, R * 0.22]) add(block(0.2, 3, 0.2), C.white, m, M.t(x, 1.5, 5))
+    const n = 18
+    const bulb = lit ? { color: [1, 0.55, 0.22], surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.45 } : C.white
+    const mesh = kit.moving(k => {
+      for (const z of [-1.3, 1.3]) {
+        const ring = r => Array.from({ length: 37 }, (_, i) => [Math.cos((i / 36) * 6.2832) * r, Math.sin((i / 36) * 6.2832) * r, z])
+        k.add(tube(ring(R), 0.16, 5), C.white)
+        k.add(tube(ring(R * 0.86), 0.09, 4), bulb)
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * 6.2832
+          k.add(tube([[Math.cos(a) * 0.9, Math.sin(a) * 0.9, z], [Math.cos(a) * R, Math.sin(a) * R, z]], 0.07, 4), i % 2 ? bulb : C.white)
+        }
+      }
+      const cabin = ellipsoid(1.5, 1.35, 1.35, 10, 7)
+      const tones = [[0.55, 0.02, 0.03], [0.6, 0.6, 0.58], [0.02, 0.12, 0.42], [0.62, 0.36, 0.02]]
+      for (let i = 0; i < n; i++) {
+        const a = ((i + 0.5) / n) * 6.2832
+        k.add(cabin, { color: tones[i % 4], rough: 0.3 }, M.t(Math.cos(a) * (R + 1.1), Math.sin(a) * (R + 1.1), 0))
+        k.add(ellipsoid(1.53, 0.72, 1.38, 10, 5), { ...C.glass, color: [0.05, 0.06, 0.07] }, M.t(Math.cos(a) * (R + 1.1), Math.sin(a) * (R + 1.1) + 0.12, 0))
+      }
+    })
+    return { mesh, hub: M.mul(m, M.t(0, h, 0)) }
+  }
+
+  /** Airship with a sponsor's name on both flanks, nose towards -z. */
+  function airship() {
+    return kit.moving(k => {
+      const turn = M.ry(Math.PI / 2)
+      const L = 19
+      const R = 5.4
+      const prof = Array.from({ length: 19 }, (_, i) => {
+        const t = -1 + (i / 18) * 2
+        return [t * L, R * Math.sqrt(Math.max(0, 1 - Math.abs(t) ** (t < 0 ? 2.3 : 1.75))) + 0.001]
+      })
+      k.add(lathe(prof, 20), { color: [0.62, 0.62, 0.61], rough: 0.38 }, turn)
+      k.add(lathe(prof.slice(12).map(([x, r]) => [x, r + 0.03]), 20), { color: [0.5, 0.014, 0.018], rough: 0.38 }, turn)
+      for (let i = 0; i < 4; i++) k.add(extrude([[0, 0], [5.4, 0.4], [5.8, 3.6], [3, 3.6]], 0.3), { color: [0.5, 0.014, 0.018], rough: 0.4 }, M.mul(M.rz((i * Math.PI) / 2 + Math.PI / 4), M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0]), M.t(12.4, 2.2, 0)))
+      k.add(box(1.7, 1.6, 6, 0.5), { color: [0.3, 0.31, 0.33], rough: 0.4 }, M.t(0, -R - 0.5, -2))
+      k.add(box(1.74, 0.6, 5, 0.2), { ...C.glass, color: [0.03, 0.035, 0.04] }, M.t(0, -R - 0.35, -2.3))
+      // the lettering follows the curved flank
+      const [u0, v0, u1, v1] = signs.uv('kestrel')
+      for (const sg of [-1, 1]) {
+        const g = new Geo(64, 96)
+        for (let i = 0; i <= 10; i++) {
+          for (const [q, v] of [[-0.36, v0], [0, (v0 + v1) / 2], [0.36, v1]]) {
+            const z = (i / 10 - 0.5) * 17 - 1
+            const t = z / L
+            const r = R * Math.sqrt(Math.max(0, 1 - Math.abs(t) ** (t < 0 ? 2.3 : 1.75))) + 0.06
+            g.v(sg * Math.cos(q) * r, Math.sin(q) * R, z, sg * Math.cos(q), Math.sin(q), 0, sg > 0 ? lerp(u1, u0, i / 10) : lerp(u0, u1, i / 10), v)
+          }
+          if (!i) continue
+          const a = g.nv - 6
+          for (let j = 0; j < 2; j++) {
+            if (sg > 0) g.quad(a + j, a + j + 1, a + j + 4, a + j + 3)
+            else g.quad(a + j, a + j + 3, a + j + 4, a + j + 1)
+          }
+        }
+        k.add(g, { color: [1, 1, 1], surf: SURF.sign, glow: GLOW.lamps, alpha: 0.1 })
+      }
+    })
+  }
+
+  return { stand, garage, podium, ferris, airship, gableEnd, tower, timing, truck, motorhome, pagoda, stall, post, camera, portal, bridge, tyreArch, flood, screenFrame, board, tree, print, add, seats: seatsOut, lamps }
 }
 
 /** Single seater without a brand, small enough to fill the garages. */
 export function racer(kit) {
-  const body = extrude([[-2.5, 0.12], [-2.45, 0.24], [-1.2, 0.42], [-0.5, 0.52], [0.1, 0.5], [0.35, 0.92], [0.7, 0.98], [2.1, 0.44], [2.3, 0.3], [2.3, 0.1]], 0.62, 0.08)
-  const pods = extrude([[-0.5, 0.08], [-0.35, 0.42], [0.2, 0.5], [1.5, 0.34], [1.8, 0.1]], 1.5, 0.12)
+  const body = extrude([[-2.5, 0.12], [-2.45, 0.24], [-1.2, 0.42], [-0.5, 0.52], [0.1, 0.5], [0.35, 0.92], [0.7, 0.98], [2.1, 0.44], [2.3, 0.3], [2.3, 0.1]], 0.62)
+  const pods = extrude([[-0.5, 0.08], [-0.35, 0.42], [0.2, 0.5], [1.5, 0.34], [1.8, 0.1]], 1.5)
   const turn = M.ry(-Math.PI / 2)
   return (m, a, b, vis) => {
     const put = (g, s, ...q) => kit.add(g, s, M.mul(m, ...q), vis)

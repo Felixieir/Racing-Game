@@ -9,6 +9,7 @@ export default {
   name: 'VOLTAR 8',
   class: 'muscle',
   lean: true,
+  loose: [1.3, 1.1, 1.1, 1],
   length: 4.75,
   width: 1.92,
   height: 1.36,
@@ -146,7 +147,7 @@ export default {
   blade: { out: 0.012, thick: 0.024, y: 0.15, style: 'rubber' },
   spoilers: [
     { kind: 'none' },
-    { kind: 'blade', span: 1.5, chord: 0.2, y: 1.085, z: 2.26, angle: 0.14, sweep: -0.09, thick: 0.026 },
+    { kind: 'bridge', half: 0.755, rise: 0.09, chord: 0.21, thick: 0.028, z: 2.27, angle: 0.16, sweep: -0.08 },
     { kind: 'wing', span: 1.66, y: 1.25, z: 2.24, style: 'gloss' }
   ],
   brakes: { caliper: [0.7, 0.55, 0.02] },

@@ -1,6 +1,7 @@
 // Sandstone country: one geological column for the whole landscape, bodies of rock built from
 // it (canyon walls, mesas, spires, arches) and the two materials that show it.
-import { clamp, hash3, lerp, sat, smooth, TAU, polygonDistance } from '../core/math.js'
+import { Geo } from '../core/geo.js'
+import { clamp, hash3, lerp, makeRng, polygonDistance, sat, smooth, TAU } from '../core/math.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 import { byte, cached, eachWorley, normalize, normals, terrainLayer, TERRAIN_LAYER_SIZE as L, tiled, tileFbm } from '../core/texgen.js'
 import { Field } from './land.js'
@@ -536,7 +537,7 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
     const ao = new Float32Array(n * m)
     const fold = dip(f.x, f.z)
     const bed = y => out[clamp(Math.floor((f.y + y - datum + fold - BASE) * 10), 0, N - 1)]
-    const top = x => tall * (1 - 0.3 * smooth(-w, right, x)) + (noise(x / 41 + seed, 0.3) - 0.5) * 7
+    const top = x => tall * (1 - 0.3 * smooth(-w, right, x)) + (noise(x / 41 + seed, 0.3) - 0.5) * 7 - 6 * smooth(right - 9, right, x) - 5 * smooth(8 - left, -left, x)
     for (let i = 0; i < n; i++) {
       const u = i / (n - 1)
       const a = lerp(Math.PI * 1.07, -Math.PI * 0.07, u)
@@ -652,6 +653,66 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
       return meshes
     }
   }
+}
+
+/** Broken block of about one metre: a box cut by random planes, stands in the sand at y = 0. */
+export function fragment(seed) {
+  const rand = makeRng('fragment' + seed)
+  const [a, b, c] = [0.55 + rand() * 0.35, 0.34 + rand() * 0.26, 0.5 + rand() * 0.3]
+  let faces = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]].map(f => f.map(i => [i & 4 ? a : -a, i & 2 ? b : -b, i & 1 ? c : -c]))
+  for (let k = 0; k < 9; k++) {
+    const t = rand() * TAU
+    const y = (rand() - 0.35) * 1.1
+    const l = Math.hypot(1, y)
+    const n = [Math.cos(t) / l, y / l, Math.sin(t) / l]
+    const d = (a * Math.abs(n[0]) + b * Math.abs(n[1]) + c * Math.abs(n[2])) * (0.66 + rand() * 0.2)
+    const side = p => p[0] * n[0] + p[1] * n[1] + p[2] * n[2] - d
+    const rim = []
+    faces = faces
+      .map(f => {
+        const out = []
+        f.forEach((p, i) => {
+          const q = f[(i + 1) % f.length]
+          const [u, v] = [side(p), side(q)]
+          if (u <= 0) out.push(p)
+          if (u * v < 0) {
+            const e = p.map((w, j) => w + ((q[j] - w) * u) / (u - v))
+            out.push(e)
+            rim.push(e)
+          }
+        })
+        return out
+      })
+      .filter(f => f.length > 2)
+    if (rim.length > 2) {
+      // the cut itself, corners sorted around its centre
+      const m = [0, 1, 2].map(j => rim.reduce((s, p) => s + p[j], 0) / rim.length)
+      const u = [-n[2], 0, n[0]]
+      const ul = Math.hypot(...u) || 1
+      const v = [(n[1] * u[2] - n[2] * u[1]) / ul, (n[2] * u[0] - n[0] * u[2]) / ul, (n[0] * u[1] - n[1] * u[0]) / ul]
+      const angle = p => Math.atan2((p[0] - m[0]) * v[0] + (p[1] - m[1]) * v[1] + (p[2] - m[2]) * v[2], ((p[0] - m[0]) * u[0] + (p[2] - m[2]) * u[2]) / ul)
+      const sorted = rim.sort((p, q) => angle(p) - angle(q))
+      faces.push(sorted.filter((p, i) => Math.hypot(...p.map((w, j) => w - sorted[(i + 1) % sorted.length][j])) > 1e-4))
+    }
+  }
+  const g = new Geo(120, 420)
+  for (const f of faces) {
+    if (f.length < 3) continue
+    const e = (i, j) => [0, 1, 2].map(k => f[i][k] - f[j][k])
+    const [u, v] = [e(1, 0), e(2, 0)]
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    const out = Math.sign(n[0] * f[0][0] + n[1] * f[0][1] + n[2] * f[0][2]) || 1
+    const l = Math.hypot(...n) || 1
+    n = n.map(w => (w * out) / l)
+    // slightly rounded normals soften the edges
+    const id = f.map(p => {
+      const r = p.map((w, k) => n[k] + (w / Math.hypot(...p)) * 0.3)
+      const h = Math.hypot(...r)
+      return g.v(p[0], p[1] + b * 0.55, p[2], r[0] / h, r[1] / h, r[2] / h, 0, 0)
+    })
+    for (let i = 1; i + 1 < id.length; i++) out > 0 ? g.tri(id[0], id[i], id[i + 1]) : g.tri(id[0], id[i + 1], id[i])
+  }
+  return g
 }
 
 // --- textures --------------------------------------------------------------------------------
@@ -849,7 +910,7 @@ uniform sampler2DArray uLayA, uLayN;
 uniform vec3 uMean[4];
 // red walls and sand throw warm light into every shaded corner
 vec3 bounce(vec3 w, vec3 n, float open) {
-  return uAxSunCol * max(uAxSun.y + 0.12, 0.0) * vec3(0.62, 0.27, 0.135) * (0.09 + 0.34 * (1.0 - open)) * (0.75 - 0.35 * n.y);
+  return uAxSunCol * max(uAxSun.y + 0.12, 0.0) * vec3(0.55, 0.285, 0.165) * (0.12 + 0.38 * (1.0 - open)) * (0.75 - 0.35 * n.y);
 }
 `
   const rock = ctx.own(

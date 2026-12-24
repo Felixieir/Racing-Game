@@ -15,6 +15,7 @@ export default {
   name: 'BASALT V8',
   class: 'muscle',
   lean: true,
+  loose: [1.3, 1.25, 1.25, 1],
   length: 4.85,
   width: 1.98,
   height: 1.35,
@@ -145,22 +146,32 @@ export default {
   splitter: { out: 0.045, thick: 0.018, y: 0.124, style: 'rubber' },
   blade: { out: 0.02, thick: 0.028, y: 0.138, style: 'rubber' },
   // louvres over the rear window
-  extra: ({ trim, lod, cabin, nearest, grid, STYLE, lerp, V }) => {
+  extra: ({ trim, both, lod, cabin, skinOf, grid, tube, STYLE, lerp }) => {
     if (lod > 1) return
     const n = lod ? 4 : 8
-    for (let i = 0; i < 5; i++) {
-      const t = (i + 0.35) / 5
-      const pts = Array.from({ length: n + 1 }, (_, k) => {
-        const q = nearest(cabin, lerp(-1, 1, k / n) * lerp(0.575, 0.505, t), lerp(1.03, 1.272, t), lerp(1.66, 1.16, t))
-        const p = [lerp(-1, 1, k / n) * lerp(0.575, 0.505, t), q.p[1], q.p[2]]
-        return [V.mad(p, q.n, 0.004), V.add(V.mad(p, q.n, 0.014), [0, 0.01, 0.075])]
-      })
-      for (const [o, flipped] of [[0, false], [-0.008, true]]) trim.add(grid(n, 1, (u, v) => { const p = pts[Math.round(u * n)][Math.round(v)]; return [p[0], p[1] + o, p[2]] }, { flipped }), STYLE.black)
-      trim.add(grid(n, 1, (u, v) => { const p = pts[Math.round(u * n)][1]; return [p[0], p[1] - 0.008 * (1 - v), p[2]] }), STYLE.black)
+    const skin = skinOf(cabin, -0.6, 0.6, 1.1, 1.75)
+    // z of the glass at height y, so that every blade runs level
+    const depth = (x, y) => {
+      let [lo, hi] = [1.05, 1.78]
+      for (let i = 0; i < 12; i++) skin(x, (lo + hi) / 2) > y ? (lo = (lo + hi) / 2) : (hi = (lo + hi) / 2)
+      return (lo + hi) / 2
     }
+    const half = t => lerp(0.535, 0.455, t)
+    for (let i = 0; i < 5; i++) {
+      const y = lerp(1.066, 1.236, i / 4)
+      const w = half((y - 1.03) / 0.24)
+      const line = Array.from({ length: n + 1 }, (_, k) => { const x = lerp(-w, w, k / n); return [x, depth(x, y)] })
+      const blade = [[0.012, 0.004], [0.016, 0.012], [0.02, 0.072], [0.012, 0.074], [0.004, 0.012]]
+      trim.add(grid(blade.length - 1, n, (u, v) => {
+        const [x, z] = line[Math.round(v * n)]
+        const [h, o] = blade[Math.round(u * (blade.length - 1))]
+        return [x, y + h, z + o]
+      }), STYLE.black)
+    }
+    both(trim, tube([0, 0.25, 0.5, 0.75, 1].map(t => { const y = lerp(1.045, 1.262, t); return [half(t) * 0.97, y + 0.014, depth(half(t) * 0.97, y) + 0.022] }), 0.011, lod ? 4 : 6), STYLE.black)
   },
   spoilers: [
-    { kind: 'blade', span: 1.62, chord: 0.15, y: 1.062, z: 2.39, angle: 0.2, thick: 0.02, sweep: -0.05, style: 'gloss' },
+    { kind: 'bridge', half: 0.8, rise: 0.085, chord: 0.2, thick: 0.03, z: 2.33, angle: 0.13, sweep: -0.04 },
     { kind: 'none' },
     { kind: 'wing', span: 1.78, chord: 0.29, y: 1.3, z: 2.29, style: 'carbon' }
   ],
