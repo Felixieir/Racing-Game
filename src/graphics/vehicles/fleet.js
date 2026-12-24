@@ -235,8 +235,8 @@ void main() {
         const a = car.anchors.head[0] || [0.6, 0.65, -car.design.length / 2]
         v.set(0, a[1], a[2] - 0.05).applyMatrix4(car.chassis.matrixWorld)
         // low beam points slightly downwards
-        d.set(0, -0.035, -1).transformDirection(car.chassis.matrixWorld)
-        const power = lightScale * 900 * car.lamps * (0.35 + 0.65 * Math.min(1, lighting.headlights + 0.2))
+        d.set(0, -0.013, -1).transformDirection(car.chassis.matrixWorld)
+        const power = lightScale * 2400 * car.lamps * (0.35 + 0.65 * Math.min(1, lighting.headlights + 0.2))
         P[i].set(v.x, v.y, v.z, power)
         D[i].set(d.x, d.y, d.z, Math.abs(a[0]))
       }

@@ -109,6 +109,7 @@ export const motorsport = {
     // --- road ---------------------------------------------------------------------------------
     const style = {
       albedo: [0.082, 0.083, 0.087],
+      verge: { wall: 1.1, trees: 9, share: 0.36, color: [0.1, 0.11, 0.1] },
       center: 'none',
       edge: 0.24,
       wear: strip ? 0 : 0.95,
@@ -278,7 +279,7 @@ const archRadius = (P, G) => P.stage.half + Math.max(P.wall(G.arch, 1), P.wall(G
 /** Floodlight masts light the track, everything around them and the cars. */
 function floodlight({ ctx, P, G, V, half, ground }, lighting) {
   const { stage } = P
-  const power = (1080 * lighting.lamps) / lighting.exposure
+  const power = (2500 * lighting.lamps) / lighting.exposure
   const color = [1, 0.96, 0.88]
   const h = 14.6
   const k = 2.8

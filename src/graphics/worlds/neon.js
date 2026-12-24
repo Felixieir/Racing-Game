@@ -12,7 +12,7 @@ import { createProps } from './props.js'
 import { signSheet } from './signs.js'
 import { sweep } from './verge.js'
 import {
-  ADS, bin, bollard, chevronBoard, containers, crane, crates, createBeacons, createHarbour, createLetters, createLines, createScreens, createSteam, createStreaks,
+  ADS, bin, bollard, chevronBoard, containers, crane, crates, createBeacons, createHarbour, createLetters, createLines, createScreens, createSteam,
   createTraffic, deck, ferrisWheel, groundMaterial, HUE, INK, KIT_SURF, LINE, pillar, planter, railing, routeY, shelter, signBridge, stall, startGantry,
   streetLamp, suspension, trafficLight, vending
 } from './neon-props.js'
@@ -1081,7 +1081,6 @@ function build({ ctx, path, lighting, shadows }) {
   )
   lap('road')
 
-  const streaks = createStreaks(ctx)
   timing.triangles = Math.round(triangles)
   timing.total = Math.round(performance.now() - clock)
   const eye = [path.center.x, p.level0 + 14, path.center.z]
@@ -1131,28 +1130,9 @@ function build({ ctx, path, lighting, shadows }) {
         mirror.uMirC.value[i].set(t.color[0] * t.power, t.color[1] * t.power, t.color[2] * t.power, t.h / 2)
         mirror.uMirS.value[i].set(t.x, t.y, t.z, t.w / 2)
       }
-    },
-    after(fleet) {
-      streaks.begin()
-      for (const car of fleet.order) {
-        if (!car.root.visible || car.distance > 170) continue
-        // lamps only shine to the side they face
-        const [a, b] = [car.world.head[0], car.world.tail[0]]
-        if (!a || !b) continue // the car is still being built
-        const [fx, fz] = [a[0] - b[0], a[2] - b[2]]
-        const [cx, cz] = [eyeAt.x - (a[0] + b[0]) / 2, eyeAt.z - (a[2] + b[2]) / 2]
-        const face = (fx * cx + fz * cz) / (Math.hypot(fx, fz) * Math.hypot(cx, cz) || 1)
-        const front = smooth(0.05, 0.6, face) * (car.lamps ?? 1)
-        const rear = smooth(0.05, 0.6, -face)
-        if (front > 0) for (const h of car.world.head) streaks.add(h, 0.62, HEAD, front * 2.4)
-        if (rear > 0) for (const h of car.world.tail) streaks.add(h, 0.72, TAIL, rear * (0.9 + (car.brake || 0) * 1.3))
-      }
-      streaks.end()
     }
   }
 }
-const HEAD = [1, 0.96, 0.88]
-const TAIL = [1, 0.03, 0.015]
 
 const ROAD_MIRROR = /* glsl */ `
 ${MIRROR}

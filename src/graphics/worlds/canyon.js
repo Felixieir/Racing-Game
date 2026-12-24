@@ -178,7 +178,7 @@ export const canyon = {
       }
       return out
     }
-    createRoad(ctx, path, { albedo: [0.205, 0.193, 0.18], tint: 0.35, center: 'double', centerColor: [0.6, 0.34, 0.035], lanes: path.width >= 14 ? 4 : 2, dash: [3, 9], patches: 0.8, wear: 0.7, dirt: stone.mean[0], dirtAmount: 0.75, marks: { glsl: ROAD_SAND, uniforms: {} } }, (x, y, z, s, lat) => visibility(x, y, z, s, lat, [1, 1]))
+    createRoad(ctx, path, { verge: { wall: 0.6, trees: 5, share: 0.3, color: [0.16, 0.09, 0.06] }, albedo: [0.205, 0.193, 0.18], tint: 0.35, center: 'double', centerColor: [0.6, 0.34, 0.035], lanes: path.width >= 14 ? 4 : 2, dash: [3, 9], patches: 0.8, wear: 0.7, dirt: stone.mean[0], dirtAmount: 0.75, marks: { glsl: ROAD_SAND, uniforms: {} } }, (x, y, z, s, lat) => visibility(x, y, z, s, lat, [1, 1]))
     lap('road')
 
     // --- man-made things ------------------------------------------------------------------------

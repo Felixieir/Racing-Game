@@ -279,10 +279,10 @@ export const skylaunch = {
     // --- course -------------------------------------------------------------------------------------
     const { shot, marks, emissive } = jumpMarks(ctx.THREE, jumps, half, FIELD)
     const see = (x, y, z, s, lat) => (land.spanned(s) > 0.02 ? [land.sunlit(x, y + 1, z), 1] : land.visibility(x, y, z, s, lat, []))
-    createRoad(ctx, path, { section: 220, albedo: [0.078, 0.08, 0.085], center: 'none', patches: 0, dirtAmount: 0.1, wear: 0.8, start: true, grid: false, marks, emissive }, see)
+    createRoad(ctx, path, { section: 220, verge: { wall: 0.8, trees: 5, share: 0.3, color: [0.12, 0.12, 0.12] }, albedo: [0.078, 0.08, 0.085], center: 'none', patches: 0, dirtAmount: 0.1, wear: 0.8, start: true, grid: false, marks, emissive }, see)
     for (const j of jumps) {
       if (j.to - j.from < 20) continue
-      createRoad(ctx, path, { section: 220, half: FIELD, bands: [[-FIELD, -23, -half], [half, 23, FIELD]], range: [j.from, j.to], albedo: [0.128, 0.13, 0.133], center: 'none', edge: -9, wear: 0, patches: 0, dirtAmount: 0.12, start: false, grid: false, marks, emissive }, see)
+      createRoad(ctx, path, { section: 220, verge: { wall: 1.4, trees: 8, share: 0.45, color: [0.12, 0.12, 0.12] }, half: FIELD, bands: [[-FIELD, -23, -half], [half, 23, FIELD]], range: [j.from, j.to], albedo: [0.128, 0.13, 0.133], center: 'none', edge: -9, wear: 0, patches: 0, dirtAmount: 0.12, start: false, grid: false, marks, emissive }, see)
     }
     // paved ground below the ramps, shaded by the structure above it
     ctx.canopy = false

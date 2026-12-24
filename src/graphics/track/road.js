@@ -29,6 +29,7 @@ const DEFAULTS = {
   section: 90, // rows of one draw call
   marks: null, // paint and rubber of one world: { glsl, uniforms }, glsl defines void roadMarks(...), see ROAD_MARKS below
   zebra: null, // pedestrian crossings: [[course position, length], ...]
+  verge: { wall: 0.9, trees: 7, share: 0.55, color: [0.05, 0.06, 0.045] }, // what lines a wet road and shows up in it: barrier, height and share of the trees, albedo
   mirror: null // reflections of a lit street: { glsl, uniforms, defines, at(s) => [led r, g, b, lamp warmth, share of the underpass] }
 }
 
@@ -69,7 +70,9 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
   const normal = new Float32Array(n * m * 3)
   const road = new Float32Array(n * m * 4)
   const vis = new Uint8Array(n * m * 2)
-  const dir = o.mirror && new Float32Array(n * m * 4)
+  // simple reflections of sky and roadside for wet courses without an own mirror
+  const wet = !o.mirror && ctx.quality.tier.water > 0 && ctx.u.uAxWet.value.x > 0.05
+  const dir = (o.mirror || wet) && new Float32Array(n * m * 4)
   const led = o.mirror && new Uint8Array(n * m * 4)
   const p = {}
   const index = []
@@ -95,6 +98,7 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
       const q = visibility ? visibility(x, y + 0.5, z, s, lat[k]) : [1, 1]
       vis[v * 2] = Math.round(sat(q[0]) * 255)
       vis[v * 2 + 1] = Math.round(sat(q[1]) * 255)
+      if (wet) dir.set([p.fx, p.fz, 0, 0], v * 4)
       if (street) {
         dir.set([p.fx, p.fz, turn, street[4]], v * 4)
         for (let c = 0; c < 4; c++) led[v * 4 + c] = Math.round(sat(street[c]) * 255)
@@ -124,6 +128,7 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     uCurb: { value: o.curbColors.map(c => new THREE.Vector3(...c)) },
     ...(o.zebra?.length ? { uZebra: { value: o.zebra.map(z => new THREE.Vector2(...z)) } } : {}),
     ...o.mirror?.uniforms,
+    ...(wet ? { uVerge: { value: new THREE.Vector4(o.verge.wall, o.verge.trees, 1 - o.verge.share, 0) }, uVergeCol: { value: new THREE.Vector3(...o.verge.color) } } : {}),
     ...o.marks?.uniforms
   }
   const material = ctx.own(
@@ -132,7 +137,7 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
       shadow: true,
       head: true,
       uniforms,
-      defines: { ...(o.curb > 0 ? { ROAD_CURB: 1 } : {}), ...(ctx.quality.tier.shadowTaps > 1 ? { ROAD_FINE: 1 } : {}), ...(o.zebra?.length ? { ROAD_ZEBRA: o.zebra.length } : {}), ...(o.mirror ? { ROAD_MIRROR: 1, ...o.mirror.defines } : {}), ...(o.marks ? { ROAD_MARKS: 1 } : {}) },
+      defines: { ...(o.curb > 0 ? { ROAD_CURB: 1 } : {}), ...(ctx.quality.tier.shadowTaps > 1 ? { ROAD_FINE: 1 } : {}), ...(o.zebra?.length ? { ROAD_ZEBRA: o.zebra.length } : {}), ...(o.mirror ? { ROAD_MIRROR: 1, ...o.mirror.defines } : {}), ...(wet ? { ROAD_WET: 1 } : {}), ...(o.marks ? { ROAD_MARKS: 1 } : {}) },
       vertex: ROAD_VERT,
       fragment: ROAD_FRAG + (o.marks?.glsl || '') + (o.mirror?.glsl || '') + (o.emissive || '') + ROAD_MAIN
     })
@@ -145,7 +150,8 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     normal: new THREE.BufferAttribute(normal, 3),
     aRoad: new THREE.BufferAttribute(road, 4),
     aVis: new THREE.BufferAttribute(vis, 2, true),
-    ...(o.mirror ? { aDir: new THREE.BufferAttribute(dir, 4), aLed: new THREE.BufferAttribute(led, 4, true) } : {})
+    ...(dir ? { aDir: new THREE.BufferAttribute(dir, 4) } : {}),
+    ...(o.mirror ? { aLed: new THREE.BufferAttribute(led, 4, true) } : {})
   }
   const per = (m - 1) * 6 * o.section
   for (let from = 0; from < index.length; from += per) {
@@ -176,10 +182,17 @@ varying vec3 vN;
 attribute vec4 aDir, aLed;
 varying vec4 vDir, vLed;
 #endif
+#ifdef ROAD_WET
+attribute vec4 aDir;
+varying vec4 vDir;
+#endif
 void main() {
   #ifdef ROAD_MIRROR
     vDir = aDir;
     vLed = aLed;
+  #endif
+  #ifdef ROAD_WET
+    vDir = aDir;
   #endif
   vec4 w = modelMatrix * vec4(position, 1.0);
   vAxW = w.xyz;
@@ -204,6 +217,34 @@ uniform vec2 uZebra[ROAD_ZEBRA];
 #ifdef ROAD_MIRROR
 varying vec4 vDir; // forward xz, curvature, share of the underpass
 varying vec4 vLed; // light line of the barrier, warmth of the lamps
+#endif
+#ifdef ROAD_WET
+varying vec4 vDir; // forward xz
+uniform vec4 uVerge; // barrier, height of the trees, threshold of their share
+uniform vec3 uVergeCol;
+// sky above the course and its dark sides as the film of water shows them, m: rippled normal
+vec3 wetMirror(float s, float x, vec3 m, float gloss, float film, float paint) {
+  vec3 v = cameraPosition - vAxW;
+  float dist = length(v);
+  v /= dist;
+  vec3 up = normalize(vN);
+  vec3 r = reflect(-v, normalize(mix(up, m, mix(0.3, 1.0, gloss) / (1.0 + dist * 0.06))));
+  r.y = max(r.y, 0.004);
+  float across = dot(r.xz, vec2(-vDir.y, vDir.x));
+  float side = across < 0.0 ? -1.0 : 1.0;
+  float t = (uRoadA.x + 2.0 - x * side) / max(abs(across), 0.015);
+  float a = mix(0.17, 0.035, gloss);
+  // height above the verge at which the ray leaves the course
+  float h = r.y * t;
+  float at = s + dot(r.xz, vDir.xy) * t;
+  float tall = texture2D(uAxNoise, vec2(at * 0.0121, side * 0.31 + 0.5)).r;
+  float H = uVerge.x + uVerge.y * smoothstep(uVerge.z - 0.06, uVerge.z + 0.12, tall) * (0.4 + tall);
+  float soft = 0.2 + a * t;
+  float dark = smoothstep(H + soft, max(H - soft, -0.5), h);
+  vec3 c = mix(mix(axSkyColor(r), axAmbient(r), 0.35 * (1.0 - gloss)), uVergeCol * axAmbient(vec3(0.0, 0.3, 0.0)), dark * 0.9);
+  float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(up, v), 0.0, 1.0), 5.0);
+  return c * min(fr, 0.8) * pow(film, 0.6) * mix(0.72, 1.0, gloss) * (1.0 - 0.45 * paint) * vVis.y;
+}
 #endif
 float band(float x, float w, float fw) { return clamp((w * 0.5 - abs(x)) / fw + 0.5, 0.0, 1.0) * min(1.0, w / fw + 0.15); }
 float dashes(float s, float on, float period, float fw) {
@@ -376,6 +417,8 @@ void main() {
   #endif
   #ifdef ROAD_MIRROR
     vec3 c = axShade(vAxW, n, albedo, 1.0, 0.0, vVis, extra) + roadMirror(s, x, n, wet, gloss, rough, paint);
+  #elif defined(ROAD_WET)
+    vec3 c = axShade(vAxW, n, albedo, 1.0, 0.0, vVis, extra) + wetMirror(s, x, n, gloss, wet, paint);
   #else
   vec3 c = axShade(vAxW, n, albedo, clamp(rough, 0.04, 1.0), spec, vVis, extra);
   #endif

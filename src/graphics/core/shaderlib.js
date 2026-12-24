@@ -138,9 +138,11 @@ float axHead(int i, vec3 w, out vec3 l) {
   float a = (abs(x) - uAxHeadD[i].w) / z;
   float side = exp(-a * a * 5.5) * 0.75 + exp(-a * a * 40.0) * 0.6;
   float cut = 1.0 - smoothstep(-0.012, 0.03 + 0.05 * step(0.0, x) * smoothstep(0.0, 0.3, x / z), y);
-  float vert = exp(min(y, 0.0) * 9.0);
+  // hot spot right below the cut: light reaches far without burning out the first metres
+  float below = min(y, 0.0);
+  float vert = exp(below * 26.0) * 0.9 + exp(below * 7.0) * 0.1;
   l = normalize(P.xyz - w);
-  return P.w * (side * vert * cut * smoothstep(0.15, 1.6, z) + 0.007 * smoothstep(1.0, 9.0, z)) / max(z * z, 6.0);
+  return P.w * (side * vert * cut * smoothstep(0.15, 1.6, z) + 0.007 * smoothstep(1.0, 9.0, z)) * (1.0 + 0.04 * z) / max(z * z, 6.0);
 }
 `
 
@@ -207,8 +209,8 @@ vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec
       float q = axHead(i, w, l);
       if (q > 0.0005) {
         vec3 lit = vec3(1.0, 0.95, 0.86) * q;
-        // retroreflective share keeps the road readable at night
-        c += albedo * lit * (max(dot(n, l), 0.0) * 0.31831 + 0.035);
+        // rough asphalt sends much of the grazing light back, which keeps the road readable
+        c += albedo * lit * (max(dot(n, l), 0.0) * 0.31831 + 0.16);
         vec3 h = normalize(v + l);
         float nh = clamp(dot(n, h), 0.0, 1.0);
         float d = nh * nh * (a2 - 1.0) + 1.0;
