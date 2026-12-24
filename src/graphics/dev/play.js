@@ -134,6 +134,12 @@ views.forEach((v, n) => {
         state.collisions.push({ id: 'player', other: q.get('hit'), position: { x: p.x + Math.cos(hero.yaw) * sd, y: p.y, z: p.z - Math.sin(hero.yaw) * sd }, intensity: num('force', 0.6) })
       }
       if (q.has('shift')) Object.assign(hero, i > steps - num('shift', 3) ? { rpm: 4300, gear: 5 } : { rpm: 7300, gear: 4 })
+      // air=n: in the air n metres above the road, comes down for the last frames with down=n
+      if (q.has('air')) {
+        hero.airborne = i < steps - num('down', 0)
+        if (hero.airborne) hero.position.y += num('air', 10)
+        hero.pitch = hero.airborne ? num('nose', -0.06) : 0
+      }
       if (q.has('land')) {
         const t = (steps - num('land', 12) - i) / 60
         hero.airborne = t > 0

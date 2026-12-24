@@ -112,7 +112,7 @@ void roadMarks(float s, float x, float fs, float fx, vec4 mid, inout vec3 albedo
       // run-up: metres to the launch edge, then arrows
       float d = J.y - s;
       float k = floor(d / 100.0 + 0.5) * 100.0;
-      if (k > J.y - J.x + 8.0) {
+      if (k > J.y - J.x + 8.0 && J.y - k > 40.0) {
         float c = number(k, vec2(x / 3.7, (k - d + 6.0) / 12.0), clamp(max(fs / 12.0, fx / 3.7) * 4.0, 0.02, 1.0));
         ink = mix(ink, vec3(0.74), step(paint, c));
         paint = max(paint, c);
@@ -394,8 +394,10 @@ export function launchRamp({ kit, letters, lines, beacons, path }, j, { title })
   const y0 = rise(solid)
   kit.add(block(half * 2 + 0.84, y0 - 1.2, 0.3), { ...skin, color: [0.12, 0.125, 0.135] }, at(solid, 0, y0 / 2 - 0.9, Math.PI))
   if (solid < end) {
-    const E = half + 6
-    kit.add(sweep(path, solid - 6, j.end + 6, 1, [[-E, -0.9], [-E, 0.03], [E, 0.03], [E, -0.9]], { edge: false, y0: () => 0, step: 8 }), CONCRETE)
+    // border of the paved ground below, its surface belongs to the road builder
+    const E = half + SLAB
+    for (const sg of [-1, 1]) kit.add(sweep(path, solid - 6, j.end + 6, sg, [[-0.3, 0.02], [0, 0.02], [0, -1.6]], { x0: SLAB, y0: () => 0, step: 12 }), CONCRETE)
+    kit.add(block(E * 2, 1.6, 0.2), CONCRETE, at(j.end + 6.05, 0, -0.79, Math.PI))
     for (let s = solid + 3; s < end; s += 6.2) kit.add(block(half * 2 + 0.7, 0.7, 0.34, { bottom: true }), GRAPHITE, at(s, 0, rise(s) - 2.1), shade)
     const open = end - solid
     const n = Math.max(1, Math.round(open / 31))
@@ -456,6 +458,47 @@ export function launchRamp({ kit, letters, lines, beacons, path }, j, { title })
     const q = M.mul(m, M.ry(turn))
     letters.text(M.mul(q, M.t(0, beam - 1.15, 0.88)), title, 2.5, PURE, { mode: INK.solid, power: 1.7, weight: 0.64, fit: w - 2.4 })
     for (const [y, c] of [[-2.25, ORANGE], [2.3, CYAN]]) lines.line(M.apply(q, [-w / 2, beam + y, 0.9]), M.apply(q, [w / 2, beam + y, 0.9]), 0.18, c, { power: 2.2, halo: 1 })
+  }
+}
+
+/** Paved ground beside the open part of the ramp. */
+export const SLAB = 6
+
+/** Bridge over the gorge: white fascias with light, a pair of steel arches below. */
+export function skyBridge({ kit, lines, path }, g) {
+  const { half } = path
+  const at = framer(path)
+  const [a, b] = [g.start - 5, g.end + 5]
+  const world = (s, lat, y) => spot(at(s, lat, y))
+  for (const sg of [-1, 1]) {
+    for (let s = a; s < b - 0.5; s += 25) {
+      const e = Math.min(b, s + 25)
+      kit.add(sweep(path, s, e, sg, [[0, -0.02], [0.05, 0.34], [0.42, 0.34], [0.55, 0.1], [0.55, -1.5], [0.05, -1.5]], { step: 8 }), WHITE)
+      kit.add(sweep(path, s, e, sg, [[0.57, -1.2], [0.57, -1.42]], { step: 12 }), SAFETY)
+      lines.line(world(s, sg * (half + 0.26), 0.4), world(e, sg * (half + 0.26), 0.4), 0.1, CYAN, { power: 1.6, halo: 0.4 })
+    }
+  }
+  const W = half + 0.5
+  kit.add(sweep(path, a, b, 1, [[W, -1.48], [-W, -1.48]], { edge: false, step: 12 }), GRAPHITE, null, [0.1, 0.55])
+  const mid = (a + b) / 2
+  const reach = (b - a) / 2 + 11
+  const deep = Math.min(34, reach * 0.55)
+  const y = s => -2.6 - deep * ((s - mid) / reach) ** 2
+  for (const sg of [-1, 1]) {
+    const lat = sg * (half - 1)
+    const pts = []
+    for (let i = 0; i <= 18; i++) pts.push(world(mid + reach * (i / 9 - 1), lat, y(mid + reach * (i / 9 - 1))))
+    kit.add(tube(pts, 0.62, 8), WHITE, null, [0.7, 0.8])
+    for (let i = 1; i < 12; i++) {
+      const s = mid + reach * (i / 6 - 1)
+      if (y(s) < -3.6) kit.add(tube([world(s, lat, y(s)), world(s, lat, -1.4)], 0.2, 6), GRAPHITE, null, [0.6, 0.7])
+    }
+  }
+  for (let i = 1; i < 9; i++) {
+    const s = mid + reach * (i / 4.5 - 1)
+    const e = mid + reach * ((i + (i < 5 ? 1 : -1)) / 4.5 - 1)
+    kit.add(tube([world(s, 1 - half, y(s)), world(s, half - 1, y(s))], 0.24, 6), GRAPHITE, null, [0.3, 0.6])
+    kit.add(tube([world(s, 1 - half, y(s)), world(e, half - 1, y(e))], 0.14, 5), GRAPHITE, null, [0.3, 0.6])
   }
 }
 
@@ -533,7 +576,7 @@ export function drones(beacons, m, text, unit, color, power = 0.8) {
   }
   for (const [x, y] of pts) {
     const p = M.apply(m, [(x - (pen - 2) / 2) * unit, (y - 3) * unit, 0])
-    beacons.add(p[0], p[1], p[2], unit * 0.34, color, power)
+    beacons.add(p[0], p[1], p[2], unit * 0.5, color, power)
   }
   return pts.length
 }

@@ -17,9 +17,10 @@ function incise(h, uplift, base, n, dx, steps, dt, k, talus) {
   const stack = new Int32Array(N)
   const area = new Float32Array(N)
   const next = new Int32Array(N * 8)
+  const m = n - 1 // sizes are powers of two
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      for (let q = 0; q < 8; q++) next[(y * n + x) * 8 + q] = ((y + DY[q] + n) % n) * n + ((x + DX[q] + n) % n)
+      for (let q = 0; q < 8; q++) next[(y * n + x) * 8 + q] = ((y + DY[q]) & m) * n + ((x + DX[q]) & m)
     }
   }
   // uneven rock hardness per edge keeps channels from snapping to the grid axes

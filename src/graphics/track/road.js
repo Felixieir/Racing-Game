@@ -25,6 +25,8 @@ const DEFAULTS = {
   half: 0, // own half width for paved areas beside the course, 0 = the course itself
   bands: null, // their lateral stations in metres, one list per strip: [[-36, -9], [9, 36]]
   range: null, // [from, to] limits the surface to a section
+  flat: false, // true keeps to the ground below ramps
+  section: 90, // rows of one draw call
   marks: null, // paint and rubber of one world: { glsl, uniforms }, glsl defines void roadMarks(...), see ROAD_MARKS below
   zebra: null, // pedestrian crossings: [[course position, length], ...]
   mirror: null // reflections of a lit street: { glsl, uniforms, defines, at(s) => [led r, g, b, lamp warmth, share of the underpass] }
@@ -78,7 +80,7 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     path.at(last ? 0 : s, p)
     let slope = p.slope
     for (const r of path.ramps) if (s >= r.start && s < r.end) slope += r.height / (r.end - r.start)
-    const y = p.y + (last ? 0 : path.rampAt(s))
+    const y = p.y + (last || o.flat ? 0 : path.rampAt(s))
     const l = Math.hypot(1, slope)
     const curve = Math.abs(path.bend(s, 30))
     const street = o.mirror?.at(s)
@@ -145,7 +147,7 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     aVis: new THREE.BufferAttribute(vis, 2, true),
     ...(o.mirror ? { aDir: new THREE.BufferAttribute(dir, 4), aLed: new THREE.BufferAttribute(led, 4, true) } : {})
   }
-  const per = (m - 1) * 6 * 90
+  const per = (m - 1) * 6 * o.section
   for (let from = 0; from < index.length; from += per) {
     const part = index.slice(from, from + per)
     const g = ctx.own(new THREE.BufferGeometry())

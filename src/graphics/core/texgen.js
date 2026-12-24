@@ -68,16 +68,33 @@ export function field(size, fn) {
  * tabulated once, optional warp fields displace the lookup (in lattice cells).
  */
 export function eachWorley(size, px, py, seed, fn, warpX = null, warpY = null, amount = 0) {
-  const n = px * py
-  const ox = new Float32Array(n)
-  const oy = new Float32Array(n)
-  const id = new Float32Array(n)
+  // points with a border of one cell: no lookup has to wrap
+  const W = px + 2
+  const gx = new Float64Array(W * (py + 2))
+  const gy = new Float64Array(W * (py + 2))
+  const id = new Float32Array(W * (py + 2))
   for (let y = 0; y < py; y++) {
     for (let x = 0; x < px; x++) {
-      const i = y * px + x
-      ox[i] = hash3(x, y, seed)
-      oy[i] = hash3(x, y, seed + 57)
+      const i = (y + 1) * W + x + 1
+      gx[i] = Math.fround(hash3(x, y, seed))
+      gy[i] = Math.fround(hash3(x, y, seed + 57))
       id[i] = hash3(x, y, seed + 131)
+    }
+  }
+  for (let y = py + 1; y >= 0; y--) {
+    for (let x = px + 1; x >= 0; x--) {
+      const i = y * W + x
+      const q = (((y + py - 1) % py) + 1) * W + ((x + px - 1) % px) + 1
+      if (q === i) continue
+      gx[i] = gx[q]
+      gy[i] = gy[q]
+      id[i] = id[q]
+    }
+  }
+  for (let y = 0; y < py + 2; y++) {
+    for (let x = 0; x < W; x++) {
+      gx[y * W + x] += x - 1
+      gy[y * W + x] += y - 1
     }
   }
   for (let y = 0, i = 0; y < size; y++) {
@@ -87,26 +104,25 @@ export function eachWorley(size, px, py, seed, fn, warpX = null, warpY = null, a
       if (warpX) {
         u += (warpX[i] - 0.5) * amount * px
         v += (warpY[i] - 0.5) * amount * py
+        if (u < 0 || u >= px) u -= Math.floor(u / px) * px
+        if (v < 0 || v >= py) v -= Math.floor(v / py) * py
       }
-      const cx = Math.floor(u)
-      const cy = Math.floor(v)
       let f1 = 9
       let f2 = 9
       let best = 0
-      for (let j = -1; j <= 1; j++) {
-        const wy = (((cy + j) % py) + py) % py
-        const dy0 = cy + j - v
-        for (let k = -1; k <= 1; k++) {
-          const wx = (((cx + k) % px) + px) % px
-          const q = wy * px + wx
-          const dx = cx + k + ox[q] - u
-          const dy = dy0 + oy[q]
+      let q = Math.min(v | 0, py - 1) * W + Math.min(u | 0, px - 1)
+      for (let row = 0; row < 3; row++, q += W - 3) {
+        for (let k = 0; k < 3; k++, q++) {
+          const dx = gx[q] - u
+          const dy = gy[q] - v
           const d = dx * dx + dy * dy
-          if (d < f1) {
-            f2 = f1
-            f1 = d
-            best = q
-          } else if (d < f2) f2 = d
+          if (d < f2) {
+            if (d < f1) {
+              f2 = f1
+              f1 = d
+              best = q
+            } else f2 = d
+          }
         }
       }
       fn(i, Math.sqrt(f1), Math.sqrt(f2), id[best])

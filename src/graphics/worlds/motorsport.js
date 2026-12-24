@@ -12,7 +12,7 @@ import { startLights } from './alpine.js'
 import { createLand, meshLand } from './land.js'
 import { createSurface } from './surface.js'
 import { createPlants, Items } from './scatter.js'
-import { createShade } from './shade.js'
+import { createShade, sunTest } from './shade.js'
 import { block, createKit, GLOW, SURF } from './kit.js'
 import { sweep } from './verge.js'
 import { signSheet } from './signs.js'
@@ -271,40 +271,6 @@ function shadowBlocks(P, G) {
     }
   }
   return list
-}
-
-/** Is the way to the sun free? Slab test against all boxes, far ones drop out early. */
-function sunTest(blocks, d) {
-  const flat = Math.hypot(d[0], d[2]) || 1e-3
-  const list = blocks.map(b => ({ ...b, r: Math.hypot(b.w, b.d) / 2, c: Math.cos(b.turn), s: Math.sin(b.turn) }))
-  return (x, y, z) => {
-    for (const b of list) {
-      const dx = b.x - x
-      const dz = b.z - z
-      // distance of the box from the ray as seen from above
-      const side = Math.abs(dx * d[2] - dz * d[0]) / flat
-      const along = (dx * d[0] + dz * d[2]) / flat
-      if (side > b.r || along < -b.r) continue
-      const u = -(dx * b.c - dz * b.s)
-      const v = -(dx * b.s + dz * b.c)
-      const du = d[0] * b.c - d[2] * b.s
-      const dv = d[0] * b.s + d[2] * b.c
-      let t0 = 0.25
-      let t1 = 400
-      for (const [o, q, lo, hi] of [[u, du, -b.w / 2, b.w / 2], [v, dv, -b.d / 2, b.d / 2], [y - b.base, d[1], b.y0, b.y1]]) {
-        if (Math.abs(q) < 1e-6) {
-          if (o < lo || o > hi) t1 = -1
-          continue
-        }
-        const a = (lo - o) / q
-        const e = (hi - o) / q
-        t0 = Math.max(t0, Math.min(a, e))
-        t1 = Math.min(t1, Math.max(a, e))
-      }
-      if (t1 > t0) return 0
-    }
-    return 1
-  }
 }
 
 const archRadius = (P, G) => P.stage.half + Math.max(P.wall(G.arch, 1), P.wall(G.arch, -1)) + 1.6

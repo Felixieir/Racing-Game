@@ -179,7 +179,7 @@ export const LINE = { light: 0, cable: 1, run: 2, pulse: 3 }
  * Thin things: led strips, neon outlines, cables, railings. Ribbons turn to the camera and
  * never get thinner than a pixel, they fade instead of flickering.
  */
-export function createLines(ctx) {
+export function createLines(ctx, { gain = 1, glare = 1 } = {}) {
   const A = []
   const B = []
   const C = []
@@ -189,8 +189,8 @@ export function createLines(ctx) {
     /** halo: reach of the glow around the line in metres. */
     line(a, b, width, color, { power = 1, mode = LINE.light, halo = 0, seed = 0 } = {}) {
       A.push(a[0], a[1], a[2], width)
-      B.push(b[0], b[1], b[2], halo)
-      C.push(enc(color[0]), enc(color[1]), enc(color[2]), byte(power / 4))
+      B.push(b[0], b[1], b[2], halo * glare)
+      C.push(enc(color[0]), enc(color[1]), enc(color[2]), byte((power * (mode === LINE.cable ? 1 : gain)) / 4))
       D.push(mode, seed & 255, 0, 0)
       api.count++
     },

@@ -45,6 +45,76 @@ export function createPath(track) {
     return h
   }
 
+  // segments ready for projection
+  const EX = new Float64Array(segments)
+  const EZ = new Float64Array(segments)
+  const IL = new Float64Array(segments)
+  for (let i = 0; i < segments; i++) {
+    const j = (i + 1) % n
+    EX[i] = X[j] - X[i]
+    EZ[i] = Z[j] - Z[i]
+    IL[i] = 1 / (EX[i] * EX[i] + EZ[i] * EZ[i] || 1)
+  }
+  // circles around groups of segments discard most of them for far points
+  const GROUP = 16
+  const groups = Math.ceil(segments / GROUP)
+  const circles = new Float64Array(groups * 3)
+  for (let g = 0; g < groups; g++) {
+    const [a, b] = [g * GROUP, Math.min(segments, (g + 1) * GROUP)]
+    let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
+    for (let i = a; i <= b; i++) {
+      const q = i % n
+      x0 = Math.min(x0, X[q])
+      x1 = Math.max(x1, X[q])
+      z0 = Math.min(z0, Z[q])
+      z1 = Math.max(z1, Z[q])
+    }
+    circles.set([(x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 1e-6], g * 3)
+  }
+  const far = new Float64Array(groups)
+  const hit = { d: Infinity, i: 0, t: 0 }
+  /** Closest point on the listed segments, on all of them without a list. */
+  const search = (x, z, list, skip) => {
+    let best = Infinity
+    let bi = 0
+    let bt = 0
+    const count = list ? list.length : segments
+    let bound = Infinity
+    if (!list) {
+      for (let g = 0; g < groups; g++) {
+        const d = Math.sqrt((x - circles[g * 3]) ** 2 + (z - circles[g * 3 + 1]) ** 2)
+        far[g] = Math.max(0, d - circles[g * 3 + 2])
+        if (!skip) bound = Math.min(bound, d + circles[g * 3 + 2])
+      }
+    }
+    for (let c = 0; c < count; c++) {
+      if (!list && (c & (GROUP - 1)) === 0) {
+        const g = c / GROUP
+        if (far[g] > bound || far[g] * far[g] > best) {
+          c += GROUP - 1
+          continue
+        }
+      }
+      const i = list ? list[c] : c
+      if (skip && skip(S[i])) continue
+      const px = x - X[i]
+      const pz = z - Z[i]
+      let t = (px * EX[i] + pz * EZ[i]) * IL[i]
+      t = t > 0 ? (t < 1 ? t : 1) : 0
+      const dx = px - EX[i] * t
+      const dz = pz - EZ[i] * t
+      const d = dx * dx + dz * dz
+      if (d < best) {
+        best = d
+        bi = i
+        bt = t
+      }
+    }
+    hit.d = best
+    hit.i = bi
+    hit.t = bt
+  }
+
   const path = {
     closed,
     length,
@@ -95,30 +165,11 @@ export function createPath(track) {
      * hint limits the search to the neighbourhood of a known s.
      */
     project(x, z, out = {}, skip = null) {
-      let best = Infinity
-      let bi = 0
-      let bt = 0
       const cells = grid.near(x, z)
-      const test = i => {
-        if (skip && skip(S[i])) return
-        const j = (i + 1) % n
-        const ex = X[j] - X[i]
-        const ez = Z[j] - Z[i]
-        const t = clamp(((x - X[i]) * ex + (z - Z[i]) * ez) / (ex * ex + ez * ez || 1), 0, 1)
-        const dx = x - X[i] - ex * t
-        const dz = z - Z[i] - ez * t
-        const d = dx * dx + dz * dz
-        if (d < best) {
-          best = d
-          bi = i
-          bt = t
-        }
-      }
-      if (cells) for (const i of cells) test(i)
-      if (best === Infinity || Math.sqrt(best) > grid.reach) {
-        best = Infinity
-        for (let i = 0; i < segments; i++) test(i)
-      }
+      hit.d = Infinity
+      if (cells) search(x, z, cells, skip)
+      if (hit.d === Infinity || Math.sqrt(hit.d) > grid.reach) search(x, z, null, skip)
+      const { d: best, i: bi, t: bt } = hit
       const j = (bi + 1) % n
       const yaw = W[bi] + wrapAngle(W[j] - W[bi]) * bt
       const cx = X[bi] + (X[j] - X[bi]) * bt

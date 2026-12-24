@@ -376,7 +376,7 @@ export function createLand(ctx, path, options) {
  * paint(x, y, z, ny, f, out) fills four layer weights 0..1.
  * skip(x, z, size) leaves out cells nobody can see, e.g. the deep sea bed.
  */
-export function* meshLand(ctx, land, { paint, material, base = FINEST, onPatch, skip = null }) {
+export function* meshLand(ctx, land, { paint, material, base = FINEST, patch = 4, onPatch, skip = null }) {
   const { THREE } = ctx
   const [cx, cz] = land.center
   const root = base * 2 ** Math.ceil(Math.log2((land.options.extent * 2) / base))
@@ -399,7 +399,7 @@ export function* meshLand(ctx, land, { paint, material, base = FINEST, onPatch, 
       return
     }
     if (skip?.(x, z, size)) return
-    const P = Math.max(base * 4, size * 2)
+    const P = Math.max(base * patch, size * 2)
     const key = `${P}:${Math.floor((x - cx) / P)}:${Math.floor((z - cz) / P)}`
     if (!patches.has(key)) patches.set(key, [])
     patches.get(key).push([x, z, size])
