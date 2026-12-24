@@ -5,18 +5,22 @@ Dieses Dokument ist der Einstiegspunkt, um nach einer Unterbrechung nahtlos weit
 
 ## Stand in einem Satz
 
-Der Kern (Himmel, Licht, Schatten, Effekte, Kameras), der Hero-Sportwagen und der Alpenpass sind fertig und im Spiel auf `main` integriert (Stand `0077022`). Die weiteren Welten und Fahrzeuge entstehen gerade.
+Kern, Effekte, Kameras und alle sechs Welten stehen, 14 von 25 Fahrzeugen sind fertig, die übrigen elf sind in Arbeit (Stand 24. Dezember 2026).
 
 ## Fertige Modelle
 
-| Fahrzeug | Klasse | Stand |
+| Klasse | Fertig | In Arbeit |
 | --- | --- | --- |
-| `apex-01` AERA R1 | Sportwagen | fertig, vier Detailstufen, Cockpit |
-| `apex-02` VICO 16 | Kompaktwagen | fertig |
-| `apex-04` LYNX S | Kompaktwagen | fast fertig, Feinschliff offen |
-| `apex-07` KAIRO S2 | Sportwagen | fast fertig, Feinschliff offen |
-| `apex-08` VICO R | Kompaktwagen (Rallye) | fast fertig, Feinschliff offen |
-| übrige bis `apex-25` | alle Klassen | offen, bis dahin erscheint ein fertiges Modell derselben Klasse in der gewählten Farbe |
+| Kompaktwagen | `apex-02` VICO 16, `apex-04` LYNX S, `apex-08` VICO R | |
+| Sportwagen | `apex-01` AERA R1 (Hero), `apex-07` KAIRO S2, `apex-09` ONDA RT, `apex-11` MORO 6 | |
+| Muscle Cars | `apex-05` VOLTAR 8, `apex-15` BASALT V8 | |
+| Supersportwagen | `apex-16` KAIRO GT | `apex-18` VOLTAR V10, `apex-21` TESSERA |
+| Hypercars | | `apex-22` SIROCCO 9, `apex-24` TENEBRA, `apex-25` AERA RX |
+| Offroad | | `apex-03` TORN 4, `apex-06` ORSA HF, `apex-13` TORN RS, `apex-20` SENDA X |
+| Rennwagen | `apex-10` LYNX CS | `apex-19` AERA R7 |
+| Elektro-Sportwagen | `apex-12` AXIOM GT, `apex-14` HALO K, `apex-17` VANTA 4S | `apex-23` HALO ZERO |
+
+Für Fahrzeuge in Arbeit erscheint ein fertiges Modell derselben Klasse in der gewählten Farbe.
 
 Jedes fertige Auto hat eine gewölbte Karosserie aus einer Unterteilungsfläche, eingeschnittene Fugen und Öffnungen, Scheinwerfer mit Tagfahrlicht, Rück- und Bremslicht, Glas mit sichtbarem Innenraum, Spiegel, drei Felgen- und drei Spoilervarianten, drehende Räder, lenkbare Vorderräder, Bremsscheiben, Auspuff (außer Elektro), Schmutz und Schäden.
 
@@ -26,23 +30,22 @@ Jedes fertige Auto hat eine gewölbte Karosserie aus einer Unterteilungsfläche,
 | --- | --- | --- |
 | ALPINE PASS | `ridge` | fertig: Gebirge, Serpentinen, Wasserfall, Tunnel, Nadelwald, Bergsee, Schneegipfel, Häuser, Seilbahn |
 | Tannenpass (Variante) | `forest` | fährt mit der Alpenwelt, eigener Charakter fehlt |
+| NEON CITY | `metro` | fertig: Straßenschluchten, Hochhäuser mit Fenstern und Innenräumen, Neonreklamen, Hängebrücke, Hochstraßen, Hafen, spiegelnder Asphalt |
+| PACIFIC COAST | `coast` | fertig: Ozean mit Brandung, Strand, Palmen, Klippen, Brücken, Pier, Ort |
+| RED CANYON | `dunes` | fertig: Tafelberge, Felsbogen, Schluchten, Staub, Kakteen. Feinschliff offen |
+| APEX MOTORSPORT und Dragstrip | unbekannte Kennungen, `mode: 'drag'` | fertig: Tribünen, Boxengasse, Ampeln, Curbs, Reifenstapel, Zuschauer, Fahrerlager. Feinschliff offen |
+| SKY LAUNCH | `mode: 'jump'` | fertig: Hochplateau über den Wolken, Anlauf mit Entfernungsangaben, Rampe, Schlucht mit Bogenbrücke, Landefeld mit Weitenzonen, Anzeigetafeln mit gemessener Sprungweite, nachts Polarlicht |
 | Studio für Garage und Händler | jede Strecke bei `phase: 'menu'` | fertig |
-| NEON CITY | `metro` | weit fortgeschritten, läuft ohne Grafikfehler |
-| PACIFIC COAST | `coast` | weit fortgeschritten, läuft ohne Grafikfehler |
-| RED CANYON | `dunes` | Bausteine für Felsen fertig, Welt noch nicht eingebunden, bis dahin Ersatz durch die Alpenwelt |
-| APEX MOTORSPORT und Dragstrip | unbekannte Kennungen, `mode: 'drag'` | Planung, Boden und Schilder fertig, Welt noch nicht eingebunden, bis dahin Ersatz |
-| SKY LAUNCH | `mode: 'jump'` | geplant (Hochplateau über einem Wolkenmeer), bis dahin Ersatz |
 
 Alle Welten folgen genau `state.track` (Punkte, Breite, Rampen, Hindernisse). Drei zusätzliche Streckenvorschläge mit passender Landschaft liegen in `track/blueprints.js`.
 
 ## Offene Aufgaben (Reihenfolge)
 
-1. Küste, Stadt, Canyon und Rennstrecke abnehmen
-2. SKY LAUNCH bauen
-3. Fahrzeuge `apex-03` bis `apex-25`
-4. `forest` mit eigenem Charakter
-5. Dauertest über alle Strecken, Wetter und Phasen, Test im echten Spiel
-6. Pull Request mit Integrationsanleitung
+1. Elf Fahrzeuge fertigstellen (siehe oben)
+2. RED CANYON und APEX MOTORSPORT in allen Wetterlagen abnehmen, Dreiecke im Canyon senken
+3. `forest` mit eigenem Charakter
+4. Dauertest über alle Strecken, Wetter und Phasen, Test im echten Spiel
+5. Pull Request mit Integrationsanleitung
 
 ## Technische Entscheidungen
 
@@ -58,20 +61,27 @@ Alle Welten folgen genau `state.track` (Punkte, Breite, Rampen, Hindernisse). Dr
 ## Bekannte Fehler und Grenzen
 
 - Echte Messungen auf iPad oder Desktop-Grafikkarten fehlen. Die Bildrate ist hier nicht messbar (Softwarerendering), belastbar sind nur Zeichenaufrufe, Dreiecke, Speicher und Aufbauzeiten.
+- SKY LAUNCH misst die Weite für seine Anzeigetafeln selbst aus `airborne` und der Streckenposition. Die Wertung bleibt Sache des Spiels, bei schrägem Flug können beide leicht abweichen.
+- NEON CITY hat keine Fußgänger und keine parkenden Autos, Seitenstraßen sind dunkel.
 - Die Startaufstellung auf der Fahrbahn ist aufgemalt und folgt noch nicht den tatsächlichen Startplätzen.
 - Bremslicht bei Tag könnte kräftiger sein, Scheinwerfer weit entfernter Autos wirken blassgrau.
 
 ## Performance-Ergebnisse
 
-Gemessen mit `dev/tools/bench.mjs` (Node, ein Kern) und in Chromium mit Softwarerendering.
+Gemessen mit `dev/tools/bench.mjs` (Node, ein Kern, Qualität hoch, Kamera hinter dem Auto bei s = 60 m). Der erste Wert ist die Wartezeit bis zum ersten Bild, der Rest wird über die nächsten Bilder verteilt nachgeladen.
 
-| Messung | Ergebnis |
-| --- | --- |
-| Erster Aufbau `ridge`, Qualität hoch | 2,6 s, Neustart derselben Strecke 8 ms |
-| Erstes Bild im Browser (Softwarerendering) | 4,2 s, beim Neustart 1,0 s |
-| `ridge` in der Verfolgerkamera | etwa 90 Zeichenaufrufe, 310 000 Dreiecke, 17 MB Geometrie |
-| Auto, nächste Stufe bis fernste | 138 000 / 47 700 / 12 100 / 8 400 Dreiecke |
-| Dauertest `ridge` | keine Grafikfehler, kein Speicherzuwachs nach `dispose()`, Zustand und Kamera unverändert |
+| Welt | Aufbau bis erstes Bild | Zeichenaufrufe | Dreiecke (mit Hero-Auto) | Geometrie |
+| --- | --- | --- | --- | --- |
+| ALPINE PASS | 2,0 s | 64 | 229 000 | 17 MB |
+| PACIFIC COAST | 2,8 s | 85 | 293 000 | 18 MB |
+| NEON CITY | 1,4 s | 45 | 233 000 | 20 MB |
+| RED CANYON | 2,8 s | 74 | 345 000 | 25 MB |
+| APEX MOTORSPORT | 2,5 s | 74 | 391 000 | 25 MB |
+| SKY LAUNCH | 2,2 s | 89 | 391 000 | 19 MB |
+
+- Ein Neustart derselben Strecke dauert etwa 8 ms, weil die fertige Welt geparkt wird.
+- Hero-Auto, nächste bis fernste Stufe: 138 000 / 47 700 / 12 100 / 8 400 Dreiecke. Übrige Autos 65 000 bis 75 000 in der nächsten Stufe.
+- Regen kostet zwei zusätzliche Zeichenaufrufe für die Spiegelungen.
 
 ## Hinweise für ChatGPT
 
@@ -87,5 +97,6 @@ Gemessen mit `dev/tools/bench.mjs` (Node, ein Kern) und in Chromium mit Software
 - `npm run dev`, dann `/src/graphics/dev/`: Labor zum Selbstfahren
 - `node src/graphics/dev/tools/shoot.mjs bild.png "play.html?track=ridge&views=s=30|s=900"`: Bilder ohne sichtbaren Browser
 - `node src/graphics/dev/tools/soak.mjs --sets=ridge:clear,ridge:rain:countdown`: Dauertest
-- `node src/graphics/dev/tools/bench.mjs --track=ridge`: Aufbauzeit und Größe
+- `node src/graphics/dev/tools/bench.mjs --track=ridge --list=60,400`: Aufbauzeit, Größe und Zeichenaufrufe nach Namen
+- `node src/graphics/dev/tools/cars.mjs apex-05`: Dreiecke und Bauzeit der Fahrzeuge
 - `node --test`: Tests
