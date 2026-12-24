@@ -217,6 +217,21 @@ export function createSolids(ctx, path, floor) {
       const near = floor
       solids.groundSun = top.like().fill((x, z) => solids.sun(x, near(x, z) + 0.9, z, 2.5))
       solids.groundSky = top.like().fill((x, z, i) => (top.data[i] > near(x, z) ? 0.4 : solids.sky(x, near(x, z) + 0.9, z)))
+      // share of rock within a few metres, where debris covers the ground
+      const wide = 3
+      const line = new Float32Array(nx * nz)
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          let sum = 0
+          for (let k = -wide; k <= wide; k++) sum += top.data[j * nx + clamp(i + k, 0, nx - 1)] > low + 1 ? 1 : 0
+          line[j * nx + i] = sum / (wide * 2 + 1)
+        }
+      }
+      solids.foot = top.like().fill((x, z, q) => {
+        let sum = 0
+        for (let k = -wide; k <= wide; k++) sum += line[clamp(q + k * nx, 0, line.length - 1)]
+        return sat((sum / (wide * 2 + 1)) * 2.2)
+      })
     }
   }
   return solids
@@ -387,7 +402,8 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
         let rubble = 0
         if (t < deb[i] + 0.6) {
           // debris leans against the wall at its angle of repose
-          const s = (deb[i] - t) * 1.38 + 0.5 + (noise(q.x / 17, q.z / 17 + t / 40) - 0.5) * 2.4 + (noise(q.x / 4.1, q.z / 4.1 + t / 9) - 0.5) * 0.9
+          const gully = (0.5 - Math.abs(noise(a / (pillar * 1.7) + seed * 0.3, 0.35) - 0.5) * 3.2) * Math.min((deb[i] - t) * 0.5, pillar * 0.6)
+          const s = (deb[i] - t) * 1.38 + 0.5 - gully + (noise(q.x / 17, q.z / 17 + t / 40) - 0.5) * 2.4 + (noise(q.x / 4.1, q.z / 4.1 + t / 9) - 0.5) * 0.9
           rubble = smooth(-1.1, 0.5, s - o)
           o = Math.max(o, s)
         }
@@ -448,14 +464,21 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
       span,
       seen: (i, i2, j) => j >= wall - 1 || ((rows[j] < rim[i] - 1e-3 || rows[j] < rim[i2] - 1e-3) && (rows[j + 1] > foot[i] || rows[j + 1] > foot[i2]))
     })
-    return { rim, fold }
+    /** Position of the face in column i at a level of the geological column. */
+    const edge = (i, t) => {
+      let j = 0
+      while (j < wall - 1 && rows[j] < t) j++
+      const v = (i * m + j) * 3
+      return rim[i] < t ? null : [P[v], P[v + 1], P[v + 2]]
+    }
+    return { edge, fold }
   }
 
   /**
    * Spire of thin beds: slender waist, resistant cap. lean shifts the top, cap > 1 makes a
    * balanced rock.
    */
-  function spire(x, z, height, r, { seed = 1, cap = 1.12, neck = 0.75, lean = 0.05, sides = 13, step = 0.75 }) {
+  function spire(x, z, height, r, { seed = 1, cap = 1.12, neck = 0.75, lean = 0.05, sides = 14, step = 0.7 }) {
     const g = floor(x, z)
     const rows = Math.max(9, Math.round((height + 1) / step))
     const m = rows + 4
@@ -474,17 +497,18 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
         const h = Math.min(height, (j / (rows - 1)) * (height + 1) - 1)
         const t = g + h + fold - datum
         // the same thin beds run through all spires of a group
-        const thin = noise(0.13, t * 0.031) * 0.62 + noise(0.61, t * 0.083) * 0.38
+        const thin = noise(0.13, t * 0.031) * 0.55 + noise(0.61, t * 0.083) * 0.45
         const u = sat(h / height)
-        let k = lerp(1.3, neck, smooth(0, 0.62, u)) * (0.6 + 0.8 * smooth(0.3, 0.68, thin))
-        if (h < 1.6) k *= 1 + (1.6 - h) * 0.2
+        let k = lerp(1.45, neck, smooth(0, 0.8, u)) * (0.76 + 0.46 * smooth(0.32, 0.66, thin))
+        if (h < 2) k *= 1 + (2 - h) * 0.24
         const w = smooth(capAt - 0.5, capAt + 0.35, h)
-        k = lerp(k * (1 - (cap > 1.4 ? 0.45 : 0) * smooth(capAt - 3, capAt - 0.4, h)), cap * (1 - 0.35 * smooth(capAt, height, h) ** 2), w)
-        k *= 1 + (noise(ca * 0.13 + seed * 0.31, sa * 0.13 + h * 0.021) - 0.5) * 0.9 + (noise(ca * 0.4 + seed, sa * 0.4 + h * 0.05) - 0.5) * 0.35
-        if (j >= rows) k *= [0.72, 0.42, 0.18, 0][j - rows]
+        k = lerp(k * (1 - (cap > 1.4 ? 0.34 : 0) * smooth(capAt - 3, capAt - 0.4, h)), cap * neck * (1.12 - 0.3 * smooth(capAt, height, h) ** 3), w)
+        // plan is a rounded polygon that turns slowly, so no two sides look alike
+        k *= 1 + (noise(ca * 0.19 + seed * 0.31, sa * 0.19 + h * 0.013) - 0.5) * 1.25 + (noise(ca * 0.46 + seed, sa * 0.46 + h * 0.05) - 0.5) * 0.5
+        if (j >= rows) k *= [0.86, 0.6, 0.3, 0][j - rows]
         const off = lean * height * u * u
         P[v * 3] = x + ca * r * k + Math.cos(la) * off
-        P[v * 3 + 1] = g + h + (j >= rows ? r * [0.1, 0.17, 0.2, 0.2][j - rows] : 0)
+        P[v * 3 + 1] = g + h + (j >= rows ? r * [0.07, 0.12, 0.13, 0.13][j - rows] : 0)
         P[v * 3 + 2] = z + sa * r * k + Math.sin(la) * off
         W[v * 4] = 1 - smooth(-0.2, 1.1, h)
         W[v * 4 + 1] = 0.35
@@ -496,62 +520,82 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
   }
 
   /**
-   * Natural arch across the course: frame { x, y, z, rx, rz, fx, fz } at the road, w half
-   * width and h height of the opening, thick thickness of the crown.
+   * Natural arch across the course: a fin of rock with a window. f = frame { x, y, z, rx, rz,
+   * fx, fz } at the road; w, h half width and height of the window, left and right the ends of
+   * the fin, tall its height, depth its thickness.
    */
-  function arch(f, { w, h, thick = 5, depth = 5, seed = 1, skew = 0 }) {
-    const n = 92
-    const sides = 30
-    const P = new Float32Array(n * (sides + 1) * 3)
-    const W = new Float32Array(n * (sides + 1) * 4)
-    const ao = new Float32Array(n * (sides + 1))
+  function arch(f, { w, h, left, right, tall, depth, seed = 1 }) {
     const { out, N } = geology
-    const m = sides + 1
+    const n = 116
+    const face = 14
+    const over = 5
+    const under = 6
+    const m = face * 2 + over + under + 1
+    const P = new Float32Array(n * m * 3)
+    const W = new Float32Array(n * m * 4)
+    const ao = new Float32Array(n * m)
+    const fold = dip(f.x, f.z)
+    const bed = y => out[clamp(Math.floor((f.y + y - datum + fold - BASE) * 10), 0, N - 1)]
+    const top = x => tall * (1 - 0.3 * smooth(-w, right, x)) + (noise(x / 41 + seed, 0.3) - 0.5) * 7
     for (let i = 0; i < n; i++) {
       const u = i / (n - 1)
-      const a = lerp(Math.PI * 1.09, -Math.PI * 0.09, u)
+      const a = lerp(Math.PI * 1.07, -Math.PI * 0.07, u)
       const ca = Math.cos(a)
       const sa = Math.sin(a)
-      const foot = Math.abs(ca) ** 2.2
-      // the crown is thin, both feet spread out; one of them is much stronger
-      const heavy = ca < 0 ? 1.35 : 0.85
-      const rt = lerp(thick * 0.5, thick * 0.95 * heavy, foot) * (0.82 + 0.5 * noise(u * 0.61 + seed * 0.3, 0.13))
-      const rd = lerp(depth * 0.5, depth * 1.1 * heavy, foot) * (0.8 + 0.5 * noise(u * 0.53 + seed * 0.7, 0.63))
-      const cx = (w + rt) * Math.sign(ca) * Math.abs(ca) ** 0.8
-      const cy = sa > 0 ? (h + rt) * sa ** 0.86 : sa * h * 1.1
-      const cz = (noise(u * 0.4 + seed, 0.91) - 0.5) * depth * 0.9 + cx * skew
-      // direction from the opening to the outside
-      const ox = lerp(ca, Math.sign(ca), foot)
-      const oy = sa * (1 - foot * 0.65)
-      const ol = 1 / (Math.hypot(ox, oy) || 1)
+      // the window leans a little and its edge is broken, both only away from the road
+      const wide = 1 + (noise(u * 0.9 + seed * 0.37, 0.71) - 0.42) * 0.3 * Math.abs(sa) + (ca < 0 ? 0.06 : 0)
+      const ix = Math.sign(ca) * Math.abs(ca) ** 0.72 * w * wide - Math.max(0, sa) * w * 0.12
+      const iy = (sa > 0 ? sa ** 0.8 * h : sa * h) * (1 + (noise(u * 2.7 + seed, 0.17) - 0.4) * 0.22 * Math.max(0, sa))
+      const dx = ix
+      const dy = Math.max(iy - 1, 0.001)
+      const k = Math.min((dx < 0 ? left : right) / Math.max(Math.abs(dx), 0.01), (top(ix) - 1) / dy)
+      let ex = dx * k
+      let ey = iy < 1 ? iy : Math.min(1 + dy * k, top(ex))
+      if (ey < top(ex) - 0.5) ex += Math.sign(ex) * (bed(ey) * 1.1 - 4.5 * smooth(0, tall, ey) + (noise(ey / 21, seed) - 0.5) * 5)
+      else ey += (noise(ex / 13, seed * 0.7) - 0.5) * 2.4
+      const len = Math.hypot(ex - ix, ey - iy)
       for (let j = 0; j < m; j++) {
-        const b = (j / sides) * TAU
-        const cb = Math.cos(b)
-        const sb = Math.sin(b)
-        const q = (Math.abs(cb) ** 3.2 + Math.abs(sb) ** 3.2) ** (-1 / 3.2)
-        let lx = cx + ox * ol * cb * q * rt
-        let ly = cy + oy * ol * cb * q * rt
-        let lz = cz + sb * q * rd
-        const wy = f.y + ly
-        const t = wy - datum + dip(f.x, f.z)
-        const k = clamp(Math.floor((t - BASE) * 10), 0, N - 1)
-        const thin = noise(0.27, t * 0.043) - 0.5
-        const bump = out[k] * 0.55 + thin * 1.7 + (noise(b * 0.12 + seed, u * 2.3) - 0.5) * 2 + (noise(b * 0.41, u * 7.1 + seed) - 0.5) * 0.9
-        // ledges stand out sideways only, the opening never gets narrower than planned
-        const inward = ox * ol * cb < 0 ? 0.35 : 1
-        lz += Math.sign(sb) * Math.min(Math.abs(sb) * 1.6, 1) * bump
-        lx += Math.sign(ox * cb) * Math.min(Math.abs(cb) * 1.4, 1) * bump * inward * Math.abs(ox * ol)
-        ly += cb * Math.max(0, oy) * (thin * 1.2 + (noise(u * 5 + seed, 0.4) - 0.5) * 1.4)
         const v = i * m + j
-        P[v * 3] = f.x + f.rx * lx + f.fx * lz
-        P[v * 3 + 1] = f.y + ly
-        P[v * 3 + 2] = f.z + f.rz * lx + f.fz * lz
-        W[v * 4 + 1] = 0.75
-        W[v * 4 + 2] = sat(0.62 + bump * 0.2)
-        ao[v] = 0.7 + 0.3 * sat(0.75 + bump * 0.3 + (oy * cb < 0 ? -0.35 : 0.25))
+        // around the section: near face, crest, far face, soffit
+        let rho
+        let z
+        if (j < face) [rho, z] = [j / (face - 1), -1]
+        else if (j < face + over) [rho, z] = [1, -1 + (2 * (j - face + 1)) / (over + 1)]
+        else if (j < face * 2 + over) [rho, z] = [1 - (j - face - over) / (face - 1), 1]
+        else [rho, z] = [0, 1 - (2 * (j - face * 2 - over + 1)) / (under + 1)]
+        let x = lerp(ix, ex, rho)
+        let y = lerp(iy, ey, rho)
+        const b = bed(y)
+        const lump = (noise(x / 38 + seed + z * 0.21, y / 44) - 0.5) * 4.6 + (noise(x / 12 + z * 0.33, y / 17 + seed) - 0.5) * 1.8
+        const edge = lerp(0.62, 1, smooth(0, 2.4, rho * len)) * lerp(1, 0.66, smooth(len - 2.6, len, rho * len))
+        const thick = (depth * 0.5 * (1.12 - 0.34 * smooth(0, tall, y)) + b * 1.1 + lump) * edge
+        const onFace = Math.abs(z) === 1
+        if (!onFace) {
+          const q = 1 - z * z
+          if (rho) y += q * 0.9 + (noise(x / 9, z * 0.4 + seed) - 0.5) * 1.4 * q
+          else {
+            y += Math.max(0, sa) * q * (0.7 + (noise(x / 8 + z, seed) - 0.5) * 1.6)
+            x += Math.sign(ix) * (1 - Math.max(0, sa)) * (q * 0.7 + b * 0.5)
+          }
+        }
+        const lz = z * thick + (noise(x / 97 + seed, 0.57) - 0.5) * depth * 0.5
+        P[v * 3] = f.x + f.rx * x + f.fx * lz
+        P[v * 3 + 1] = f.y + y
+        P[v * 3 + 2] = f.z + f.rz * x + f.fz * lz
+        W[v * 4] = 1 - smooth(0.2, 1.8, y + (noise(x / 9, z) - 0.5) * 2)
+        W[v * 4 + 1] = onFace ? smooth(0.4, 0.6, noise(x / 60 + 0.3, seed + z * 0.2)) : 0.3
+        W[v * 4 + 2] = sat(0.62 + (b + lump * 0.25) * 0.28)
+        W[v * 4 + 3] = rho === 1 && !onFace && y > top(x) - 4 ? 0.6 : 0
+        ao[v] = sat(0.94 + b * 0.16) * (rho === 0 ? 0.62 : lerp(0.8, 1, smooth(0, 3, rho * len)))
       }
     }
-    // rows run around the section, so the seam is closed by its double row
+    // the last row repeats the first one and closes the section
+    for (let i = 0; i < n; i++) {
+      const v = i * m + m - 1
+      for (let c = 0; c < 3; c++) P[v * 3 + c] = P[i * m * 3 + c]
+      for (let c = 0; c < 4; c++) W[v * 4 + c] = W[i * m * 4 + c]
+      ao[v] = ao[i * m]
+    }
     sheet({ n, m, P, W, ao, closed: false, seen: () => true, span: n, lift: 1.2 })
   }
 
@@ -715,10 +759,10 @@ const clayLayer = () =>
     return { albedo, detail }
   })
 
-export const SAND = [0x92553a, 0xac6c4b, 0xc1845f, 0xd39d77]
+export const SAND = [0xa06a4f, 0xb87f63, 0xcc9779, 0xdcb093]
 const groundLayers = () =>
   cached('canyon:ground', () => {
-    const list = [terrainLayer('sand', 6, SAND), terrainLayer('gravel', 4, [0x5e463c, 0x866455, 0xa98370, 0xc7a48e]), clayLayer(), terrainLayer('gravel', 9, [0x6c3a28, 0x93553a, 0xb06f4e, 0xc98f6c])]
+    const list = [terrainLayer('sand', 6, SAND), terrainLayer('gravel', 4, [0x5e463c, 0x866455, 0xa98370, 0xc7a48e]), clayLayer(), terrainLayer('gravel', 9, [0x8a5540, 0xa96f54, 0xc28c6e, 0xd8a98c])]
     const albedo = new Uint8Array(L * L * 4 * 4)
     const detail = new Uint8Array(L * L * 4 * 4)
     const mean = list.map((t, i) => {
@@ -746,7 +790,29 @@ float sandSheets(vec2 p) {
 }
 `
 
-export function createStone(ctx, { datum }) {
+/** A few fixed lamps for materials without the light strip: irradiance at a point. */
+export const SPOTS = /* glsl */ `
+#ifdef SPOTS
+uniform vec4 uSpot[SPOTS]; // position, power
+uniform vec3 uSpotCol[SPOTS];
+vec3 spotLight(vec3 w, vec3 n) {
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < SPOTS; i++) {
+    vec3 l = uSpot[i].xyz - w;
+    float d = dot(l, l);
+    c += uSpotCol[i] * uSpot[i].w * (0.2 + 0.8 * max(dot(n, l) * inversesqrt(d), 0.0)) / (d + 5.0) * smoothstep(1800.0, 200.0, d);
+  }
+  return c;
+}
+#endif
+`
+/** lamps: [{ x, y, z, power, color }]; empty lists switch the feature off. */
+export const spotSetup = (THREE, lamps) =>
+  lamps.length
+    ? { defines: { SPOTS: lamps.length }, uniforms: { uSpot: { value: lamps.map(l => new THREE.Vector4(l.x, l.y, l.z, l.power)) }, uSpotCol: { value: lamps.map(l => new THREE.Vector3(...l.color)) } } }
+    : { defines: {}, uniforms: {} }
+
+export function createStone(ctx, { datum, lamps = [] }) {
   const { THREE } = ctx
   const strata = strataTexture()
   const face = faceTexture()
@@ -760,6 +826,7 @@ export function createStone(ctx, { datum }) {
     uGeo: { value: new THREE.Vector4(datum, 1 / SPAN, BASE, 0) },
     uMean: { value: layers.mean.map(m => new THREE.Vector3(...m)) }
   }
+  const spots = spotSetup(THREE, lamps)
   const FINE = ctx.quality.tier.shadowTaps > 1 ? { FINE: 1 } : {}
   const vertex = /* glsl */ `
 attribute vec4 aW;
@@ -844,7 +911,7 @@ void main() {
     vec4 a = textureGrad(uLayA, vec3(w.xz * 0.21, 3.0), dx, dy);
     vec4 b = textureGrad(uLayN, vec3(w.xz * 0.21, 3.0), dx, dy);
     vec4 a2 = textureGrad(uLayA, vec3(w.zx * 0.057 + 0.3, 3.0), dx.yx * 0.27, dy.yx * 0.27);
-    alb = mix(alb, a.rgb * (0.55 + 0.9 * a2.a) * (0.8 + 0.4 * m.r), rub);
+    alb = mix(alb, mix(a.rgb, alb, 0.3) * (0.55 + 0.9 * a2.a) * (0.62 + 0.4 * m.r + 0.36 * s), rub);
     off = mix(off, vec3(b.r - 0.5, 0.0, b.g - 0.5) * 2.2, rub);
     ao = mix(ao, b.a * (0.6 + 0.4 * a2.a), rub);
   }
@@ -864,12 +931,13 @@ void main() {
       surface: true,
       shadow: true,
       head: true,
-      uniforms,
-      defines: FINE,
+      uniforms: { ...uniforms, ...spots.uniforms },
+      defines: { ...FINE, ...spots.defines },
       vertex,
       fragment: /* glsl */ `
 ${head}
 ${SHEETS}
+${SPOTS}
 void main() {
   // aW: gravel, clay, rubble, distance from the road edge / 12.75 m
   vec3 N = normalize(vN);
@@ -933,7 +1001,7 @@ void main() {
     ao = mix(ao, 0.94, very);
   }
   // redder and paler stretches, darker desert pavement
-  alb *= mix(vec3(0.86, 0.72, 0.66), vec3(1.12, 1.1, 1.08), smoothstep(0.3, 0.7, macro.r)) * (0.8 + meso.r * 0.4) * (0.88 + 0.24 * small.r);
+  alb *= mix(vec3(0.94, 0.8, 0.72), vec3(1.1, 1.08, 1.06), smoothstep(0.3, 0.7, macro.r)) * (0.8 + meso.r * 0.4) * (0.88 + 0.24 * small.r);
   // tracks of cars that left the road
   if (e > 1.4 && e < 11.5 && dist < 130.0) {
     float lane = e - 5.4 - (texture2D(uAxNoise, w.xz * 0.0061 + 0.4).r - 0.5) * 13.0;
@@ -948,7 +1016,11 @@ void main() {
   float wet = uAxWet.x;
   alb *= 1.0 - wet * 0.46;
   rough = mix(rough, rough * 0.58, wet);
-  vec3 c = axShade(w, n, alb, clamp(rough, 0.2, 1.0), mix(0.026, 0.05, wet), vec2(vVis.x, vVis.y * ao), bounce(w, n, vVis.y) * 0.7);
+  vec3 extra = bounce(w, n, vVis.y) * 0.7;
+  #ifdef SPOTS
+    extra += spotLight(w, n);
+  #endif
+  vec3 c = axShade(w, n, alb, clamp(rough, 0.2, 1.0), mix(0.026, 0.05, wet), vec2(vVis.x, vVis.y * ao), extra);
   gl_FragColor = vec4(axTone(axFog(c, w)), 1.0);
   #include <colorspace_fragment>
 }`

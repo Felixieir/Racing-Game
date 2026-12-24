@@ -17,9 +17,11 @@ const DRIFT = { color: [0.34, 0.285, 0.225], rough: 0.92, surf: SURF.planks }
 const STONE = { color: [0.42, 0.365, 0.285], rough: 0.92, surf: SURF.stone }
 const PAVE = { color: [0.46, 0.415, 0.34], rough: 0.85, surf: SURF.tiles }
 const CONCRETE = { color: [0.5, 0.475, 0.425], rough: 0.88, surf: SURF.concrete }
-const GLASS = { color: [0.09, 0.12, 0.14], surf: SURF.glass, glow: GLOW.lamps, alpha: 0.22 }
+const GLASS = { color: [0.09, 0.12, 0.14], surf: SURF.glass, glow: GLOW.lamps, alpha: 0.75 }
 const POOL = { color: [0.12, 0.68, 0.78], rough: 0.05, surf: SURF.lamp, glow: GLOW.water, alpha: 0.05 }
 const GLOBE = { color: [1, 0.8, 0.52], surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.7 }
+/** Rooms seen from outside: dark by day, lit at night. */
+const ROOM = { color: [0.46, 0.32, 0.2], rough: 0.95, surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.24 }
 const STRAW = { color: [0.36, 0.26, 0.13], rough: 1, surf: SURF.hedge }
 const HEDGE = { color: [0.09, 0.13, 0.04], rough: 1, surf: SURF.hedge }
 const BLOOM = { color: [0.33, 0.07, 0.17], rough: 1, surf: SURF.hedge }
@@ -28,8 +30,14 @@ export const TURQUOISE = [0.03, 0.4, 0.42]
 export const SUN = [0.86, 0.46, 0.04]
 const NAVY = [0.015, 0.05, 0.14]
 
-/** Places parts relative to one frame: put(geometry, style, x, y, z, ry, rx). */
-const builder = (kit, m, vis = null) => (g, style, x = 0, y = 0, z = 0, ry = 0, rx = 0) => kit.add(g, style, rx ? M.mul(m, M.t(x, y, z), M.ry(ry), M.rx(rx)) : ry ? M.mul(m, M.t(x, y, z), M.ry(ry)) : M.mul(m, M.t(x, y, z)), vis)
+/**
+ * Places parts relative to one frame: put(geometry, style, x, y, z, ry, rx). Globes report
+ * their position in kit.bulbs, so that the world can light their surroundings.
+ */
+const builder = (kit, m, vis = null) => (g, style, x = 0, y = 0, z = 0, ry = 0, rx = 0) => {
+  if (style === GLOBE) kit.bulbs?.push(M.apply(m, [x, y, z]))
+  return kit.add(g, style, rx ? M.mul(m, M.t(x, y, z), M.ry(ry), M.rx(rx)) : ry ? M.mul(m, M.t(x, y, z), M.ry(ry)) : M.mul(m, M.t(x, y, z)), vis)
+}
 /** Body of revolution around the y axis. */
 const turned = (profile, sides = 12, o) => transform(lathe(profile, sides, o), M.rz(Math.PI / 2))
 const bothSides = g => append(g.clone(), flip(g.clone()))
@@ -200,6 +208,7 @@ export function villa(kit, m, { w = 15, d = 9, seed = 0, deep = 5, flip: mirror 
   put(block(3.6, 1.3, 1.2), HEDGE, -s * (w / 2 + 2.4), 0.6, d / 2 + 4.4)
   put(block(4.4, 0.9, 1), seed % 2 ? BLOOM : HEDGE, s * (w / 2 + 2.2), 0.42, d / 2 - 0.4)
   for (const x of [-1, 1]) put(globe, GLOBE, x * (w / 2 + 3.9), 1.2, d / 2 + 5.2)
+  kit.terraces?.push(M.apply(m, [0, 0, d / 2 + 2.6]))
 }
 
 const arch = (w, h, n = 7) => [[-w / 2, 0], [w / 2, 0], ...Array.from({ length: n + 1 }, (_, i) => [(Math.cos((i / n) * Math.PI) * w) / 2, h - w / 2 + (Math.sin((i / n) * Math.PI) * w) / 2])]
@@ -222,20 +231,21 @@ export function hacienda(kit, m, { w = 14, d = 9, deep = 5, flip: mirror = false
   const aw = w * 0.52
   put(block(aw, 3, 2.6), tone, -s * w * 0.18, 1.5, d / 2 - 0.2)
   put(block(aw + 0.4, 0.22, 2.9), TRIM, -s * w * 0.18, 3.05, d / 2 - 0.2)
-  for (let i = 0; i < 4; i++) put(extrude(arch(aw * 0.19, 2.45), 0.12), DARK, -s * w * 0.18 + (i - 1.5) * aw * 0.24, 0, d / 2 + 1.08)
+  for (let i = 0; i < 4; i++) put(extrude(arch(aw * 0.19, 2.45), 0.12), ROOM, -s * w * 0.18 + (i - 1.5) * aw * 0.24, 0, d / 2 + 1.08)
   railing(put, [-s * w * 0.18 - aw / 2, d / 2 + 1.1], [-s * w * 0.18 + aw / 2, d / 2 + 1.1], 3.14, DARK)
-  const pane = { ...GLASS, alpha: 0.3 }
+  const pane = { ...GLASS, alpha: 0.85 }
   for (let i = 0; i < 3; i++) put(extrude(arch(1.1, 1.7), 0.14), pane, -s * w * 0.18 + (i - 1) * aw * 0.34, 3.35, d / 2 - 1.38)
   for (const x of [-1.5, 1.5]) put(extrude(arch(1.1, 1.8), 0.14), pane, s * (w * 0.5 - 1.2) + x, 0.8, 8.02)
   for (const x of [-1, 1]) for (const z of [-3, 0]) put(block(0.14, 1.4, 1.1), pane, (x * w) / 2, 3.9, z - 0.4)
   // tower
   put(block(3.4, 9.4, 3.4), tone, -s * (w * 0.5 - 1), 4.7, -2.4)
   put(turned([[0, 2.75], [0.12, 2.75], [1.7, 0.05]], 4, { start: Math.PI / 4 }), TILE, -s * (w * 0.5 - 1), 9.35, -2.4)
-  for (let i = 0; i < 4; i++) put(extrude(arch(1, 1.6), 0.1), DARK, -s * (w * 0.5 - 1) + Math.sin((i * Math.PI) / 2) * 1.68, 7.2, -2.4 + Math.cos((i * Math.PI) / 2) * 1.68, (i * Math.PI) / 2)
+  for (let i = 0; i < 4; i++) put(extrude(arch(1, 1.6), 0.1), ROOM, -s * (w * 0.5 - 1) + Math.sin((i * Math.PI) / 2) * 1.68, 7.2, -2.4 + Math.cos((i * Math.PI) / 2) * 1.68, (i * Math.PI) / 2)
   pool(put, w * 0.42, 3, -s * w * 0.2, 0.02, d / 2 + 4)
   put(block(5, 1, 0.9), BLOOM, s * (w / 2 + 2), 0.46, d / 2 + 2.2)
   put(block(w * 0.5, 0.9, 0.8), BLOOM, -s * w * 0.2, 0.4, d / 2 + 6.4)
   for (const x of [-1, 1]) put(globe, GLOBE, x * (w / 2 + 3.6), 1, d / 2 + 4.6)
+  kit.terraces?.push(M.apply(m, [0, 0, d / 2 + 2.6]))
 }
 
 /** Small white house for distant hillsides. */
@@ -247,7 +257,7 @@ export function cottage(kit, m, { w = 8, d = 6, h = 4.4, flat = false, vis }) {
     for (const s of [1, -1]) put(gableWall(d, 1.3), WHITE, (s * w) / 2, h, 0, (s * Math.PI) / 2)
     put(gable(d + 1, 1.5, w + 0.9, 0.2), TILE, 0, h - 0.12, 0, Math.PI / 2)
   }
-  for (const x of [-0.3, 0.02, 0.32]) put(block(1.3, 1.5, 0.1), { ...GLASS, alpha: 0.5 }, x * w, h * 0.56, d / 2)
+  for (const x of [-0.3, 0.02, 0.32]) put(block(1.3, 1.5, 0.1), { ...GLASS, alpha: 0.9 }, x * w, h * 0.56, d / 2)
 }
 
 // --- seafront -----------------------------------------------------------------------------
@@ -277,7 +287,7 @@ export function lighthouse(kit, m, { h = 22 } = {}) {
   q(block(5, 4.4, 7), WHITE, 0, 1, 0)
   for (const s of [1, -1]) q(gableWall(5, 1.7), WHITE, 0, 3.2, s * 3.5, s > 0 ? 0 : Math.PI)
   q(gable(5.9, 2, 7.8), { ...TILE, color: [0.4, 0.06, 0.04] }, 0, 3.05, 0)
-  for (const z of [-2, 0.2, 2.2]) for (const s of [-1, 1]) q(block(0.1, 1.2, 0.9), { ...GLASS, alpha: 0.45 }, s * 2.5, 1.7, z)
+  for (const z of [-2, 0.2, 2.2]) for (const s of [-1, 1]) q(block(0.1, 1.2, 0.9), { ...GLASS, alpha: 0.9 }, s * 2.5, 1.7, z)
   q(block(0.8, 1.6, 0.8), STONE, 1, 4.6, -1.8)
   return h + 2
 }
@@ -416,12 +426,12 @@ export function pier(kit, m, signs, { length = 84, width = 6.4, head = 24, depth
     put(globe, GLOBE, s * (width / 2 + 0.2), 5.25, -2)
   }
   put(block(width + 1.6, 1.4, 0.24), { color: [0.02, 0.12, 0.16], rough: 0.5 }, 0, 4.4, -2)
-  for (const ry of [0, Math.PI]) put(face(width + 0.6, ((width + 0.6) * 96) / 512, signs.uv('pier'), 0.14), { color: [1, 1, 1], surf: SURF.sign, glow: GLOW.lamps, alpha: 0.6 }, 0, 4.4, -2, ry)
+  for (const ry of [0, Math.PI]) put(face(width - 0.5, ((width - 0.5) * 96) / 512, signs.uv('pier'), 0.14), { color: [1, 1, 1], surf: SURF.sign, glow: GLOW.lamps, alpha: 0.6 }, 0, 4.4, -2, ry)
   // pavilion with a round roof
   const px = -head * 0.24
   const pz = zh + head * 0.2
   put(turned([[0, 4.7], [3.3, 4.7]], 10), { color: [0.68, 0.66, 0.6], rough: 0.8, surf: SURF.planks }, px, 0, pz)
-  put(turned([[0.9, 4.76], [2.6, 4.76]], 10), { ...GLASS, alpha: 0.4 }, px, 0, pz)
+  put(turned([[0.9, 4.76], [2.6, 4.76]], 10), { ...GLASS, alpha: 1 }, px, 0, pz)
   put(turned([[3.1, 5.9], [3.3, 5.9], [5.6, 1.5], [5.6, 1.2], [6.6, 1.2], [6.6, 1.5], [7.7, 0.05]], 10), { color: [0.03, 0.24, 0.26], rough: 0.6, surf: SURF.shingles }, px, 0, pz)
   put(pole([0, 7.6, 0], [0, 11, 0], 0.05, 5), white, px, 0, pz)
   put(block(1.6, 0.9, 0.02), { color: CORAL, rough: 0.9, surf: SURF.fabric }, px + 0.82, 10.4, pz)
@@ -429,7 +439,7 @@ export function pier(kit, m, signs, { length = 84, width = 6.4, head = 24, depth
   for (const [x, z, c] of [[head * 0.3, zh + head * 0.34, CORAL], [head * 0.3, zh - head * 0.36, SUN]]) {
     put(block(3.2, 2.7, 2.6), white, x, 1.35, z)
     put(block(3.9, 0.1, 1.9, { bottom: true }), { color: c, rough: 0.8, surf: SURF.stripes }, x - 1.9, 2.5, z, Math.PI / 2, 0.3)
-    put(block(0.1, 1.1, 2.1), { ...GLASS, alpha: 0.5 }, x - 1.6, 1.6, z)
+    put(block(0.1, 1.1, 2.1), { ...GLASS, alpha: 0.9 }, x - 1.6, 1.6, z)
   }
 }
 

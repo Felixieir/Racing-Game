@@ -507,8 +507,8 @@ void main() {
 /**
  * Sea from the shoreline to the horizon: a balanced quadtree with small cells along the coast
  * and huge ones far out, without cracks between the levels.
- * shore(x, z, out) fills out = [distance seaward of the waterline, share of sand 0..1, shelter
- * 0..1 where harbours and lagoons keep the swell out].
+ * shore(x, z, out, quick) fills out = [distance seaward of the waterline, share of sand 0..1,
+ * shelter 0..1 where harbours and lagoons keep the swell out]; only the distance when quick.
  */
 export function createOcean(ctx, land, level, { material, shore, finest = 4, reach = 15000, chunk = 420, near = 24 }) {
   const { THREE } = ctx
@@ -523,7 +523,7 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
   const add = (i, j, l) => leaves.set(id(i, j, l), [i, j, l])
   const dry = (i, j, l) => {
     const size = finest * 2 ** l
-    shore(ox + (i + 0.5) * size, oz + (j + 0.5) * size, at)
+    shore(ox + (i + 0.5) * size, oz + (j + 0.5) * size, at, true)
     return at[0] < -(size * 0.75 + 12)
   }
   const visit = (i, j, l) => {
@@ -531,7 +531,7 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
     const [x, z] = [ox + (i + 0.5) * size, oz + (j + 0.5) * size]
     let want = finest
     if (l) {
-      shore(x, z, at)
+      shore(x, z, at, true)
       land.probe(x, z, f)
       const r = size * 0.71
       const d = Math.max(0, f.d - r)
@@ -571,7 +571,14 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
     const [i, j, l] = cell
     if (dry(i, j, l)) continue
     const size = finest * 2 ** l
-    const key = size * 3 > chunk ? 'far' : Math.floor(((i + 0.5) * size) / chunk) + ':' + Math.floor(((j + 0.5) * size) / chunk)
+    let key = 'far'
+    if (size * 3 <= chunk) {
+      const [x, z] = [ox + (i + 0.5) * size - cx, oz + (j + 0.5) * size - cz]
+      const r = Math.hypot(x, z)
+      // patches grow with the distance: rings of eight sectors
+      if (r > chunk * 2.4) key = Math.floor(Math.log2(r / chunk)) + '/' + Math.floor((Math.atan2(z, x) / Math.PI + 1) * 3.999)
+      else key = Math.floor(x / chunk) + ':' + Math.floor(z / chunk)
+    }
     if (!chunks.has(key)) chunks.set(key, [])
     chunks.get(key).push(cell)
   }
@@ -596,13 +603,13 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
       const edge = Math.max(Math.abs(x - cx), Math.abs(z - cz)) > root * 0.499
       // the rim moves out to where the horizon line is less than a pixel away
       pos.push(edge ? cx + (x - cx) * 9 : x, level, edge ? cz + (z - cz) * 9 : z)
-      shore(x + 4, z, at)
+      shore(x + 4, z, at, true)
       const x1 = at[0]
-      shore(x - 4, z, at)
+      shore(x - 4, z, at, true)
       const x0 = at[0]
-      shore(x, z + 4, at)
+      shore(x, z + 4, at, true)
       const z1 = at[0]
-      shore(x, z - 4, at)
+      shore(x, z - 4, at, true)
       const gx = x0 - x1
       const gz = at[0] - z1
       const l = Math.max(Math.hypot(gx, gz), 4)

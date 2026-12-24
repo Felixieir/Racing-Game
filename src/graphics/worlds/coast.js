@@ -4,7 +4,9 @@ import { bell, clamp, lerp, makeRng, smooth } from '../core/math.js'
 import { mountainTile } from '../core/erosion.js'
 import { noiseTexture, tiled } from '../core/texgen.js'
 import { createLamps } from '../core/lamps.js'
+import { createGlow, GLOW_GLSL, glowUniforms } from '../core/facade.js'
 import { M } from '../core/geo.js'
+import { createHalos } from '../fx/glows.js'
 import { createRoad } from '../track/road.js'
 import { createLand, Field, meshLand } from './land.js'
 import { createSurface } from './surface.js'
@@ -35,6 +37,9 @@ export const coast = {
   build({ ctx, path, lighting, shadows }) {
     ctx.canopy = true
     ctx.strip = lighting.lamps > 0.05
+    // lamps only light the ground beside the road when it is dark
+    const dark = lighting.lamps > 0.8
+    if (dark) glowUniforms(ctx)
     const { half } = path
     const { quality } = ctx
     const P = plan(path)
@@ -126,7 +131,7 @@ export const coast = {
     const t2 = performance.now()
     const surface = createSurface(ctx, {
       layers: [
-        ['grass', 11, [0x5e5426, 0x8c7836, 0xb0964a, 0xcfb266, 0xe4cd8c]],
+        ['grass', 11, [0x5e552c, 0x8a7a42, 0xad9859, 0xcab475, 0xe1ce99]],
         ['forest', 12, [0x3d3d1f, 0x5a5630, 0x776e3f, 0x948757, 0x566231]],
         ['grit', 14, [0x86704e, 0xa58c67, 0xbfa782, 0xd9c7a5]],
         ['rock', 13, [0x5b4c3c, 0x826d56, 0xa68f71, 0xc4ac8b]],
@@ -136,7 +141,10 @@ export const coast = {
       forest: [0.05, 0.056, 0.024],
       shore: { level: SEA },
       // upright blades catch a low sun that only grazes the ground
-      extend: { paint: 'n = normalize(n + vec3(uAxSun.x, 0.0, uAxSun.z) * (0.32 * (1.0 - uAxSun.y) * leaf));' }
+      extend: {
+        ...(dark ? { pars: GLOW_GLSL, extra: 'axGlow(w, n)' } : null),
+        paint: 'n = normalize(n + vec3(uAxSun.x, 0.0, uAxSun.z) * (0.32 * (1.0 - uAxSun.y) * leaf));'
+      }
     })
     const { mean } = surface
     timing.surface = performance.now() - t2
@@ -162,10 +170,13 @@ export const coast = {
     createRoad(ctx, path, { center: 'double', centerColor: [0.78, 0.5, 0.06], tint: 0.3, dirt: [0.4, 0.33, 0.23], dirtAmount: 0.35 }, deck)
     const t3 = performance.now()
     const signs = signSheet(['apex', 'start', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'limit80', 'noPassing'], FACES)
-    const kit = createKit(ctx, { light: (x, y, z, out) => land.light(x, z, out), signs: signs.raster })
-    kit.glow[GLOW.lamps] = kit.glow[GLOW.neon] = kit.glow[GLOW.water] = lighting.lamps
+    const kit = createKit(ctx, { light: (x, y, z, out) => land.light(x, z, out), signs: signs.raster, extend: dark ? { pars: GLOW_GLSL, extra: 'axGlow(vAxW, n)' } : null })
+    kit.bulbs = []
+    kit.terraces = []
+    kit.glow[GLOW.lamps] = kit.glow[GLOW.neon] = kit.glow[GLOW.water] = lighting.lamps * (dark ? 1.8 : 1)
     const props = createProps(ctx, { path, land, kit, signs })
     const scene = decorate({ ctx, path, land, kit, props, signs, P, lighting, wet, outer })
+    illuminate({ ctx, path, land, kit, scene, lighting, SEA, dark })
     timing.props = performance.now() - t3
     const t4 = performance.now()
     createVerge(ctx, land, {
@@ -200,7 +211,7 @@ export const coast = {
     timing.plants = performance.now() - t6
     timing.count = plants.count
     let tufts = null
-    if (quality.tier.grass > 0) ctx.job(sow({ ctx, path, land, D, beach, SEA, ground: mean[0], done: t => (tufts = t) }), 2)
+    if (quality.tier.grass > 0) ctx.job(sow({ ctx, path, land, D, beach, SEA, ground: mean[0].map(v => v * (1 - 0.42 * lighting.wet)), done: t => (tufts = t) }), 2)
 
     // --- rocks and sea ----------------------------------------------------------------------
     const t5 = performance.now()
@@ -210,8 +221,9 @@ export const coast = {
     const ocean = createOcean(ctx, land, SEA, {
       material: oceanMaterial(ctx, { wind: [-P.ax, -P.az] }),
       finest: quality.tier.water ? 4 : 6,
-      shore: (x, z, out) => {
+      shore: (x, z, out, quick) => {
         out[0] = line(x, z)
+        if (quick) return out
         out[1] = beach(x, z)
         out[2] = P.sheltered(x, z)
         return out
@@ -457,7 +469,7 @@ function decorate({ ctx, path, land, kit, props, signs, P, lighting, wet, outer 
       break
     }
   })
-  lampPosts({ ctx, path, land, props, lighting, seaSide, fromStart, bridge, spots })
+  const lamps = lampPosts({ ctx, path, land, props, lighting, seaSide, fromStart, bridge, spots })
   if (L > 300) {
     const at = [30, L * 0.3, L * 0.6].map(s => {
       const [x, z] = outer(s, seaSide(s, 40) || 1, 40)
@@ -466,7 +478,31 @@ function decorate({ ctx, path, land, kit, props, signs, P, lighting, wet, outer 
     if (house) at.push({ x: house.x, y: SEA + 24, z: house.z, r: 20 })
     gulls(ctx, at, ctx.quality.tier.water ? 16 : 8)
   }
-  return { spots, gaps, move }
+  return { spots, gaps, move, lamps }
+}
+
+/** Light of street lamps, terraces and globes on everything beside the road, and their glare. */
+function illuminate({ ctx, path, land, kit, scene, lighting, SEA, dark }) {
+  if (lighting.lamps < 0.3) return
+  const f = {}
+  const level = (x, z) => Math.max(land.height(x, z, f), SEA)
+  const power = lighting.lamps / lighting.exposure
+  const warm = [1, 0.7, 0.4]
+  const glare = lighting.lamps ** 2
+  const halos = scene.lamps.map(l => ({ x: l.x, y: l.top, z: l.z, radius: 1.5, color: [2 * glare, 1.35 * glare, 0.72 * glare] }))
+  for (const [x, y, z] of kit.bulbs) halos.push({ x, y, z, radius: 0.85, color: [1.7 * glare, 1.1 * glare, 0.5 * glare] })
+  createHalos(ctx, halos)
+  if (!dark) return
+  const lights = scene.lamps.map(l => ({ x: l.x, y: l.h, z: l.z, power: l.power, color: l.color, k: l.k, reach: l.reach }))
+  for (const [x, y, z] of kit.bulbs) {
+    const h = clamp(y - level(x, z), 1.8, 3.6)
+    lights.push({ x, y: h, z, power: 6 * h * h * power, color: warm, k: 1, reach: 12 })
+  }
+  for (const [x, , z] of kit.terraces) lights.push({ x, y: 4, z, power: 11 * 16 * power, color: warm, k: 1, reach: 20 })
+  const { box } = path
+  const margin = 110
+  const span = Math.max(box.x1 - box.x0, box.z1 - box.z0) + margin * 2
+  createGlow(ctx, { x0: (box.x0 + box.x1 - span) / 2, z0: (box.z0 + box.z1 - span) / 2, span, size: ctx.quality.tier.water ? 1024 : 512, lights, level, lampHeight: 8.2 })
 }
 
 /** Street lamps in the town section by the start and around the bridge. */
@@ -475,8 +511,10 @@ function lampPosts({ ctx, path, land, props, lighting, seaSide, fromStart, bridg
   const n = Math.max(4, Math.round(path.length / 34))
   const period = path.length / n
   const lamps = []
+  const p = {}
   const height = 8.2
-  const power = (52 * lighting.lamps) / lighting.exposure
+  // hardly visible in daylight, pools of warm light at night
+  const power = (13 * height * height * lighting.lamps ** 5) / lighting.exposure
   // one side for the whole course, so that car bodies can mirror the row
   const side = seaSide(20) > 0 ? -1 : 1
   const e = 1.9
@@ -486,19 +524,24 @@ function lampPosts({ ctx, path, land, props, lighting, seaSide, fromStart, bridg
     if ((!near && i % 6 > 2) || land.spanned(s) > 0) continue
     const wall = land.stepAt(s, side)
     const lift = wall > 0.3 ? wall + 0.2 : 0
-    const p = path.at(s, {})
+    path.at(s, p)
     const turn = side > 0 ? 0 : Math.PI
     props.mast(lift ? props.frame(s, side * (half + 1.95), turn, p.y + lift) : props.frame(s, side * (half + e), turn), { height: height - lift, arm: 2.6, color: [0.6, 0.6, 0.57], thick: 0.075 })
     lamps.push({ s, lat: side * (half - 0.9), h: height, power, color: [1, 0.74, 0.44], k: 2.2, reach: 30 })
     spots.push({ x: p.x + p.rx * side * (half + e), z: p.z + p.rz * side * (half + e), r: 1.4 })
   }
   if (bridge) for (const s of [bridge.start - 3, bridge.end + 3]) for (const sg of [-1, 1]) lamps.push({ s, lat: sg * (half + 1), h: 3.4, power: power * 0.25, color: [1, 0.74, 0.44], k: 1, reach: 18 })
-  if (!ctx.strip) return
+  for (const l of lamps) {
+    path.at(l.s, p)
+    Object.assign(l, { x: p.x + p.rx * l.lat, z: p.z + p.rz * l.lat, top: p.y + l.h })
+  }
+  if (!ctx.strip) return lamps
   const lit = s => (lamps.some(l => Math.abs(l.s - s) < period * 0.6) ? 1 : 0)
   createLamps(ctx, path, {
     lamps,
     rows: { period, height, half: [0.36, 0.14], lateral: -side * (half - 0.9), count: 1, radiance: [9, 6.6, 4].map(v => (v * lighting.lamps) / lighting.exposure), share: lit }
   })
+  return lamps
 }
 
 /** Boats under way: slow, wide ellipses in open water. */
@@ -518,7 +561,10 @@ function cruise({ kit, path, P, move }) {
     list.push({ x, z, kind, dir })
   }
   list.forEach((b, i) => {
+    const { bulbs } = kit
+    kit.bulbs = null // their lamps travel with them
     const mesh = kit.moving(k => (b.kind === 'sail' ? sailboat(k, M.id(), { l: 11 + (i % 2) * 2, sails: true }) : yacht(k, M.id(), { l: 19 })))
+    kit.bulbs = bulbs
     mesh.name = 'boat'
     const way = i % 2 ? 1 : -1
     const speed = b.kind === 'sail' ? 2.4 : 5
@@ -667,7 +713,7 @@ function* sow({ ctx, path, land, D, beach, SEA, ground, done }) {
     if (++n % 12 === 0) yield
   }
   yield
-  done(createTufts(ctx, herbs, [{ name: 'grass', seed: 1, keep: 0.05 }, { name: 'grass', seed: 2, keep: 0.05 }], { ground, radius: 38, capacity: 1500, tint: [1.12, 1.05, 0.9] }))
+  done(createTufts(ctx, herbs, [{ name: 'grass', seed: 1, keep: 0.05 }, { name: 'grass', seed: 2, keep: 0.05 }], { ground, radius: 38, capacity: 1500, tint: [1.04, 1, 0.94] }))
 }
 
 /** Boulders below the cliffs and around the lighthouse, sea stacks in the surf. */

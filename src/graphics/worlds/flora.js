@@ -879,4 +879,4 @@ function raster(mesh, atlas, colour, shape, W, ox, w, h, aspect) {
   fillEmpty(shape, colour, W, ox, w, h)
   fillEmpty(colour, colour, W, ox, w, h)
 }
-export { catmull }
+export { catmull, frond, PAINT, Plant, uvOf }

@@ -415,7 +415,7 @@ const layerBuilders = {
     const shell = new Float32Array(L * L)
     eachWorley(L, 38, 38, seed + 5, (i, f1, f2, id) => (shell[i] = id > 0.95 ? smooth(0.2, 0.1, f1) : 0))
     const height = broad.map((v, i) => v * 0.5 + dents[i] * 0.42 + grain[i] * 0.05 + shell[i] * 0.06)
-    return finish(height, 2.6, 0.92, i => ramp(P, 0.24 + broad[i] * 0.22 + dents[i] * 0.26 + (grain[i] - 0.5) * 0.3 + shell[i] * 0.3))
+    return finish(height, 2.6, 0.92, i => ramp(P, 0.34 + broad[i] * 0.14 + dents[i] * 0.18 + (grain[i] - 0.5) * 0.3 + shell[i] * 0.3))
   },
   /** Dry soil with scattered small stones, for the edges of roads. */
   grit(seed = 10, palette = [0x85704f, 0xa38b67, 0xbda582, 0xd6c4a2]) {

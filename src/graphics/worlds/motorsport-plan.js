@@ -25,7 +25,20 @@ export function extend(path, lead, tail) {
   for (let d = lead; d > 0; d -= 8) points.push({ x: a.x - a.fx * d, y: a.y, z: a.z - a.fz * d, s: lead - d, yaw: a.yaw })
   for (let i = 0; i < path.count; i++) points.push({ x: path.x[i], y: path.y[i], z: path.z[i], s: lead + path.s[i], yaw: path.yaw[i] })
   for (let d = 8; d <= tail; d += 8) points.push({ x: b.x + b.fx * d, y: b.y, z: b.z + b.fz * d, s: lead + path.length + d, yaw: b.yaw })
-  return createPath({ closed: false, length: points[points.length - 1].s, width: path.width, points, ramps: [], obstacles: [] })
+  const shift = o => ({ ...o, start: o.start + lead, end: o.end + lead })
+  return createPath({ closed: false, length: points[points.length - 1].s, width: path.width, points, ramps: path.ramps.map(shift), obstacles: path.obstacles })
+}
+
+/** How far an open course can run on straight without meeting itself again. */
+function runOut(path, most) {
+  const b = path.at(path.length, {})
+  const pr = {}
+  let d = 16
+  for (; d < most; d += 8) {
+    path.project(b.x + b.fx * d, b.z + b.fz * d, pr)
+    if (pr.distance < Math.min(d - 1, path.half * 2 + 34)) break
+  }
+  return Math.max(24, d - 16)
 }
 
 const plans = new WeakMap()
@@ -39,7 +52,7 @@ function build(path) {
   const strip = kind === 'strip'
   const lead = strip ? LEAD : 0
   /** The scenery is built around this course, it is longer than the drivable one for a strip. */
-  const stage = strip ? extend(path, LEAD, TAIL) : path
+  const stage = strip ? extend(path, LEAD, TAIL) : path.closed ? path : extend(path, 0, runOut(path, 260))
   const { half, closed } = stage
   const n = Math.max(8, Math.round(stage.length / STEP))
   const ds = stage.length / n
@@ -176,6 +189,9 @@ function build(path) {
     kind,
     stage,
     lead,
+    /** Length and last station of the drivable course. */
+    course: path.length,
+    end: lead + path.length,
     n,
     ds,
     corners,
@@ -208,7 +224,7 @@ function blur(list, closed, r) {
  * Divides the course into parts with their own look. mood(s) returns
  * 'start' | 'arena' | 'wood' | 'open' | 'finish'.
  */
-function character({ kind, stage, corners, room, n, ds }) {
+function character({ kind, stage, corners, room, n, ds, end }) {
   const { length, closed, half } = stage
   const straight = s => Math.abs(stage.bend(s, 40)) < 1 / 420
   let a = 0
@@ -238,7 +254,7 @@ function character({ kind, stage, corners, room, n, ds }) {
       for (let d = -120; d <= 120; d += 20) if (closed || (s + d > 0 && s + d < length)) k += Math.min(Math.abs(stage.bend(s + d, 24)), 1 / 45) * 20
       let far = closed ? Math.abs(mod(s + length / 2, length) - length / 2) : s
       k *= smooth(260, 520, far)
-      if (!closed) k *= smooth(length - 60, length - 200, s)
+      if (!closed) k *= smooth(end - 60, end - 200, s)
       if (!arena || k > arena.score) arena = { score: k, at: s }
     }
     if (arena.score < 0.8 || length < 900) arena = null
@@ -263,7 +279,7 @@ function character({ kind, stage, corners, room, n, ds }) {
   const mood = s => {
     if (kind === 'strip') return 'start'
     if (inStart(s)) return 'start'
-    if (!closed && s > length - 170) return 'finish'
+    if (!closed && s > end - 170) return 'finish'
     if (near(s, arena)) return 'arena'
     const i = Math.round((closed ? mod(s, length) : clamp(s, 0, length)) / ds)
     return busy[Math.min(n, i)] > middle ? 'wood' : 'open'

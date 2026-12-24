@@ -92,4 +92,34 @@ export const sportRims = ({ beam, around, pierced, coarse }) => ({
     return [[vanes, 'main'], [ring, 'accent']]
   }
 })
-export { V }
+/**
+ * Mid mounted V engine under a rear window: tub, heads, plenum with runners, brace and silencer.
+ * h: kit of `extra`, z: [front, rear], y: height of the crankcase, half(z): half width of the
+ * opening, rim(z): height of its edge, heads / plenum: styles.
+ */
+export function engineBay(h, { z: [z0, z1], y = 0.56, half, rim, heads, plenum }) {
+  const { trim, both, box, tube, grid, M, STYLE, lod } = h
+  if (lod > 1) return
+  const n = lod ? 6 : 12
+  trim.add(grid(n, 4, (u, v) => {
+    const [a, z] = [u * 2 - 1, lerp(z0, z1, v)]
+    return [a * half(z), lerp(y - 0.1, rim(z), Math.abs(a) ** 5), z]
+  }, { flipped: true }), { color: [0.012, 0.012, 0.013], rough: 0.8, metal: 0 })
+  const mid = z0 + 0.5
+  const metal = { color: [0.5, 0.51, 0.53], rough: 0.32, metal: 1 }
+  trim.add(box(0.5, 0.16, 0.6, lod ? 0 : 0.03), { color: [0.05, 0.05, 0.055], rough: 0.5, metal: 0.7 }, M.t(0, y, mid))
+  const cover = box(0.17, 0.075, 0.54, lod ? 0 : 0.026, 2)
+  for (const s of [-1, 1]) {
+    trim.add(cover, heads, M.mul(M.t(s * 0.255, y + 0.115, mid), M.rz(-s * 0.5)))
+    for (let i = 0; i < (lod ? 0 : 4); i++) {
+      const z = mid - 0.2 + i * 0.133
+      trim.add(tube([[s * 0.06, y + 0.2, z], [s * 0.135, y + 0.235, z], [s * 0.19, y + 0.195, z], [s * 0.2, y + 0.12, z]], 0.024, 8), metal)
+    }
+  }
+  trim.add(box(0.17, 0.085, 0.56, lod ? 0 : 0.034, 3), plenum, M.t(0, y + 0.215, mid))
+  if (!lod) for (const x of [-0.045, 0, 0.045]) trim.add(tube(Array.from({ length: 13 }, (_, i) => [x + 0.009 * Math.sin((i / 12) * TAU), y + 0.258, mid - 0.24 + i * 0.04]), 0.005, 5), metal)
+  // strut brace in front of the silencer
+  const [a, b] = [mid - 0.26, mid + 0.44]
+  for (const s of [-1, 1]) trim.add(tube([[s * (half(a) - 0.03), rim(a) - 0.05, a], [0, y + 0.3, mid + 0.1], [-s * (half(b) - 0.03), rim(b) - 0.05, b]], 0.0135, lod ? 4 : 8), STYLE.gloss)
+  trim.add(tube([[-0.36, y + 0.07, z1 - 0.2], [0.36, y + 0.07, z1 - 0.2]], 0.1, lod ? 8 : 16), metal)
+}

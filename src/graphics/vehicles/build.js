@@ -142,7 +142,10 @@ function buildBody(d, lod) {
   // budgets (75k, 20k, 6k, 2.5k). Flat panels merge, outlines of all cuts are refined.
   const { lean } = d
   const level = (lean ? [3, 3, 2, 2] : [3, 2, 1])[lod] ?? 1
-  const sharpen = lean ? (g, fn, k = 1) => refine(g, fn, [0.0005, 0.0032, 0.012, 0.03][lod] * k, [0.007, 0.042, 0.07, 0.13][lod] * k) : g => g
+  // `loose`: factor on the tolerances of the far levels for cars with rich liveries
+  const loose = lod ? d.loose ?? 1 : 1
+  const tight = LEAN[lod].map(v => v * loose)
+  const sharpen = lean ? (g, fn, k = 1) => refine(g, fn, [0.0005, 0.0032, 0.012, 0.03][lod] * k * loose, [0.007, 0.042, 0.07, 0.13][lod] * k * loose) : g => g
   const cutter = lean ? slice : split
   const small = lean && lod ? 2 : lod
   const s = prepare(d)
@@ -208,8 +211,8 @@ function buildBody(d, lod) {
     })
   }
 
-  let body = lean ? thin(lowerFull, level, ...LEAN[lod]) : rightHalf(lowerFull)
-  const cabin = lean ? thin(cabinFull, level, ...LEAN[lod], 0.004 + lod * 0.004) : rightHalf(cabinFull)
+  let body = lean ? thin(lowerFull, level, ...tight) : rightHalf(lowerFull)
+  const cabin = lean ? thin(cabinFull, level, ...tight, 0.004 + lod * 0.004) : rightHalf(cabinFull)
 
   // --- cabin opening ----------------------------------------------------------
   const rim = []
@@ -292,6 +295,7 @@ function buildBody(d, lod) {
   // light elements of a recessed lamp or opening
   const glow = (local, lid, fn, dir, list) => {
     for (const e of list || []) {
+      if (lod > (e.lods ?? 3)) continue
       const st = LAMP[e.type || 'tail']
       if (e.ring) arcs(local, lid, fn, [e], st, 0.01, 0.0065)
       if (e.line) guide(local, lid, e.line, e.depth ?? 0.01, e.size ?? 0.0065, st, fine ? 6 : lean ? 3 : 4, e.closed, e.sharp)
@@ -359,10 +363,27 @@ function buildBody(d, lod) {
 
   for (const v of [...(front.vents || []).map(q => ['front', q]), ...(rear.vents || []).map(q => ['rear', q]), ...(d.side?.vents || []).map(q => ['side', q]), ...(d.top?.vents || []).map(q => ['top', q])]) {
     const [view, q] = v
-    if (lod > 1 && q.minor) continue
+    // `lods`: last level that shows the opening
+    if ((lod > 1 && q.minor) || lod > (q.lods ?? 3)) continue
+    if (lod > 1 && q.far) {
+      // `far`: plain outline of a slim light bar, glows flat in the body at the coarse levels
+      const fn = viewRegion(view, q.center ? symmetric(q.far) : q.far, 0.008, q.where)
+      const { inside, outside } = cutter(sharpen(body, fn), fn)
+      body = outside
+      both(trim, inside, LAMP[q.elements?.[0].type || 'drl'])
+      continue
+    }
     const poly = q.center ? symmetric(q.poly) : q.poly
     const fn = viewRegion(view, poly, q.round ?? 0.02, q.where)
     const dir = q.dir || { front: [0, 0, 1], rear: [0, 0, -1], side: [-1, 0, 0], top: [0, -1, 0] }[view]
+    // `minor` openings of lean cars are flat dark patches on the second level
+    if (lean && lod && q.minor) {
+      fn.grain = 0.07
+      const cut = cutter(sharpen(body, fn), fn)
+      body = cut.outside
+      both(trim, cut.inside, styleOf(q.fill, STYLE.gap))
+      continue
+    }
     const r = recess(sharpen(body, fn), fn, q.depth ?? 0.05, lod > 1 ? V.mul(dir, 0.2) : dir, cutter)
     body = r.rest
     if (!r.lid.ni) continue
@@ -378,6 +399,12 @@ function buildBody(d, lod) {
       const depth = q.depth ?? 0.05
       const bars = grid2slats(r.lid, view, lo, hi, q.slats, depth, q.slatSize ?? 0.007)
       both(trim, bars, styleOf(q.slatStyle, STYLE.satin))
+    }
+    // far levels: lamps inside an opening are plain discs, lit by the head channel at night
+    if (lod > 1 && lean) for (const [x, y, z, size] of q.lamps || []) {
+      const at = V.mad(snap(r.lid, [x, y, z]).p, dir, 0.004)
+      both(trim, lathe([[0, size * 1.1], [0.002, 0]], 7), { color: [0.2, 0.21, 0.23], rough: 0.12, metal: 0.4, channel: CH.head }, M.basis(V.mul(dir, -1), [0, 1, 0], V.cross(V.mul(dir, -1), [0, 1, 0]), at))
+      if (view === 'front' && !front.lights?.length) anchors.head.push(at)
     }
     // openings may hold lights too: `elements` as in rear lamps (type drl, amber, tail ...)
     // and `lamps` [x, y, z, size, 'bowl' | 'drl'] sunk by `lampDepth`
@@ -401,8 +428,8 @@ function buildBody(d, lod) {
   }
 
   for (const t of rear.lights || []) {
-    // `far`: plain outline for the coarsest level, where slim shapes would fall apart
-    const half = lod > 2 && t.far ? t.far : t.poly
+    // `far`: plain outline for the coarse levels, where slim shapes would fall apart
+    const half = lod > 1 && t.far ? t.far : t.poly
     const poly = t.center ? symmetric(half) : half
     const fn = t.disc ? discRegion(t.disc, t.dir) : t.points ? obliqueRegion(t.points, t.dir, t.round ?? 0.012, 0.14) : viewRegion('rear', poly, t.round ?? 0.012, t.where)
     const mid = t.anchor || t.disc?.at || (t.points ? t.points.reduce((a, p) => V.mad(a, p, 1 / t.points.length), [0, 0, 0]) : [d.width * 0.36, (poly[0][1] + poly[1][1]) / 2, d.length / 2 - 0.05])
@@ -520,7 +547,7 @@ function buildBody(d, lod) {
   // 'front' | 'rear' | 'top', at: [x, y, z], turn, slant, lift, style, lods }
   for (const q of d.letters || []) {
     if (lod > (q.lods ?? (q.size > 0.15 ? 1 : 0))) continue
-    const flat = q.text ? lettering(q.text, q.size, q.weight, lod ? 1 : 0.5) : strokes(q.lines.map(l => l.map(p => [p[0] * q.size, p[1] * q.size])), (q.weight ?? 0.16) * q.size)
+    const flat = q.text ? lettering(q.text, q.size, q.weight, lod ? 1 : lean && q.size < 0.15 ? 0.8 : 0.5) : strokes(q.lines.map(l => l.map(p => [p[0] * q.size, p[1] * q.size])), (q.weight ?? 0.16) * q.size)
     const { lo, hi } = bounds(flat)
     for (let i = 0; i < flat.nv; i++) {
       const k = i * 3
@@ -600,6 +627,7 @@ function buildBody(d, lod) {
 
   // --- exhaust --------------------------------------------------------------------------
   for (const e of rear.exhaust || []) {
+    // shape: 'oval', or 'side' for pipes that leave the sill sideways
     const [x, y, z, r, shape] = e
     anchors.exhaust.push([x, y, z])
     if (x > 0) anchors.exhaust.push([-x, y, z])
@@ -609,12 +637,12 @@ function buildBody(d, lod) {
     pipe.add(lathe([[-0.16, r * 0.96], [0, r], [0.005, r * 0.97], [0.004, r * 0.88], [-0.02, r * 0.85]], seg), rear.exhaustStyle || STYLE.steel)
     pipe.add(lathe([[-0.02, r * 0.86], [-0.13, r * 0.8], [-0.13, 0]], seg), STYLE.soot)
     const sy2 = shape === 'oval' ? 0.72 : 1
-    const m = M.mul(M.t(x, y, z), M.s(1, sy2, 1), M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0]))
+    const m = M.mul(M.t(x, y, z), M.s(1, sy2, 1), shape === 'side' ? M.mul(M.ry(-0.35), M.id()) : M.basis([0, 0, 1], [0, 1, 0], [-1, 0, 0]))
     mergeStyled(trim, pipe, m, x > 0)
   }
 
   // --- greenhouse --------------------------------------------------------------------------
-  buildGlasshouse(d, lod, lod < 2 ? sharpen(cabin, (x, y, z, u, v) => windowField(d, u, v)) : cabin, { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt })
+  buildGlasshouse(d, lod, lod < 2 ? sharpen(cabin, (x, y, z, u, v) => windowField(d, u, v), lod ? 0.6 : 1) : cabin, { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt })
 
   // --- attachments ---------------------------------------------------------------------------
   const surf = lowerFull
@@ -790,19 +818,19 @@ function mergeStyled(dst, src, m = null, mirrored = true) {
 
 /**
  * Cuts a decal out of a painted surface. Either stripes: [x0, x1] along the car, numbers or
- * functions of z, or a region { view, poly, round, center } / { disc, dir }; `where` as filter.
+ * functions of z (`above`: lower end), or a region { view, poly, round, center } / { disc, dir }; `where` as filter.
  */
 function paintArea(g, q, sharpen, cutter, lod = 0) {
   if (q.stripe) {
     const [a, b] = q.stripe.map(v => (typeof v === 'function' ? v : () => v))
     const ok = (x, y, z, nx, ny, nz) => (q.where ? q.where(x, y, z, nx, ny, nz) : true)
-    const o = cutter(g, (x, y, z, u, v, nx, ny, nz) => (ok(x, y, z, nx, ny, nz) ? x - b(z) : 1))
+    const o = cutter(g, (x, y, z, u, v, nx, ny, nz) => (ok(x, y, z, nx, ny, nz) ? Math.max(x - b(z), (q.above ?? -1) - y) : 1))
     if (!o.inside.ni) return { area: o.inside, rest: o.outside }
     const i = cutter(o.inside, (x, y, z) => a(z) - x)
     return { area: i.inside, rest: append(o.outside, i.outside) }
   }
   const fn = q.disc ? discRegion(q.disc, q.dir) : viewRegion(q.view, q.center ? symmetric(q.poly) : q.poly, q.round ?? 0.004, q.where)
-  fn.grain = (q.grain ?? 0.07) * [1, 2, 4, 6][lod]
+  fn.grain = (q.grain ?? 0.07) * [1, 1.5, 4, 6][lod]
   const { inside, outside } = cutter(sharpen(g, fn), fn)
   return { area: inside, rest: outside }
 }
