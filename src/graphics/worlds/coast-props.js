@@ -148,7 +148,7 @@ const wedges = (r, h, n, odd) => {
   return bothSides(transform(g, M.rz(Math.PI / 2)))
 }
 const canopy = [wedges(1.35, 0.5, 10, 0), wedges(1.35, 0.5, 10, 1)]
-export function parasol(kit, m, color = CORAL, tilt = 0.12) {
+function parasol(kit, m, color = CORAL, tilt = 0.12) {
   const t = M.mul(m, M.rx(tilt))
   kit.add(pole([0, -0.4, 0], [0, 2.5, 0], 0.03, 5), TRIM, t)
   kit.add(canopy[0], { color, rough: 0.9 }, M.mul(t, M.t(0, 2.05, 0)))
@@ -317,7 +317,7 @@ const surfboard = transform(extrude(Array.from({ length: 14 }, (_, i) => {
   const a = (i / 14) * 6.2832
   return [Math.sin(a) * 0.29 * (1 - 0.22 * Math.cos(a)), Math.cos(a) * 1.15]
 }), 0.06, 0.02), M.t(0, 1.15, 0))
-export function surfboards(kit, m, n = 5) {
+function surfboards(kit, m, n = 5) {
   const colors = [CORAL, [0.72, 0.7, 0.66], TURQUOISE, SUN, NAVY, [0.72, 0.5, 0.4]]
   const put = builder(kit, m)
   put(block(n * 0.72 + 0.4, 0.1, 0.1), DRIFT, 0, 1.25, -0.16)
@@ -344,22 +344,24 @@ export function beachBar(kit, m, signs) {
 /** Tiers with spectators facing +z, striped canopy above. */
 export function grandstand(kit, m, { w = 18, rows = 6, color = TURQUOISE } = {}) {
   const put = builder(kit, m)
+  const rise = 0.5
   put(block(w, 1.1, 0.16), { color, rough: 0.5 }, 0, 0.75, 0.08)
   for (let i = 0; i < rows; i++) {
-    const y = 0.35 + i * 0.46
+    const y = 0.35 + i * rise
     put(block(w, y + 0.6, 0.86), CONCRETE, 0, y / 2 - 0.3, -0.5 - i * 0.86)
-    put(face(w, 1.28, [0, i * 0.8, w, i * 0.8 + 0.8]), { color: [0.5, 0.5, 0.5], surf: SURF.crowd }, 0, y + 0.64, -0.5 - i * 0.86)
+    // the row in front hides the legs, faces end just above the heads
+    put(face(w, 0.88, [0, i * 0.8, w * 0.8, i * 0.8 + 0.744]), { color: [0.5, 0.5, 0.5], surf: SURF.crowd }, 0, y + 0.44, -0.5 - i * 0.86)
   }
   const back = -0.2 - rows * 0.86
-  put(block(w, rows * 0.46 + 2.6, 0.14), WHITE, 0, (rows * 0.46 + 2) / 2, back)
+  put(block(w, rows * rise + 2.3, 0.14), WHITE, 0, (rows * rise + 1.7) / 2, back)
   const n = Math.round(w / 6)
   for (let i = 0; i <= n; i++) {
     const x = -w / 2 + (w * i) / n
-    put(pole([x, 0, back - 0.1], [x, rows * 0.46 + 4.2, back - 0.1], 0.09, 6), STEEL)
-    put(pole([x, rows * 0.46 + 3.2, back - 0.1], [x, rows * 0.46 + 4.4, 0.2], 0.06, 5), STEEL)
+    put(pole([x, 0, back - 0.1], [x, rows * rise + 3.4, back - 0.1], 0.09, 6), STEEL)
+    put(pole([x, rows * rise + 2.4, back - 0.1], [x, rows * rise + 3.6, 0.2], 0.06, 5), STEEL)
   }
   const roof = block(w + 1, 0.12, rows * 0.86 + 1.4, { bottom: true })
-  put(roof, { color, rough: 0.7, surf: SURF.stripes }, 0, rows * 0.46 + 4.2, back / 2 + 0.2, 0, -0.07)
+  put(roof, { color, rough: 0.7, surf: SURF.stripes }, 0, rows * rise + 3.4, back / 2 + 0.2, 0, -0.07)
 }
 
 /** Tall fabric flag for the start area. */
