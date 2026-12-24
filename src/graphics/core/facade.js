@@ -85,7 +85,6 @@ const STYLES = [
   [3.5, 2.95, 1, 1, 0, 1, 0.37, 0.95, 0.55, 0.9, 0.2, 1.5, 1, 0.8, 2, 1],
   [3.6, 5.6, 5, 3, 0.02, 0.98, 0.03, 0.8, 0.45, 0.85, 0.8, 11, 1, 1.15, 5, 0.3]
 ]
-export const bayOf = style => STYLES[style][0]
 export const floorOf = style => STYLES[style][1]
 
 const enc = v => (v <= 0 ? 0 : v >= 1 ? 255 : Math.round(Math.sqrt(v) * 255))
@@ -765,8 +764,12 @@ export class Strip {
       }
     }
   }
-  /** Adds light in screen units. */
-  add(side, s0, s1, y0, y1, color, gain = 1) {
+  /**
+   * Adds a light in screen units. Tubes and screens are far brighter than a display can show, so
+   * they get a multiple of that: without it no wet street would mirror them as a streak.
+   */
+  add(side, s0, s1, y0, y1, color, gain = 1, boost = 4) {
+    gain *= boost
     this.each(side, s0, s1, y0, y1, (l, o, w) => {
       const m = this.light[l]
       for (let c = 0; c < 3; c++) m[o * 3 + c] += color[c] * gain * w
@@ -789,7 +792,7 @@ export class Strip {
         if (l < 0.05) continue
         const a = lerp(sa, sb, (i * S[2]) / bays)
         const b = lerp(sa, sb, Math.min(1, ((i + 1) * S[2]) / bays))
-        this.add(side, Math.min(a, b), Math.max(a, b), y + S[1] * S[6], y + S[1] * S[7], tintOf(lerp(S[8], S[9], rooms.data[q + 3] / 255)), l * lit)
+        this.add(side, Math.min(a, b), Math.max(a, b), y + S[1] * S[6], y + S[1] * S[7], tintOf(lerp(S[8], S[9], rooms.data[q + 3] / 255)), l * lit, 1)
       }
     }
   }
@@ -799,7 +802,7 @@ export class Strip {
       this.cover[l][o] = Math.min(1, this.cover[l][o] + w)
     })
   }
-  finish(ctx, { wall, gain = 1, peak = 3.2 }) {
+  finish(ctx, { wall, gain = 1, peak = 9 }) {
     const { THREE, u } = ctx
     const n = this.width * STRIP.rows
     const data = new Uint8Array(n * 4 * 2)
@@ -821,7 +824,6 @@ export class Strip {
       value: ctx.texture(data, this.width, STRIP.rows, { depth: 2, srgb: true, wrapS: this.path.closed ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping })
     }
     u.uAxFacadeP = { value: new THREE.Vector4(1 / this.path.length, wall, gain * peak, STRIP.bend) }
-    ctx.facade = true
     this.light = this.cover = null
   }
 }
@@ -844,6 +846,27 @@ uniform vec3 uMirUCol;
 uniform vec4 uMirS[MIRROR_SPOTS]; // large lights ahead: position, half width
 uniform vec4 uMirC[MIRROR_SPOTS]; // colour, half height
 float axBell(float x) { return exp(-min(x * x, 40.0)); }
+/** Light of one street wall at the hit point; taps along the height smear upright lights. */
+vec4 axWall(float side, float s, vec3 d, float t, float a, float el, float hd, out float y) {
+  y = d.y * t;
+  float bow = uAxFacadeP.w;
+  float run = a * t * 2.0 + 0.2;
+  float across = t * (a * el * 1.3 + 0.0025) / max(abs(d.z) / hd, 0.07);
+  float size = float(textureSize(uAxFacade, 0).x);
+  vec4 f = vec4(0.0);
+  float sum = 0.0;
+  for (int i = -MIRROR_TAPS; i <= MIRROR_TAPS; i++) {
+    float k = float(i) / float(MIRROR_TAPS);
+    float h = y + (k + 0.6 * k * abs(k)) * run;
+    float w = exp(-k * k * 1.9) * (h < 0.0 ? 0.35 : 1.0);
+    h = abs(h);
+    // the mip level covers the gap between two taps and the width of the lobe
+    float lod = log2(max(max(run * (0.8 + 0.8 * abs(k)) / float(MIRROR_TAPS) * bow * ${STRIP.rows}.0 / ((h + bow) * (h + bow)), across * uAxFacadeP.x * size), 1.0));
+    f += textureLod(uAxFacade, vec3(s * uAxFacadeP.x, h / (h + bow), side > 0.0 ? 1.0 : 0.0), lod) * w;
+    sum += w;
+  }
+  return f / sum;
+}
 /**
  * w position, r mirrored ray, q course coordinates, dir forward xz and curvature,
  * a half width of the lobe, led colour of the barrier line and warmth of the lamps
@@ -859,27 +882,19 @@ vec3 axMirror(vec3 w, vec3 r, vec2 q, vec3 dir, float a, vec4 led, float inner) 
   float tl = dl > 0.0 && sqrt(dl) - d.z > 1e-4 ? 2.0 * cl / (sqrt(dl) - d.z) : 1e4;
   float side = tr < tl ? 1.0 : -1.0;
   float t = min(min(tr, tl), 1200.0);
-  float s = q.x + d.x * t / max(1.0 + dir.z * 0.5 * (q.y + side * W), 0.45);
-  float y = d.y * t;
-  float bow = uAxFacadeP.w;
   float hd = max(length(d.xz), 1e-4);
   float el = d.y / hd;
-  // taps along the height smear upright lights, the mip level covers the gaps between them
-  float run = a * t * 2.0 + 0.2;
-  float across = t * (a * el * 1.3 + 0.0025) / max(abs(d.z) / hd, 0.07);
-  float size = float(textureSize(uAxFacade, 0).x);
-  vec4 f = vec4(0.0);
-  float sum = 0.0;
-  for (int i = -MIRROR_TAPS; i <= MIRROR_TAPS; i++) {
-    float k = float(i) / float(MIRROR_TAPS);
-    float h = y + (k + 0.6 * k * abs(k)) * run;
-    float w_ = exp(-k * k * 1.9) * (h < 0.0 ? 0.35 : 1.0);
-    h = abs(h);
-    float lod = log2(max(max(run * (0.8 + 0.8 * abs(k)) / float(MIRROR_TAPS) * bow * ${STRIP.rows}.0 / ((h + bow) * (h + bow)), across * uAxFacadeP.x * size), 1.0));
-    f += textureLod(uAxFacade, vec3(s * uAxFacadeP.x, h / (h + bow), side > 0.0 ? 1.0 : 0.0), lod) * w_;
-    sum += w_;
+  float y;
+  float s = q.x + d.x * t / max(1.0 + dir.z * 0.5 * (q.y + side * W), 0.45);
+  vec4 f = axWall(side, s, d, t, a, el, hd, y);
+  // where the ray just grazes the inner wall of a bend the outer one shines through softly
+  float graze = (side > 0.0 ? dr : dl) / max(d.z * d.z, 1e-5);
+  if (graze < 0.35) {
+    float t2 = min(max(tr, tl), 1200.0), y2;
+    if (t2 > 1100.0) t2 = side > 0.0 ? tl : tr;
+    float s2 = q.x + d.x * min(t2, 400.0) / max(1.0 + dir.z * 0.5 * (q.y - side * W), 0.45);
+    f = mix(axWall(-side, s2, d, min(t2, 400.0), a, el, hd, y2), f, smoothstep(0.0, 0.35, graze));
   }
-  f /= sum;
   float air = exp(-uAxFog.x * 1.5 * t) * smoothstep(420.0, 160.0, t);
   vec3 far_ = axPanorama(vec3(r.x, max(r.y, 0.02) + a * 0.35, r.z));
   vec3 c = f.rgb * uAxFacadeP.z * air / uAxGrade.x + far_ * (1.0 - f.a * mix(1.0, air, 0.6));
@@ -1026,6 +1041,34 @@ export function paintSkyline(towers, eye, { columns = 1024, step = Math.PI / 512
       }
     }
   }
-  Object.assign(lookup, { rgb, cover, rows, columns, from, step })
+  /** Mirrors are never sharp enough for single windows: each tower turns into soft columns of light. */
+  lookup.soften = (up = 5, wide = 1) => {
+    const part = new Float32Array(rgb.length)
+    for (const [r, dj, di, from_, to_] of [[up, 1, 0, rgb, part], [wide, 0, 1, part, rgb]]) {
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < columns; i++) {
+          const o = j * columns + i
+          if (!cover[o]) continue
+          let n = 0
+          let [x, y, z] = [0, 0, 0]
+          for (let k = -r; k <= r; k++) {
+            const jj = j + k * dj
+            if (jj < 0 || jj >= rows) continue
+            const e = jj * columns + ((i + k * di + columns) % columns)
+            if (!cover[e]) continue
+            const w = r + 1 - Math.abs(k)
+            n += w
+            x += from_[e * 3] * w
+            y += from_[e * 3 + 1] * w
+            z += from_[e * 3 + 2] * w
+          }
+          to_[o * 3] = x / n
+          to_[o * 3 + 1] = y / n
+          to_[o * 3 + 2] = z / n
+        }
+      }
+    }
+    return lookup
+  }
   return lookup
 }

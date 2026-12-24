@@ -12,7 +12,7 @@ import { createProps } from './props.js'
 import { signSheet } from './signs.js'
 import { sweep } from './verge.js'
 import {
-  ADS, bin, bollard, chevronBoard, crane, crates, createBeacons, createHarbour, createLetters, createLines, createScreens, createSteam, createStreaks,
+  ADS, bin, bollard, chevronBoard, containers, crane, crates, createBeacons, createHarbour, createLetters, createLines, createScreens, createSteam, createStreaks,
   createTraffic, deck, ferrisWheel, groundMaterial, HUE, INK, KIT_SURF, LINE, pillar, planter, railing, routeY, shelter, signBridge, stall, startGantry,
   streetLamp, suspension, trafficLight, vending
 } from './neon-props.js'
@@ -27,11 +27,11 @@ export const neon = {
   lighting: {
     clear: {
       night: 1, sunElevation: 2, sunAzimuth: 38, energy: 4.2, sunScale: 0, stars: 0, mie: 1.2,
-      nightScale: [0.016, 0.034, 0.075], nightBase: [0.0012, 0.0035, 0.0125], cityGlow: [0.022, 0.017, 0.02], skyTint: [1, 1, 1]
+      nightScale: [0.022, 0.047, 0.1], nightBase: [0.0014, 0.0042, 0.0155], cityGlow: [0.022, 0.017, 0.02], skyTint: [1, 1, 1]
     },
     sunset: {
       night: 1, sunElevation: 2, sunAzimuth: 24, energy: 5, sunScale: 0, stars: 0, mie: 2.2,
-      nightScale: [0.075, 0.034, 0.06], nightBase: [0.0045, 0.0022, 0.0095], cityGlow: [0.036, 0.014, 0.016], skyTint: [1, 1, 1]
+      nightScale: [0.105, 0.045, 0.045], nightBase: [0.0054, 0.0024, 0.0125], cityGlow: [0.036, 0.014, 0.016], skyTint: [1, 1, 1]
     },
     night: {
       night: 1, sunElevation: 30, sunAzimuth: 60, energy: 4.2, sunScale: 0, stars: 0,
@@ -43,7 +43,7 @@ export const neon = {
     },
     any: {
       exposure: 5, contrast: 1.05, saturation: 1.1, tint: [1, 1, 1], fill: 2.2, fillTint: [1, 1, 1], envGain: 1.5, shadow: 0, cloudShadow: 0,
-      lamps: 1, headlights: 1, wetness: 0.5, fogDensity: 0.00085, fogFalloff: 0.0045, cloudCover: 0.45, cirrus: 0.3
+      lamps: 1, headlights: 1, wetness: 0.55, fogDensity: 0.00085, fogFalloff: 0.0045, cloudCover: 0.45, cirrus: 0.3
     }
   },
   build
@@ -309,6 +309,7 @@ function plan(path) {
   // --- lots along the course
   const rand = makeRng('neon' + Math.round(length))
   const taken = new Taken()
+  const solid = new Taken() // without the motorways
   for (const r of routes) {
     for (let t = 0; t < r.length; t += 80) {
       const e = Math.min(t + 80, r.length)
@@ -370,7 +371,7 @@ function plan(path) {
         if (!free || dist(fm[0], fm[1]) < half + OFF - 1.6 || taken.hits(poly, -0.6)) continue
         path.at((s0 + s1) / 2, q)
         lots.push({ s0, s1, side, poly, f, y: q.y, quarter: quarter((s0 + s1) / 2), seed: Math.floor(rand() * 1e6) })
-        taken.add(poly)
+        taken.add(solid.add(poly))
         break
       }
     }
@@ -394,12 +395,26 @@ function plan(path) {
         if (free < half + OFF + d * 0.5 + 2) continue
         const poly = rect(x, z, w, d, angle)
         if (poly.some(p => wet(p[0], p[1]) || dist(p[0], p[1]) < half + OFF + 1.5) || taken.hits(poly, 0.8)) continue
-        taken.add(poly)
+        taken.add(solid.add(poly))
         blocks.push({ x, z, w, d, a: angle, h: tall(x, z) * (0.5 + 0.95 * rand()) * (k ? 0.62 : 1) + 8, free, y: ground(x, z), seed: Math.floor(rand() * 1e6) })
         if (!k) break
       }
     }
   }
+  // what is left below the motorways and between the houses becomes a yard
+  const yards = []
+  for (const side of [1, -1]) {
+    for (let s = 24; s < length - 24; s += 4) {
+      if (open(s, side) || (under && s > under.from - 22 && s < under.to + 22) || streets.some(t => t.side === side && Math.abs(t.s - s) < 14)) continue
+      const poly = [[s - 7, 12.4], [s + 7, 12.4], [s + 7, 17], [s - 7, 17]].map(([a, e]) => at(a, side * (half + e)))
+      if (solid.hits(poly, 0.4) || poly.some(p => dist(p[0], p[1]) < half + 11.5 || V(p[0], p[1]) > shore - 8)) continue
+      // pillars stand below the middle of the deck
+      if (poly.some(p => routes.some(r => Math.abs((p[1] - r.z) * r.dx - (p[0] - r.x) * r.dz) < 3.4))) continue
+      yards.push({ s, side })
+      s += 12
+    }
+  }
+
   // opposite bank in rows, then a loose skyline up to the horizon
   const skyline = []
   for (let row = 0; row < 3; row++) {
@@ -438,7 +453,7 @@ function plan(path) {
     const e = shore + 70 - V(p.x, p.z)
     wheel = [p.x + nx * e, p.z + nz * e]
   }
-  return { dist, ground, level0, nx, nz, ux, uz, shore, far, U, V, XZ, lo, hi, run, open, routes, under, quarter, lots, streets, blocks, skyline, wheel, over, early, tall }
+  return { dist, ground, level0, nx, nz, ux, uz, shore, far, U, V, XZ, lo, hi, run, open, routes, under, quarter, lots, streets, yards, blocks, skyline, wheel, over, early, tall }
 }
 
 // --- houses ------------------------------------------------------------------------------------
@@ -608,7 +623,7 @@ function house(c, lot) {
   const y = y0 + floorOf(gs)
   const wall = Q === 'finance' ? [0.1, 0.105, 0.115] : pickOf(WALLS, rand())
   const lit = Q === 'neon' ? 1.25 : Q === 'home' ? 0.95 : 1.1
-  city.prism(poly, y0 - 1, y, { ...base, style: gs, color: wall, lit, roof: false, volume: false, sides: [gs, FAC.blank, FAC.blank, FAC.blank] })
+  city.prism(poly, y0 - 1, y, { ...base, style: gs, color: wall, lit, roof: false, volume: false, sides: [gs, grand ? gs : FAC.blank, FAC.blank, grand ? gs : FAC.blank] })
   mirror(gs, y0, y, { lit })
   const step = w / Math.max(1, Math.round(w / (grand ? 14 : 9)))
   for (let x = step / 2; x < w; x += step) {
@@ -978,11 +993,12 @@ function build({ ctx, path, lighting, shadows }) {
   for (const side of [-1, 1]) {
     const n = Math.ceil(length / 64)
     for (let i = 0; i < n; i++) kit.add(sweep(path, (length * i) / n, (length * (i + 1)) / n, side, PROFILE, { x0: 0.42 }), { color: [0.4, 0.4, 0.4], rough: 0.8, surf: SURF.concrete })
+    // the light line runs over the same nodes, so no bend can swallow it; longer pieces on straights
+    const node = length / n / Math.max(1, Math.round(length / n / 4))
     for (let s = 0; s < length - 0.01; ) {
-      // longer pieces on straights
-      const bend = Math.abs(path.bend(s + 4, 12))
-      const e = Math.min(length, s + (bend > 1 / 140 ? 4 : bend > 1 / 700 ? 8 : 16))
-      lines.line(at(s + 0.1, side * (half + 0.62), 0.66), at(e - 0.1, side * (half + 0.62), 0.66), 0.075, led((s + e) / 2), { power: 1.7, halo: 0.24 })
+      const bend = Math.abs(path.bend(s + node, 12))
+      const e = Math.min(length, s + node * clamp(Math.floor(0.4 / (Math.sqrt(bend) + 0.02) / node), 1, 4))
+      lines.line(at(s + 0.1, side * (half + 0.56), 0.66), at(e - 0.1, side * (half + 0.56), 0.66), 0.075, led((s + e) / 2), { power: 1.7, halo: 0.24 })
       s = e
     }
   }
@@ -1070,6 +1086,7 @@ function build({ ctx, path, lighting, shadows }) {
   timing.total = Math.round(performance.now() - clock)
   const eye = [path.center.x, p.level0 + 14, path.center.z]
   const ahead = []
+  const eyeAt = { x: 0, z: 0 }
   return {
     timing,
     surface: { dirt: 0.0016, dirtMax: 0.35, roughness: 0.22, dust: 0, loose: [0.05, 0.05, 0.05] },
@@ -1081,7 +1098,8 @@ function build({ ctx, path, lighting, shadows }) {
     ground: p.ground,
     horizon() {
       const look = paintSkyline(towers, eye, { glow: [0.05, 0.036, 0.034] })
-      for (const t of c.peaks) look.spot(t.x, t.y - 3, t.z, t.w * 0.3, 3, t.color.map(v => v * 0.5 + 0.06))
+      for (const t of c.peaks) look.spot(t.x, t.y - 3, t.z, t.w * 0.4, 4, t.color.map(v => v * 0.6 + 0.08))
+      look.soften()
       const out = [0, 0, 0, 1]
       return (azimuth, y) => {
         const h = look(azimuth, y)
@@ -1094,6 +1112,8 @@ function build({ ctx, path, lighting, shadows }) {
       startLights(kit, frame.state)
       // the road mirrors the three most prominent large lights ahead
       const cam = frame.camera.position
+      eyeAt.x = cam.x
+      eyeAt.z = cam.z
       const e = frame.camera.matrixWorld.elements
       ahead.length = 0
       for (const t of c.spots) {
@@ -1116,8 +1136,16 @@ function build({ ctx, path, lighting, shadows }) {
       streaks.begin()
       for (const car of fleet.order) {
         if (!car.root.visible || car.distance > 170) continue
-        for (const h of car.world.head) streaks.add(h, 0.62, HEAD, (car.lamps ?? 1) * 5)
-        for (const h of car.world.tail) streaks.add(h, 0.72, TAIL, 1.6 + (car.brake || 0) * 3)
+        // lamps only shine to the side they face
+        const [a, b] = [car.world.head[0], car.world.tail[0]]
+        if (!a || !b) continue // the car is still being built
+        const [fx, fz] = [a[0] - b[0], a[2] - b[2]]
+        const [cx, cz] = [eyeAt.x - (a[0] + b[0]) / 2, eyeAt.z - (a[2] + b[2]) / 2]
+        const face = (fx * cx + fz * cz) / (Math.hypot(fx, fz) * Math.hypot(cx, cz) || 1)
+        const front = smooth(0.05, 0.6, face) * (car.lamps ?? 1)
+        const rear = smooth(0.05, 0.6, -face)
+        if (front > 0) for (const h of car.world.head) streaks.add(h, 0.62, HEAD, front * 2.4)
+        if (rear > 0) for (const h of car.world.tail) streaks.add(h, 0.72, TAIL, rear * (0.9 + (car.brake || 0) * 1.3))
       }
       streaks.end()
     }
@@ -1138,7 +1166,8 @@ vec3 roadMirror(float s, float x, vec3 n, float wet, float gloss, float rough, f
   vec3 r = reflect(-v, m);
   float a = mix(0.12, 0.034, gloss);
   vec3 c = axMirror(vAxW, r, vec2(s, x), vDir.xyz, a, vLed, vDir.w);
-  return c * axSheen(dot(up, v), wet * mix(0.62, 1.0, gloss) * (1.0 - 0.45 * paint));
+  // even a thin film of water carries most of the reflection
+  return c * axSheen(dot(up, v), pow(wet, 0.6) * mix(0.66, 1.0, gloss) * (1.0 - 0.45 * paint));
 }
 `
 
@@ -1231,8 +1260,7 @@ function groundMesh(ctx, path, p) {
       nor[o * 3 + 1] = 1
       if (!i || !j || vs[j - 1] === p.shore) continue
       const a = o - nu - 1
-      // u, v and up form a right handed frame
-      idx.push(a, o, a + 1, a, o - 1, o)
+      idx.push(a, a + 1, o, a, o, o - 1)
     }
   }
   const g = ctx.own(new THREE.BufferGeometry())
@@ -1300,6 +1328,20 @@ function furnish({ path, p, c, kit, props, at, rand }) {
         c.spill(g[0], 2.2, g[2], 12, [1, 0.6, 0.3], 9)
       } else for (let i = 0; i < 4; i++) bollard(kit, shift(beside(s, side, 1.9), i * 1.7), Q === 'finance' ? [0.7, 0.85, 1] : null)
     }
+  }
+  // yards: containers near the harbour, screens on a hoarding elsewhere
+  for (const [i, y] of p.yards.entries()) {
+    const Q = p.quarter(y.s)
+    const m = beside(y.s, y.side, 14.4)
+    if (Q === 'works' || Q === 'harbour') containers(kit, m, { rows: 1, high: 3, seed: i })
+    else {
+      kit.add(block(13.6, 2.5, 0.16), { color: [0.05, 0.055, 0.065], rough: 0.5, metal: 0.3, surf: SURF.metal }, M.mul(m, M.t(0, 1.25, 0)))
+      if (i % 2) screens.add(M.mul(m, M.t(0, 5.2, 0.4)), 9.6, 4.6, i % ADS.length, 1, i)
+      else for (const x of [-4.6, 0, 4.6]) crates(kit, shift(m, x, 1.5), i * 3 + x)
+      if (i % 2) for (const x of [-3.6, 3.6]) kit.add(block(0.24, 7.4, 0.24), { color: [0.035, 0.038, 0.044], rough: 0.45, metal: 0.4 }, M.mul(m, M.t(x, 3.7, 0.1)))
+    }
+    const g = at(y.s, y.side * (half + 12))
+    c.spill(g[0], 6, g[2], 130, [1, 0.8, 0.55], 22)
   }
   for (const t of p.streets) {
     if (covered(t.s) || p.open(t.s, t.side) || decked(t.s)) continue

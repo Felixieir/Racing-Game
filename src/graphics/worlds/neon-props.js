@@ -609,7 +609,7 @@ export function createStreaks(ctx, capacity = 96) {
     vertex: /* glsl */ `
 attribute vec4 iA, iB; // lamp, height above the road | colour
 varying vec4 vS; // distance from the lamp, to the camera, across, height of the lamp
-varying vec3 vC;
+varying vec4 vC; // colour, place along the streak
 flat varying float vEye;
 void main() {
   vec3 base = vec3(iA.x, iA.y - iA.w, iA.z);
@@ -620,18 +620,18 @@ void main() {
   float mid = D * iA.w / (iA.w + eye);
   float to = min(D - 0.4, mid * 2.6 + 2.0);
   float x = mix(0.05, max(to, 0.1), position.y);
-  float wide = 0.16 + 0.16 * x * (1.0 - 0.35 * x / D) + D * 0.002;
+  float wide = 0.2 + 0.065 * x + D * 0.002;
   vec3 p = base + vec3(e.x * x - e.y * position.x * wide, 0.02, e.y * x + e.x * position.x * wide);
   vS = vec4(x, D, position.x, iA.w);
   vEye = eye;
-  vC = iB.rgb;
+  vC = vec4(iB.rgb, position.y);
   vAxW = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   axFar();
 }`,
     fragment: /* glsl */ `
 varying vec4 vS;
-varying vec3 vC;
+varying vec4 vC;
 flat varying float vEye;
 ${OUTPUT}
 void main() {
@@ -642,9 +642,9 @@ void main() {
   float tilt = (vS.w / x - el) * 0.5;
   float s = 0.10 + 0.05 * big.g;
   float lobe = exp(-tilt * tilt / (s * s));
-  float across = exp(-vS.z * vS.z * 5.0) * smoothstep(1.0, 0.7, abs(vS.z));
+  float across = exp(-vS.z * vS.z * 5.0) * smoothstep(1.0, 0.7, abs(vS.z)) * smoothstep(1.0, 0.55, vC.w) * smoothstep(0.0, 0.08, vC.w);
   float fr = 0.02 + 0.98 * pow(1.0 - clamp(el / sqrt(1.0 + el * el), 0.0, 1.0), 5.0);
-  vec3 c = vC * lobe * across * fr * (0.55 + fine.r * 0.9) * uAxWet.x;
+  vec3 c = vC.rgb * lobe * across * fr * (0.55 + fine.r * 0.9) * uAxWet.x;
   gl_FragColor = axOver(c / uAxGrade.x, 0.0);
   #include <colorspace_fragment>
   gl_FragColor.a = 0.0;
@@ -1277,4 +1277,3 @@ export function railing(lines, points, { height = 1.1, color = [0.3, 0.32, 0.34]
     if (i) for (const h of [height, height * 0.55]) lines.line(lift(points[i - 1], h), lift(points[i], h), h === height ? 0.06 : 0.035, color, { mode: LINE.cable })
   }
 }
-export { clamp }

@@ -44,6 +44,8 @@ export function createView(THREE, scene, options = {}) {
     const sky = theme.hall ? createHall(ctx, lighting, theme.hall) : createSky(ctx, lighting, theme)
     const shadows = lighting.shadow > 0.02 ? createShadows(ctx) : null
     shadows?.setStrength(lighting.shadow)
+    // without a shadow map no material may declare its sampler
+    if (!shadows) ctx.shadowTaps = 0
     live = { ctx, path, theme, lighting, sky, shadows }
     live.world = theme.build({ ctx, path, state, lighting, sky, shadows, theme })
     sky.environment?.(live.world.horizon?.(sky))
