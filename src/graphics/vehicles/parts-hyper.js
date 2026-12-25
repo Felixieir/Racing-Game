@@ -132,17 +132,29 @@ export function pylonWing(h, { style = null, flap, pylons, plate, ...o }) {
 }
 export { upright, per }
 
-/** Smooth projection onto a surface: { p, n } next to the guide point. */
-function onto(surf, guide, radius = 0.09) {
+/** Offsets of the vertices that `onto` can reach from any of these points. */
+function around(surf, points, radius = 0.09) {
+  const lo = [0, 1, 2].map(a => Math.min(...points.map(p => p[a])) - radius * 4.6)
+  const hi = [0, 1, 2].map(a => Math.max(...points.map(p => p[a])) + radius * 4.6)
+  const out = []
+  for (let k = 0; k < surf.nv * 3; k += 3) {
+    const [x, y, z] = [surf.pos[k], surf.pos[k + 1], surf.pos[k + 2]]
+    if (z > lo[2] && z < hi[2] && x > lo[0] && x < hi[0] && y > lo[1] && y < hi[1]) out.push(k)
+  }
+  return out
+}
+/** Smooth projection onto the vertices `near` of a surface: { p, n } next to the guide point. */
+function onto(surf, near, guide, radius = 0.09) {
   let p = guide
   let n = [0, 1, 0]
   for (let round = 0; round < 3; round++) {
     let [sum, dist] = [0, 0]
     const dir = [0, 0, 0]
     const reach = radius * (round ? 1 : 2.5)
-    for (let i = 0; i < surf.nv; i++) {
-      const k = i * 3
-      const [x, y, z] = [p[0] - surf.pos[k], p[1] - surf.pos[k + 1], p[2] - surf.pos[k + 2]]
+    for (const k of near) {
+      const x = p[0] - surf.pos[k]
+      const y = p[1] - surf.pos[k + 1]
+      const z = p[2] - surf.pos[k + 2]
       const d = x * x + y * y + z * z
       if (d > reach * reach) continue
       const w = (1 / (d + 1.5e-4)) ** 2
@@ -186,7 +198,8 @@ export function inlay(h, { line, width = 0.016, core = 0.007, type = 'drl', surf
   const m = per(lod, steps, Math.max(6, steps >> 1), Math.max(3, steps >> 3))
   const path = sharp ? line.flatMap((q, i) => (i ? split(line[i - 1], q) : [q])) : Array.from({ length: m + 1 }, (_, i) => track(line)(i / m))
   const n = path.length - 1
-  const hits = path.map(q => onto(surf, q))
+  const near = around(surf, path)
+  const hits = path.map(q => onto(surf, near, q))
   const loop = V.len(V.sub(path[0], path[n])) < 1e-4
   const rows = hits.map(({ p, n: up }, i) => {
     const [a, b] = [hits[i - 1] || (loop && hits[n - 1]), hits[i + 1] || (loop && hits[1])]

@@ -6,7 +6,7 @@ import { tiled } from '../core/texgen.js'
 import { createRoad } from '../track/road.js'
 import { createLand, meshLand } from './land.js'
 import { createSurface } from './surface.js'
-import { createPlants, createTufts, Items } from './scatter.js'
+import { createPlants, createTufts, Items, tuftAtlas } from './scatter.js'
 import { createShade } from './shade.js'
 import { createKit } from './kit.js'
 import { createVerge } from './verge.js'
@@ -20,6 +20,8 @@ import { createProps, face } from './props.js'
 import { barn, cableCar, chalet, chapel, milestone, summitCross } from './alpine-props.js'
 import { createLake, createWaterfall, waterMaterial } from './water.js'
 import { createLeaves, leafLitter } from './leaves.js'
+
+const HERBS = [{ name: 'grass', seed: 1 }, { name: 'grass', seed: 2 }, { name: 'flowers', seed: 1, keep: 0.75 }]
 
 /** High summer mountains with open meadows. */
 const ALPS = {
@@ -346,9 +348,10 @@ export const alpine = {
           if (++n % 12 === 0) yield
         }
         yield
-        tufts = createTufts(ctx, herbs, [{ name: 'grass', seed: 1 }, { name: 'grass', seed: 2 }, { name: 'flowers', seed: 1, keep: 0.75 }], { ground: mean[0], radius: 40, capacity: 1700 })
+        tufts = createTufts(ctx, herbs, HERBS, { ground: mean[0], radius: 40, capacity: 1700 })
         timing.tufts = tufts.count
       }
+      tuftAtlas(HERBS)
       ctx.job(sow(), 2)
     }
 

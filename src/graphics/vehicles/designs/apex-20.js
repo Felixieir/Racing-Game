@@ -130,7 +130,7 @@ export default {
   ],
   mirror: { at: [0.75, 1.1, -0.56], style: 'black', w: 0.18, h: 0.14 },
   cladding: { height: [[-2.3, 0.16], [-1.95, 0.13], [-1.0, 0.1], [1.0, 0.1], [1.9, 0.13], [2.25, 0.16]], style: CLAD },
-  extra: h => {
+  *extra(h) {
     const { trim, both, tube, box, grid, M, STYLE, lod } = h
     const [f, r] = h.axles
     // arch surrounds rise in two steps like contour lines
@@ -138,10 +138,13 @@ export default {
     const outline = [[-0.55, 0.2], ...Array.from({ length: n + 1 }, (_, i) => [-0.545 * Math.cos((Math.PI * i) / n), 0.4 + 0.535 * Math.sin((Math.PI * i) / n)]), [0.55, 0.2]]
     const step = { outline, round: 0, style: CLAD, lip: 0.968, outer: [[0, 0], [0.006, 0.52], [0.034, 0.56], [0.042, 1]], dense: lod > 2 ? 0.4 : 1 }
     archPanel(h, f, { ...step, foot: [0.44, 0.34] })
+    yield
     archPanel(h, r, { ...step, foot: [0.34, 0.44] })
     // the skyline between the lamps
+    yield
     inlay(h, { line: ridge(0, 0.56, 0.805, 0.075, nose), width: 0.013, core: 0.0062, sharp: true })
     // roof rails and a slender box
+    yield
     const rail = [[0.6, 1.585, 0.0], [0.625, 1.652, 0.12], [0.632, 1.668, 0.6], [0.612, 1.652, 1.15], [0.575, 1.572, 1.36]]
     both(trim, tube(rail, 0.014, lod > 1 ? 4 : 8), STYLE.satin)
     if (lod < 3) for (const z of [0.3, 1.0]) trim.add(box(1.24, 0.022, 0.05, lod ? 0 : 0.006, 2), STYLE.black, M.t(0, 1.676, z))
@@ -155,6 +158,7 @@ export default {
       return [-0.24 + p(c, 0.5) * 0.3 * k ** 0.5, 1.755 + p(s, 0.6) * (s < 0 ? 0.075 : 0.13) * k ** 0.8 + 0.03 * t, 0.66 + t * 0.98]
     })
     trim.add(pod, STYLE.gloss)
+    yield
     dashShelf(h, -0.66)
     skidPlate(h, { path: [[0.5, -2.31], [0.43, -2.24], [0.36, -2.0], [0.34, -1.7]], half: [0.36, 0.44], bow: 0.07, ribs: 4 })
     mudFlaps(h, { x: 0.82, w: 0.25, y: [0.17, 0.4], tilt: -0.05, front: false })

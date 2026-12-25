@@ -1,7 +1,7 @@
 // One vehicle instance: geometry per level of detail, wheel and body motion, lamps, dirt.
 import { clamp, damp, finite, hashString, linearColor, sat, smooth, wrapAngle } from '../core/math.js'
 import { toGeometry } from '../core/bucket.js'
-import { assemble, BONE } from './build.js'
+import { assemble, assembled, BONE } from './build.js'
 import { resolveDesign } from './designs.js'
 import { carUniforms, CH, glassMaterial, paintMaterial, trimMaterial } from './materials.js'
 
@@ -9,9 +9,12 @@ import { carUniforms, CH, glassMaterial, paintMaterial, trimMaterial } from './m
 export function createGarage(ctx) {
   const { THREE } = ctx
   const cache = new Map()
+  const name = (design, variant, lod) => `${design.id}:${variant.rims}:${variant.spoiler}:${lod}`
   return {
+    /** false while a level is still being built in the background. */
+    ready: (design, variant, lod) => cache.has(name(design, variant, lod)) || assembled(design, variant, lod),
     get(design, variant, lod) {
-      const key = `${design.id}:${variant.rims}:${variant.spoiler}:${lod}`
+      const key = name(design, variant, lod)
       let hit = cache.get(key)
       if (!hit) {
         const a = assemble(design, variant, lod)
@@ -75,6 +78,7 @@ export function createCar(ctx, garage, id) {
     design: null,
     model: null,
     lod: -1,
+    preparing: false, // further levels are still being built
     anchors: null,
     spin: [0, 0, 0, 0],
     dirt: 0,

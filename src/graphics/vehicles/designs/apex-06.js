@@ -146,18 +146,22 @@ export default {
   wipers: false,
   cladding: { height: 0.05, style: 'plastic' },
   antenna: [1.15],
-  extra: h => {
+  *extra(h) {
     const [f, r] = h.axles
     const lip = y => 0.93 - 0.03 * h.smooth(0.62, 0.86, y)
     archPanel(h, f, { outline: [[-0.54, 0.1], [-0.52, 0.55], [-0.36, 0.824], [0.39, 0.824], [0.56, 0.52], [0.58, 0.1]], round: 0.13, foot: [0.33, 0.28], lip })
+    yield
     archPanel(h, r, { outline: [[-0.58, 0.1], [-0.56, 0.52], [-0.4, 0.846], [0.38, 0.846], [0.53, 0.57], [0.53, 0.1]], round: 0.13, foot: [0.28, 0.4], lip })
+    yield
     lampPod(h, { lamps: [[0.105, 0.092], [0.305, 0.082]], at: [0.805, -2.075], half: 0.415, bow: 0.055, deep: 0.3, margin: 0.018, waist: 0.84, shell: 'black' })
+    yield
     skidPlate(h, { path: [[0.285, -1.99], [0.23, -1.93], [0.195, -1.75], [0.185, -1.5]], half: [0.4, 0.44], bow: 0.09, ribs: 5 })
     mudFlaps(h, { x: [0.8, 0.805], w: 0.24, y: [0.1, 0.31], style: WHITE, text: { lines: ORSA.logo, size: 0.04, style: 'black' } })
     towHook(h, { x: 0.32, y: 0.3, z: -1.96 })
     dashShelf(h, -0.58)
     // the claws as thin sheets for the far levels
     if (h.lod) for (const i of THREE) {
+      yield
       const lay = (poly, view, style, on = h.surf) => h.both(h.trim, patch(poly, on, view, { step: 0.3 }), style)
       if (h.lod > 1) lay(claw(...REAR(i), 0.052, 0.09, 2), 'rear', { ...h.LAMP.tail, color: [0.7, 0.02, 0.015] })
       if (h.lod > 2) continue
@@ -165,6 +169,7 @@ export default {
       lay(claw(...FLANK(i), 0.078, 0.02, 3), 'side', WHITE)
       if (h.lod < 2) lay(claw(...PILLAR(i), 0.034, 0.1), 'side', h.STYLE.gloss, h.cabin)
     }
+    yield
     wiper(h, { from: [0.13, 1.01], to: [0.17, 1.34], pivot: [0.12, 0.975] })
   },
   spoilers: [

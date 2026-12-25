@@ -144,6 +144,9 @@ function chainTexture(ctx, levels, srgb) {
   return t
 }
 
+/** Leaf texture of these entries. Paint it while the world is built, later it would cost a frame. */
+export const tuftAtlas = entries => foliageAtlas([...new Set(entries.map(e => e.name))])
+
 /**
  * Grass, herbs and flowers around the camera. They take the colour of the ground they grow
  * on. entries: [{ name, seed, keep }], keep = share of the painted colour.
@@ -151,8 +154,7 @@ function chainTexture(ctx, levels, srgb) {
 export function createTufts(ctx, items, entries, { ground, radius = 36, capacity = 1500, tint = [1, 1, 1] }) {
   const { THREE } = ctx
   const set = items.finish()
-  const cells = [...new Set(entries.map(e => e.name))]
-  const atlas = foliageAtlas(cells)
+  const atlas = tuftAtlas(entries)
   const leaves = chainTexture(ctx, atlas.levels, true)
   const uReach = { value: new THREE.Vector2(radius * 0.7, radius) }
   const shadow = ctx.shadowTaps > 0

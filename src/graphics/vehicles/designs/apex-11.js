@@ -138,7 +138,7 @@ export default {
     { kind: 'blade', span: 1.04, chord: 0.13, y: 0.905, z: 2.24, angle: 0.16, curveY: 0.01, sweep: -0.09, style: 'chrome' },
     { kind: 'wing', span: 1.5, chord: 0.25, y: 1.13, z: 2.2 }
   ],
-  extra: ({ lod, both, trim, tube, surf, V, STYLE }) => {
+  *extra({ lod, both, trim, tube, surf, V, STYLE }) {
     // slim two-piece bumpers, laid around the corners
     if (lod > 2) return
     const bar = (y, end, keep, r) => {
@@ -146,6 +146,7 @@ export default {
       both(trim, tube(line, t => r * (0.5 + 0.5 * Math.min(1, 14 * Math.min(t, 1 - t))), [10, 5, 3][lod]), STYLE.chrome)
     }
     bar(0.452, 1, (x, z) => x > 0.4 && z > 1.8, 0.017)
+    yield
     bar(0.43, -1, (x, z) => x > 0.47 && z < -1.78, 0.013)
   },
   brakes: { caliper: [0.42, 0.012, 0.012] },

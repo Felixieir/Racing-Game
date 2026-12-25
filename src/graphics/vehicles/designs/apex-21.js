@@ -123,7 +123,7 @@ export default {
     { style: 'hexa', finish: 'bronze' }
   ],
   interior: { floor: 0.16, seatZ: -0.06, dashZ: -0.66, dashY: 0.715, zRear: 0.42, shelf: 0.5, leather: [0.05, 0.05, 0.055], accent: [0.3, 0.12, 0.05], accentLight: COPPER.color },
-  extra: h => {
+  *extra(h) {
     const { trim, paint, glass, both, lod, planar, STYLE, LAMP, surf, cabin } = h
     // faceted engine cover: roof edge, two rows of peaks, tail; the skirt stands on the deck
     const top = cast(cabin, VIEW.top.dir, [[0, 0, 0.42], [0.5, 0, 0.42]])
@@ -135,18 +135,24 @@ export default {
       d: [0.22, 0.995, 1.8], i: on(0, 2.08, 0.004), k: on(0.42, 2.02, 0.002),
       p: on(0.735, 0.56), q: on(0.715, 1.22), r: on(0.63, 1.72)
     }
+    yield
     const { panes, edges } = facets(P, ['-b a b', 'a e b', 'e f b', '-b b c', 'b f g', 'b g c', '-d c d', 'c g d', '-d d i', 'd k i', 'g k d', 'e p f:side', 'p q f:side', 'f q g:side', 'q r g:side', 'g r k:side'], [0, 0.6, 1.2])
     if (lod < 2) glass.add(panes.pane, { color: [0.012, 0.014, 0.018], rough: 0.02, metal: 0, alpha: 0.2 })
     else trim.add(panes.pane, { color: [0.01, 0.012, 0.014], rough: 0.05, metal: 0.35 })
     trim.add(panes.side, STYLE.gloss)
     if (lod < 3) for (const e of edges) if (e.kinds.includes('pane')) paint.add(bar(e.p, e.q, e.n, { w: 0.026, h: 0.006 }, lod), STYLE.paint)
+    yield
     engineBay(h, { z: [0.8, 1.76], y: 0.545, half: bay, rim: () => 0.88, heads: COPPER, plenum: STYLE.satin })
     if (lod > 1) return
     // grilles
+    yield
     both(trim, lattice(surf, 'front', NOSTRIL.map(([x, y]) => [lerp(0.6, x, 0.985), Math.max(0.178, lerp(0.3, y, 0.97))]), { cell: 0.105, size: 0.0075, sink: 0.02 }, lod), STYLE.gloss)
+    yield
     both(trim, lattice(surf, 'side', GILL, { cell: 0.13, size: 0.009, sink: 0.018, turn: 0.35, origin: [0.86, 0.755] }, lod), STYLE.gloss)
+    yield
     trim.add(lattice(surf, 'rear', [...TAIL, ...TAIL.slice().reverse().filter(p => p[0]).map(p => [-p[0], p[1]])], { cell: 0.105, size: 0.0075, sink: 0.02, origin: [0, 0.69], holes: [[0.064, 0.605, 0.052], [-0.064, 0.605, 0.052]] }, lod), STYLE.gloss)
     // lamps: standing tiles give the light signature at both ends, hanging ones carry the beams
+    yield
     const lit = k => ({ ...LAMP[k], pattern: 0 })
     const dir = [-0.25, -0.62, 0.75]
     const front = cast(surf, dir, [...LOW, ...HIGH])
@@ -154,12 +160,14 @@ export default {
     strip(LOW, HIGH).forEach((t, i) => {
       if (i < 5) both(trim, tile(front, t, { gap: 0.006, sink: i % 2 ? 0.032 : 0.012 }, lod), i % 2 ? STYLE.bowl : lit('drl'))
     })
+    yield
     // sparks that run on towards the emblem
     for (const [x, y, w] of [[0.355, 0.462, 0.05], [0.282, 0.447, 0.036], [0.227, 0.438, 0.024]]) {
       const t = [[x - w * 0.62, y - w * 0.3, -3], [x + w * 0.62, y - w * 0.3, -3], [x + w * 0.1, y + w * 0.36, -3]]
       both(trim, tile(nose, t, { gap: -0.002, sink: -0.001, thick: 0.003, peak: 0 }, 1), STYLE.gloss)
       both(trim, tile(nose, t, { gap: 0.002, sink: -0.002, thick: 0.003, peak: 0.003 }, lod), lit('drl'))
     }
+    yield
     // folded diffuser
     const fold = new Geo()
     for (let i = -4; i < 4; i++) {
@@ -169,6 +177,7 @@ export default {
       face(fold, [at(i), at(i + 1), at(i + 1, 0.014), at(i, 0.014)], [0, 0, 1])
     }
     trim.add(planar(fold, 0, 2), STYLE.carbon)
+    yield
     const s = 0.1
     const rear = cast(surf, VIEW.rear.dir, [[0, 0.76, 2], [0.9, 0.85, 2]])
     for (let i = 0; i < 9; i++) {

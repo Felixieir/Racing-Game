@@ -133,7 +133,7 @@ function wing({ span, chord, thick = 0.018, y, z, angle = 0.12, curveY = 0, swee
   return g
 }
 
-function buildBody(d, lod) {
+function* buildBody(d, lod) {
   const paint = new Bucket()
   const trim = new Bucket()
   const glass = new Bucket()
@@ -153,6 +153,7 @@ function buildBody(d, lod) {
   const s = prepare(d)
   const { F, R } = s
   const lowerFull = smoothCage(lowerCage(s), level)
+  yield
   const cabinFull = smoothCage(cabinCage(s), level)
   // cabin.sculpt(h) => (x, y, z, nx, ny, nz, s, v) => [dx, dy, dz]: free form of the greenhouse, e.g. a double bubble
   if (d.cabin.sculpt) {
@@ -179,6 +180,7 @@ function buildBody(d, lod) {
   }
   fit(lowerFull)
   fit(cabinFull)
+  yield
   const deckAt = (x, z) => s.deckAt(x / sx, z / sz) * sy
 
   // --- sculpting ------------------------------------------------------------
@@ -213,8 +215,12 @@ function buildBody(d, lod) {
     })
   }
 
+  yield
   let body = lean ? thin(lowerFull, level, ...tight) : rightHalf(lowerFull)
+  yield
   const cabin = lean ? thin(cabinFull, level, ...tight, 0.004 + lod * 0.004) : rightHalf(cabinFull)
+
+  yield
 
   // --- cabin opening ----------------------------------------------------------
   const rim = []
@@ -223,6 +229,7 @@ function buildBody(d, lod) {
   const basePoly = [...rim, ...rim.slice().reverse().filter(p => p[0] > 1e-4).map(p => [-p[0], p[1]])]
   const baseDist = (x, z) => polygonDistance(basePoly, x, z)
   body = split(body, (x, y, z, u, v, nx, ny) => (y < 0.5 || ny < 0.1 ? 1 : baseDist(x, z) + 0.022)).outside
+  yield
   if (lod < 2) {
     // black cowl panel in front of the windscreen
     const zc = d.cabin.front.baseCorner[1] * sz + 0.03
@@ -239,6 +246,7 @@ function buildBody(d, lod) {
 
   // --- wheel arches -------------------------------------------------------------
   for (const a of axles) {
+    yield
     const arch = (x, y, z) => {
       if (x < 0.42 || Math.abs(z - a.z) > 0.7) return 1
       const dy = y - a.w.r
@@ -317,6 +325,7 @@ function buildBody(d, lod) {
   // rings get wider and finally close at the coarse levels
   const coarse = disc => (lod > 1 && disc.hole ? { ...disc, hole: lod > 2 ? 0 : Math.min(disc.hole, 0.6) } : disc)
   for (const h of front.lights || []) {
+    yield
     // outline: `points` as a polygon or `disc` for round lamps (see discRegion)
     const fn = h.disc ? discRegion(coarse(h.disc), h.dir) : obliqueRegion(h.points, h.dir, h.round ?? 0.02, 0.14)
     if (h.disc?.hole) fn.grain = [0, 0.045, 0.035, 0][lod]
@@ -367,6 +376,7 @@ function buildBody(d, lod) {
   }
 
   for (const v of [...(front.vents || []).map(q => ['front', q]), ...(rear.vents || []).map(q => ['rear', q]), ...(d.side?.vents || []).map(q => ['side', q]), ...(d.top?.vents || []).map(q => ['top', q])]) {
+    yield
     const [view, q] = v
     // `lods`: last level that shows the opening
     if ((lod > 1 && q.minor) || lod > (q.lods ?? 3)) continue
@@ -444,6 +454,7 @@ function buildBody(d, lod) {
   }
 
   for (const t of rear.lights || []) {
+    yield
     // `far`: plain outline for the coarse levels, where slim shapes would fall apart
     const half = lod > 1 && t.far ? t.far : t.poly
     const poly = t.center ? symmetric(half) : half
@@ -483,6 +494,7 @@ function buildBody(d, lod) {
     // `center: true` mirrors a half outline given from the centre line outwards
     for (const g of d.gaps || []) {
       if (g.on === 'cabin') continue
+      yield
       const fn = gapField(g)
       const mask = g.where
       const keep = d => (d < 0 ? Math.min(d, -0.04) : Math.max(d, 0.04))
@@ -497,6 +509,7 @@ function buildBody(d, lod) {
       both(trim, inset(q.band, -0.003), STYLE.gap)
     }
     for (const h of d.side?.handles || []) {
+      yield
       // [z, y, width, height, style?]: flush outline, with a style ('paint', 'black', 'chrome')
       // a grip that stands off the door over a dark cup
       const [z, y, w = 0.17, hh = 0.028, grip] = h
@@ -529,6 +542,7 @@ function buildBody(d, lod) {
   }
 
   // --- lower cladding ---------------------------------------------------------------
+  yield
   if (clad) {
     const q = cutter(body, cladField)
     body = q.outside
@@ -537,11 +551,14 @@ function buildBody(d, lod) {
   // --- livery: areas cut out of the paint, see `paintArea`; `on: 'cabin' | 'all'` includes the roof
   for (const q of d.decals || []) {
     if (q.on === 'cabin' || lod > (q.lods ?? 3)) continue
+    yield
     const r = paintArea(body, q, sharpen, cutter, lod)
     body = r.rest
     both(trim, r.area, styleOf(q.style, STYLE.gloss))
   }
+  yield
   both(paint, lean ? compact(body) : body, STYLE.paint)
+  yield
 
   // --- wheel arch flares as own parts: { lip: outer x, profile, from, to, style }, see parts.js
   if (d.flares) {
@@ -580,6 +597,7 @@ function buildBody(d, lod) {
   }
 
   // --- splitter, side blades, diffuser -------------------------------------------------
+  yield
   const edge = lowerFull
   const step = [0.06, 0.12, 0.3][lod]
   if (d.splitter && lod < 3) {
@@ -644,6 +662,7 @@ function buildBody(d, lod) {
   }
 
   // --- exhaust --------------------------------------------------------------------------
+  yield
   for (const e of rear.exhaust || []) {
     // shape: 'oval', or 'side' for pipes that leave the sill sideways
     const [x, y, z, r, shape] = e
@@ -660,7 +679,11 @@ function buildBody(d, lod) {
   }
 
   // --- greenhouse --------------------------------------------------------------------------
-  buildGlasshouse(d, lod, lod < 2 ? sharpen(cabin, (x, y, z, u, v) => windowField(d, u, v), lod ? 0.6 : 1) : cabin, { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt })
+  yield
+  const windowed = lod < 2 ? sharpen(cabin, (x, y, z, u, v) => windowField(d, u, v), lod ? 0.6 : 1) : cabin
+  yield
+  yield* buildGlasshouse(d, lod, windowed, { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt })
+  yield
 
   // --- attachments ---------------------------------------------------------------------------
   const surf = lowerFull
@@ -749,9 +772,13 @@ function buildBody(d, lod) {
     const q = nearest(cabinFull, 0, d.height, z)
     trim.add(transform(extrude([[-0.075, 0], [0.06, 0], [0.072, 0.045], [0.05, 0.05], [-0.02, 0.018]], 0.03, 0.01), M.mul(M.t(0, q.p[1] - 0.003, z), [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0])), STYLE.gloss)
   }
-  if (d.extra) d.extra({ paint, trim, glass, both, lod, fine, s, F, R, surf, cabin: cabinFull, STYLE, LAMP, nearest, snap, planar, M, V, box, tube, lathe, grid, extrude, ellipsoid, roundedRect, wing, lerp, smooth, circle, PAT, CH, emblem, strokes, lettering, drape, flare, styleOf, axles, deckAt, dish, projector, skinOf })
+  yield
+  // a generator there builds the parts of rich cars in several steps
+  const extra = d.extra?.({ paint, trim, glass, both, lod, fine, s, F, R, surf, cabin: cabinFull, STYLE, LAMP, nearest, snap, planar, M, V, box, tube, lathe, grid, extrude, ellipsoid, roundedRect, wing, lerp, smooth, circle, PAT, CH, emblem, strokes, lettering, drape, flare, styleOf, axles, deckAt, dish, projector, skinOf })
+  if (extra?.next) yield* extra
 
   // --- interior --------------------------------------------------------------------------------
+  yield
   let steering = null
   let eye = [-0.36, 1.0, 0.2]
   if (lod < 2) {
@@ -1046,7 +1073,7 @@ function windowField(d, u, v, only = null) {
   return best
 }
 
-function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt }) {
+function* buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, { sharpen, cutter, deckAt }) {
   const g = d.windows || {}
   const { lean } = d
   let inside
@@ -1060,6 +1087,7 @@ function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, {
       const q = cutter(sharpen(shell, field), field)
       append(inside, q.inside)
       shell = q.outside
+      yield
     }
   } else ({ inside, outside: shell } = cutter(cabin, cabin.field?.fn || ((x, y, z, u, v) => windowField(d, u, v))))
   const tint = { color: g.tint || [0.012, 0.016, 0.018], rough: 0.02, metal: 0, alpha: g.alpha ?? 0.42 }
@@ -1068,10 +1096,12 @@ function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, {
   } else {
     // ceramic frit band, clear pane slightly recessed, rubber seal
     if (lean) both(trim, bezel(shell, (x, y, z, u, v) => windowField(d, u, v), g.seal ?? 0.007), g.sealStyle ? styleOf(g.sealStyle) : STYLE.rubber)
+    yield
     const border = (x, y, z, u, v) => windowField(d, u, v) + (g.frit ?? 0.022)
     const frit = cutter(sharpen(inside, border, 1.5), border)
     let pane = frit.inside
     both(trim, inset(frit.outside, -0.003), STYLE.gloss)
+    yield
     // pillar: [s, half width] or a list of them for cars with rear doors
     for (const [c, w] of g.pillar ? (Array.isArray(g.pillar[0]) ? g.pillar : [g.pillar]) : []) {
       if (lean) {
@@ -1105,6 +1135,7 @@ function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, {
     shell = r.rest
     both(trim, r.area, styleOf(q.style, STYLE.gloss))
   }
+  yield
   const roof = d.roof || 'body'
   if (roof !== 'body') {
     const edge = (x, y, z, u, v) => (g.roofLine ?? 0.955) - v
@@ -1115,6 +1146,7 @@ function buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, {
   }
   if (lod < 2) for (const q of d.gaps || []) {
     if (!q.on || q.on === 'body') continue
+    yield
     const fn = gapField(q)
     both(trim, seam(sharpen(shell, fn, lod ? 3.4 : 1.8), fn, q.width ?? 0.0055, lod ? 0 : 0.004), STYLE.gap)
   }
@@ -1232,7 +1264,36 @@ const pack = parts => {
   for (const k in parts) out[k] = parts[k] instanceof Bucket ? (parts[k].empty ? null : parts[k].data()) : parts[k]
   return out
 }
-const bodyData = (d, lod) => memo(`b:${d.id}:${lod}`, () => pack(buildBody(d, lod)))
+const bodies = new Map() // under construction
+const recent = new Set() // cars by last use, their models take about 13 MB each
+let room = 8
+/** Models of this many cars stay in memory, at least eight. */
+export const keepModels = cars => (room = Math.max(8, cars))
+function touch(id) {
+  recent.delete(id)
+  recent.add(id)
+  for (const old of recent) {
+    if (recent.size <= room) break
+    recent.delete(old)
+    for (const map of [store, bodies]) for (const key of map.keys()) if (key.split(':')[1] === old) map.delete(key)
+  }
+}
+/** Works on a body for a few milliseconds, true once it is complete. */
+function advance(d, lod) {
+  touch(d.id)
+  const key = `b:${d.id}:${lod}`
+  if (store.has(key)) return true
+  const work = bodies.get(key) ?? buildBody(d, lod)
+  bodies.delete(key)
+  const { done, value } = work.next()
+  if (done) store.set(key, pack(value))
+  else bodies.set(key, work)
+  return done
+}
+function bodyData(d, lod) {
+  while (!advance(d, lod));
+  return store.get(`b:${d.id}:${lod}`)
+}
 const spoilerData = (d, variant, lod) => memo(`s:${d.id}:${variant}:${lod}`, () => pack(buildSpoiler(d, variant, lod, bodyData(d, lod).anchors)))
 const wheelData = (d, variant, lod) =>
   memo(`w:${d.id}:${variant}:${lod}`, () => {
@@ -1311,6 +1372,7 @@ function concat(parts, bones) {
  * mesh in `trim` that contains the painted surfaces as well.
  */
 export function assemble(d, { rims = 0, spoiler = 0 }, lod) {
+  touch(d.id)
   return memo(`a:${d.id}:${rims}:${spoiler}:${lod}`, () => {
     const b = bodyData(d, lod)
     const s = spoilerData(d, spoiler, lod)
@@ -1337,4 +1399,18 @@ export function assemble(d, { rims = 0, spoiler = 0 }, lod) {
       anchors: b.anchors
     }
   })
+}
+
+/** true if `assemble` can answer at once. */
+export const assembled = (d, { rims = 0, spoiler = 0 }, lod) => store.has(`a:${d.id}:${rims}:${spoiler}:${lod}`)
+
+/** Does the work of `assemble` ahead of time in steps of a few milliseconds each. */
+export function* assembleSteps(d, variant, lod) {
+  while (!advance(d, lod)) yield
+  yield
+  wheelData(d, variant.rims ?? 0, lod)
+  yield
+  spoilerData(d, variant.spoiler ?? 0, lod)
+  yield
+  assemble(d, variant, lod)
 }

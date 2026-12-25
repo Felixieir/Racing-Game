@@ -3,7 +3,7 @@
 import { clamp, lerp, makeRng, sat, smooth, TAU } from '../core/math.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 import { foliageAtlas, frond, LEAF, PAINT, Plant, PLANTS, uvOf } from './flora.js'
-import { createPlants, createTufts, Items } from './scatter.js'
+import { createPlants, createTufts, Items, tuftAtlas } from './scatter.js'
 import { createShade } from './shade.js'
 
 const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
@@ -336,6 +336,8 @@ const KINDS = [{ name: 'saguaro', seed: 1 }, { name: 'saguaro', seed: 4 }, { nam
 const BARREL = 6
 const SAGE = 7
 
+const HERBS = [{ name: 'straw', seed: 1, keep: 0.72 }, { name: 'straw', seed: 2, keep: 0.72 }, { name: 'brush', seed: 1, keep: 0.8 }, { name: 'yucca', seed: 1, keep: 0.95 }]
+
 /**
  * open(x, z) is false on rock, floor(x, z, f) the height of the sand, light(x, z, out) the
  * baked light there. avoid: discs { x, z, r } kept free for buildings.
@@ -427,9 +429,10 @@ export function plantDesert(ctx, { path, land, floor, light, open, shadows, avoi
         if (++k % 14 === 0) yield
       }
       yield
-      tufts = createTufts(ctx, herbs, [{ name: 'straw', seed: 1, keep: 0.72 }, { name: 'straw', seed: 2, keep: 0.72 }, { name: 'brush', seed: 1, keep: 0.8 }, { name: 'yucca', seed: 1, keep: 0.95 }], { ground: [0.45, 0.24, 0.13], radius: 44, capacity: 1300 })
+      tufts = createTufts(ctx, herbs, HERBS, { ground: [0.45, 0.24, 0.13], radius: 44, capacity: 1300 })
       timing.tufts = tufts.count
     }
+    tuftAtlas(HERBS)
     ctx.job(sow(), 2)
   }
   return {

@@ -145,7 +145,8 @@ Jedes Fahrzeug ist eine Datei `vehicles/designs/apex-XX.js`, Vorlage `apex-01.js
 - **Druck und Schrift:** `decals` (Flächen in Seiten-, Drauf-, Front- oder Heckansicht), `letters` (Schriftzüge aus Linien). `loose` steuert die Vereinfachung je Detailstufe.
 - **Bauteile je Klasse:** `parts-hyper.js` (Finnen, Flügel, Tunnel, Lichtlinien), `parts-super.js`, `parts-sport.js` (Motorraum), `parts-offroad.js` (Träger, Leitern, Unterfahrschutz), Markenzeichen in `designs/brands*.js`.
 - **Grenzen je Auto** (Dreiecke der vier Detailstufen): 76 000 / 22 000 / 6 600 / 2 900. `node src/graphics/dev/tools/cars.mjs apex-07` misst nach.
-- **`extra(h)`:** eigene Geometrie mit allen Helfern (Dachträger, Lufthutze, Überrollkäfig, Startnummern, Streben).
+- **`extra(h)`:** eigene Geometrie mit allen Helfern (Dachträger, Lufthutze, Überrollkäfig, Startnummern, Streben). Dauert sie länger als etwa 10 ms, als Generator schreiben (`*extra(h)`) und zwischen den Teilen `yield` setzen.
+- **Bau in kleinen Schritten:** `assemble` liefert ein Modell sofort (erstes Bild), `assembleSteps` baut die übrigen Detailstufen zwischen den Bildern. Bis eine Stufe fertig ist, bleibt die bisherige sichtbar. Im Speicher bleiben die Modelle der zuletzt benutzten acht Autos (etwa 13 MB je Auto).
 
 Anspruch: Man erkennt das Auto an Silhouette, Lichtsignatur und Front, auch in Grau. Keine Kästen, keine Kopie eines realen Modells. Pflicht je Auto: eigene Scheinwerfer mit Tagfahrlicht, Rück- und Bremslicht, Glas mit sichtbarem Innenraum, Spiegel, Grill oder Lufteinlass, Auspuff (außer Elektro), drei Felgen, drei Spoilervarianten, Fugen von Türen und Hauben.
 

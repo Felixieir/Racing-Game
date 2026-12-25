@@ -124,7 +124,7 @@ export function createView(THREE, scene, options = {}) {
       frame.camera = state.camera
       frame.state = state
       ctx.u.uAxTime.value = frame.time % 3600
-      if (ctx.pending) ctx.runJobs(frame.count === 1 ? 0 : state.phase === 'racing' ? 5 : 12)
+      if (ctx.pending) ctx.runJobs(frame.count === 1 ? 0 : { racing: 5, menu: 8 }[state.phase] ?? 12)
       ctx.quality.tick(dt)
       sky.update(frame.time)
       fleet.update(state, dt, frame)
