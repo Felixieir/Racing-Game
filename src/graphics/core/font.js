@@ -60,7 +60,7 @@ for (const [umlaut, base, w] of [['Ä', 'A', 4], ['Ö', 'O', 4], ['Ü', 'U', 4]]
 }
 const WIDTH = {}
 for (const k in S) WIDTH[k] = Math.max(...S[k].map(l => Math.max(...l.filter((_, i) => i % 2 === 0))))
-export const GLYPHS = Object.keys(S).sort((a, b) => a.codePointAt(0) - b.codePointAt(0))
+const GLYPHS = Object.keys(S).sort((a, b) => a.codePointAt(0) - b.codePointAt(0))
 export const glyphIndex = ch => Math.max(0, GLYPHS.indexOf(ch))
 export const glyphWidth = ch => (ch === ' ' ? 2 : WIDTH[ch] ?? 4)
 

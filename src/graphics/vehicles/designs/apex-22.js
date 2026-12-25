@@ -83,7 +83,7 @@ export default {
     back: { poly: [[2.3, 0.04], [3.7, 0.04], [3.6, 0.86], [2.4, 0.86]], round: 0.04 },
     blackout: [[[0.9, -0.3], [1.12, -0.3], [1.13, 0.97], [0.9, 0.97]]]
   },
-  sculpt: ({ smooth, F }) => (x, y, z, nx, ny, nz) => {
+  sculpt: ({ smooth, F }) => (x, y, z, nx, ny) => {
     // the stream dips the edge of the nose, squeezes past the cabin and runs out over the tail
     const n = smooth(-1.72, -1.98, z) * smooth(0.36, 0.46, y)
     const t = smooth(1.95, 2.3, z) * smooth(0.55, 0.74, y)
@@ -161,12 +161,16 @@ export default {
   blade: { out: 0.045, y: 0.115 },
   cladding: { height: [[-2.3, 0.025], [-0.95, 0.03], [0.95, 0.045], [1.8, 0.06], [2.38, 0.05]], style: 'carbon' },
   decals: [{ view: 'top', poly: OUTLINE, style: 'carbon', round: 0.02 }],
-  extra(h) {
+  *extra(h) {
     const { both, paint, trim, lod, planar, STYLE } = h
     const [nu, nv] = per(lod, [10, 16], [6, 8], [4, 4], [3, 3])
     both(trim, planar(sheet(WALL, { nu, nv, part: [0, 0.82], flipped: true }), 0, 2), STYLE.carbon)
     both(paint, sheet(WALL, { nu: per(lod, 3, 2, 1), nv, part: [0.82, 1], flipped: true }), STYLE.paint)
-    for (const line of GUSTS) inlay(h, { line, width: t => 0.02 - 0.011 * t, core: t => 0.0095 - 0.006 * t })
+    for (const line of GUSTS) {
+      yield
+      inlay(h, { line, width: t => 0.02 - 0.011 * t, core: t => 0.0095 - 0.006 * t })
+    }
+    yield
     // flying blades from the roof to the haunches
     const wing = blade([
       [0.4, 1.03, -0.05, 0.95, -0.3, 0, 0.05, 0.012],
@@ -177,6 +181,7 @@ export default {
       [0.81, 0.868, 1.5, 1, -0.1, 0, 0.13, 0.02]
     ], { steps: per(lod, 26, 12, 7, 4), round: per(lod, 14, 8, 6, 4) })
     both(paint, wing, STYLE.paint)
+    yield
     tunnels(h, { z: [1.85, 2.38], x: [0.1, 0.66], y: [0.12, 0.36], top: 0.43, low: 0.18, bow: 0.12, fins: 2 })
   },
   spoilers: [

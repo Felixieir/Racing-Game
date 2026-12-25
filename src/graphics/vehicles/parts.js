@@ -97,10 +97,12 @@ export function drape(flat, surf, { view, at, turn = 0, lift = 0.0015 }) {
   for (let i = 0; i < flat.nv; i++) reach = Math.max(reach, Math.hypot(flat.pos[i * 3], flat.pos[i * 3 + 1]) + 0.06)
   // only surface points around the part matter
   const near = []
-  for (let i = 0; i < surf.nv; i++) {
-    const d = V.sub([surf.pos[i * 3], surf.pos[i * 3 + 1], surf.pos[i * 3 + 2]], at)
-    const n = [surf.nor[i * 3], surf.nor[i * 3 + 1], surf.nor[i * 3 + 2]]
-    if (V.dot(n, out) > 0.15 && Math.hypot(V.dot(d, right), V.dot(d, up)) < reach) near.push([d, n, V.dot(d, right), V.dot(d, up)])
+  const { pos, nor } = surf
+  for (let k = 0; k < surf.nv * 3; k += 3) {
+    if (nor[k] * out[0] + nor[k + 1] * out[1] + nor[k + 2] * out[2] <= 0.15) continue
+    const d = [pos[k] - at[0], pos[k + 1] - at[1], pos[k + 2] - at[2]]
+    const [x, y] = [V.dot(d, right), V.dot(d, up)]
+    if (Math.hypot(x, y) < reach) near.push([d, [nor[k], nor[k + 1], nor[k + 2]], x, y])
   }
   const g = append(new Geo(flat.nv, flat.ni), flat)
   if (!near.length) return g

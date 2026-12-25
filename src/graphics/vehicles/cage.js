@@ -10,7 +10,7 @@ import { catmullClark, creaseKey, Geo, quadsToGeo } from '../core/geo.js'
  * corner (1) and rear corner (2) to the rear centre, v runs 0..1 up the walls and 1..2
  * across the top towards the centre line.
  */
-export function boxCage(I, J, K, place, sharp = null) {
+function boxCage(I, J, K, place, sharp = null) {
   const ids = new Map()
   const verts = []
   const quads = []
@@ -65,11 +65,20 @@ export function boxCage(I, J, K, place, sharp = null) {
   return { verts, quads, creases }
 }
 
-export function smoothCage(cage, levels) {
+/** Subdivides a cage and returns it as geometry, in two steps. */
+export function* smoothSteps(cage, levels) {
   const fine = catmullClark(cage.verts, cage.quads, levels, 5, cage.creases)
+  yield
   const g = quadsToGeo(fine)
   g.quads = fine.quads
   return g
+}
+
+/** The same in one go. */
+export function smoothCage(cage, levels) {
+  const work = smoothSteps(cage, levels)
+  work.next()
+  return work.next().value
 }
 
 /**

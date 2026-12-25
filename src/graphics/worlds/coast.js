@@ -10,12 +10,13 @@ import { createHalos } from '../fx/glows.js'
 import { createRoad } from '../track/road.js'
 import { createLand, Field, meshLand } from './land.js'
 import { createSurface } from './surface.js'
-import { createPlants, createTufts, Items } from './scatter.js'
+import { createPlants, createTufts, Items, tuftAtlas } from './scatter.js'
 import { createShade } from './shade.js'
 import { createKit, GLOW } from './kit.js'
 import { createVerge } from './verge.js'
 import { createRocks } from './rocks.js'
 import { signSheet } from './signs.js'
+import { createSpectators, planSpectators } from './spectators.js'
 import { createProps } from './props.js'
 import { startLights } from './alpine.js'
 import { createOcean, createSurf, oceanMaterial } from './water.js'
@@ -212,7 +213,10 @@ export const coast = {
     timing.plants = performance.now() - t6
     timing.count = plants.count
     let tufts = null
-    if (quality.tier.grass > 0) ctx.job(sow({ ctx, path, land, D, beach, SEA, ground: mean[0].map(v => v * (1 - 0.42 * lighting.wet)), done: t => (tufts = t) }), 2)
+    if (quality.tier.grass > 0) {
+      tuftAtlas(HERBS)
+      ctx.job(sow({ ctx, path, land, D, beach, SEA, ground: mean[0].map(v => v * (1 - 0.42 * lighting.wet)), done: t => (tufts = t) }), 2)
+    }
 
     // --- rocks and sea ----------------------------------------------------------------------
     const t5 = performance.now()
@@ -357,6 +361,9 @@ function decorate({ ctx, path, land, kit, props, signs, P, lighting, wet, outer 
       }
     })
   }
+  const watch = planSpectators(path, land, { water: SEA, free: clear, room: 0.35 })
+  createSpectators(ctx, watch, { land, kit, lighting })
+  spots.push(...watch.spots)
 
   // --- beaches ----------------------------------------------------------------------------------
   const colors = [CORAL, TURQUOISE, SUN, [0.05, 0.12, 0.3]]
@@ -681,6 +688,8 @@ function scatter({ path, land, P, scene, scrub, tier }) {
   return items
 }
 
+const HERBS = [{ name: 'grass', seed: 1, keep: 0.05 }, { name: 'grass', seed: 2, keep: 0.05 }]
+
 /** Dry grass beside the road, built during the countdown. */
 function* sow({ ctx, path, land, D, beach, SEA, ground, done }) {
   const r = makeRng('coast-tufts')
@@ -715,7 +724,7 @@ function* sow({ ctx, path, land, D, beach, SEA, ground, done }) {
     if (++n % 12 === 0) yield
   }
   yield
-  done(createTufts(ctx, herbs, [{ name: 'grass', seed: 1, keep: 0.05 }, { name: 'grass', seed: 2, keep: 0.05 }], { ground, radius: 38, capacity: 1500, tint: [1.04, 1, 0.94] }))
+  done(createTufts(ctx, herbs, HERBS, { ground, radius: 38, capacity: 1500, tint: [1.04, 1, 0.94] }))
 }
 
 /** Boulders below the cliffs and around the lighthouse, sea stacks in the surf. */
@@ -841,7 +850,7 @@ const smin = (a, b, k) => {
 const plans = new WeakMap()
 function plan(path) {
   if (plans.has(path)) return plans.get(path)
-  const { half, center } = path
+  const { half } = path
   const q = {}
   const P = []
   for (let s = 0; s <= path.length; s += 6) {

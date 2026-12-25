@@ -15,7 +15,7 @@ const browser = await launch()
 const page = await browser.newPage({ viewport: { width: +f.w, height: +f.h } })
 const problems = []
 page.on('pageerror', e => problems.push(e.stack || e.message))
-page.on('console', m => m.type() === 'error' && !m.text().includes('favicon') && problems.push(m.text().slice(0, 600)))
+page.on('console', m => m.type() === 'error' && problems.push(m.text().slice(0, 600)))
 await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/src/graphics/dev/index.html?hold&auto=1&track=preview&cars=0&quality=${f.quality}`)
 await page.waitForFunction(() => window.__ready, null, { timeout: 60000 })
 const report = await page.evaluate(

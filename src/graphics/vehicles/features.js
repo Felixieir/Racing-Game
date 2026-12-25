@@ -1,6 +1,6 @@
 // Modelling helpers that cut functional details into a smooth body surface.
-import { clamp, polygonDistance, sat, smooth } from '../core/math.js'
-import { append, computeNormals, flip, Geo, inset, split, V, wall } from '../core/geo.js'
+import { clamp, polygonDistance } from '../core/math.js'
+import { append, computeNormals, Geo, split, V, wall } from '../core/geo.js'
 
 /** Rounds the corners of a polygon with quadratic arcs. */
 export function roundPoly(poly, r, seg = 4) {
@@ -777,4 +777,3 @@ export function sculpt(g, fn) {
   }
   return computeNormals(g)
 }
-export { flip, inset, sat, smooth }

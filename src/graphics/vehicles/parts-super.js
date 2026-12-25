@@ -1,7 +1,7 @@
 // Parts of the super cars: triangular lens tiles, lattice grilles, faceted covers, rim faces.
 // Pure geometry in vehicle space (front -z, right +x, up +y), see parts.js.
 import { clamp, lerp, TAU } from '../core/math.js'
-import { append, Geo, M, V } from '../core/geo.js'
+import { append, Geo, V } from '../core/geo.js'
 
 /** Flat face through points in order, turned towards `out`. */
 function face(g, pts, out) {
@@ -30,39 +30,94 @@ export function cast(surf, dir, near, reach = 0.09) {
   const d = V.norm(dir)
   const e = V.norm(V.cross(Math.abs(d[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0], d))
   const f = V.cross(d, e)
-  const flat = p => [V.dot(p, e), V.dot(p, f), V.dot(p, d)]
-  const q = near.map(flat)
-  const [a0, a1] = [Math.min(...q.map(p => p[0])) - reach, Math.max(...q.map(p => p[0])) + reach]
-  const [b0, b1] = [Math.min(...q.map(p => p[1])) - reach, Math.max(...q.map(p => p[1])) + reach]
-  const at = (list, k) => [list[k], list[k + 1], list[k + 2]]
-  const tris = []
-  for (let i = 0; i < surf.ni; i += 3) {
-    const k = [surf.idx[i] * 3, surf.idx[i + 1] * 3, surf.idx[i + 2] * 3]
-    const P = k.map(c => flat(at(surf.pos, c)))
-    if (P.every(p => p[0] < a0) || P.every(p => p[0] > a1) || P.every(p => p[1] < b0) || P.every(p => p[1] > b1)) continue
-    const N = k.map(c => at(surf.nor, c))
-    if (V.dot(V.add(V.add(N[0], N[1]), N[2]), d) > -0.03) continue
-    const area = (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[1][1] - P[0][1]) * (P[2][0] - P[0][0])
-    if (Math.abs(area) > 1e-10) tris.push({ P, N, area })
+  let [a0, a1, b0, b1] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (const p of near) {
+    const [a, b] = [V.dot(p, e), V.dot(p, f)]
+    a0 = Math.min(a0, a)
+    a1 = Math.max(a1, a)
+    b0 = Math.min(b0, b)
+    b1 = Math.max(b1, b)
   }
-  return p => {
-    const [x, y] = flat(p)
-    let best = null
-    let miss = null
-    for (const { P, N, area } of tris) {
-      const u = ((P[1][0] - x) * (P[2][1] - y) - (P[1][1] - y) * (P[2][0] - x)) / area
-      const v = ((P[2][0] - x) * (P[0][1] - y) - (P[2][1] - y) * (P[0][0] - x)) / area
-      const w = 1 - u - v
-      if (u < -1e-5 || v < -1e-5 || w < -1e-5) {
-        const off = Math.hypot(P[0][0] - x, P[0][1] - y)
-        if (!miss || off < miss.off) miss = { off, z: P[0][2], n: N[0] }
-        continue
-      }
-      const z = P[0][2] * u + P[1][2] * v + P[2][2] * w
-      if (!best || z < best.z) best = { z, n: V.norm(V.add(V.add(V.mul(N[0], u), V.mul(N[1], v)), V.mul(N[2], w))) }
+  a0 -= reach
+  a1 += reach
+  b0 -= reach
+  b1 += reach
+  // vertices in the frame of the rays
+  const { pos, nor, idx } = surf
+  const flat = new Float64Array(surf.nv * 3)
+  for (let k = 0; k < flat.length; k += 3) {
+    const [x, y, z] = [pos[k], pos[k + 1], pos[k + 2]]
+    flat[k] = x * e[0] + y * e[1] + z * e[2]
+    flat[k + 1] = x * f[0] + y * f[1] + z * f[2]
+    flat[k + 2] = x * d[0] + y * d[1] + z * d[2]
+  }
+  // faces in reach that look towards the rays, sorted into the cells of a raster
+  const tris = []
+  let [c0, c1, r0, r1] = [Infinity, -Infinity, Infinity, -Infinity]
+  for (let i = 0; i < surf.ni; i += 3) {
+    const [k, l, m] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3]
+    const lo = Math.min(flat[k], flat[l], flat[m])
+    const hi = Math.max(flat[k], flat[l], flat[m])
+    if (hi < a0 || lo > a1) continue
+    const bottom = Math.min(flat[k + 1], flat[l + 1], flat[m + 1])
+    const top = Math.max(flat[k + 1], flat[l + 1], flat[m + 1])
+    if (top < b0 || bottom > b1) continue
+    const facing = (nor[k] + nor[l] + nor[m]) * d[0] + (nor[k + 1] + nor[l + 1] + nor[m + 1]) * d[1] + (nor[k + 2] + nor[l + 2] + nor[m + 2]) * d[2]
+    if (facing > -0.03) continue
+    const area = (flat[l] - flat[k]) * (flat[m + 1] - flat[k + 1]) - (flat[l + 1] - flat[k + 1]) * (flat[m] - flat[k])
+    if (Math.abs(area) <= 1e-10) continue
+    tris.push({ k, l, m, area, lo, hi, bottom, top })
+    c0 = Math.min(c0, lo)
+    c1 = Math.max(c1, hi)
+    r0 = Math.min(r0, bottom)
+    r1 = Math.max(r1, top)
+  }
+  const size = Math.max(0.01, Math.sqrt(((c1 - c0) * (r1 - r0)) / (tris.length + 1)) * 1.5)
+  const columns = tris.length ? Math.floor((c1 - c0) / size) + 1 : 0
+  const rows = tris.length ? Math.floor((r1 - r0) / size) + 1 : 0
+  const cells = Array.from({ length: columns * rows }, () => [])
+  const cell = (v, from, n) => clamp(Math.floor((v - from) / size), 0, n - 1)
+  const EDGE = 1e-4 // points on a common edge belong to both faces
+  for (const t of tris) {
+    const last = cell(t.hi + EDGE, c0, columns)
+    for (let r = cell(t.bottom - EDGE, r0, rows); r <= cell(t.top + EDGE, r0, rows); r++) {
+      for (let c = cell(t.lo - EDGE, c0, columns); c <= last; c++) cells[r * columns + c].push(t)
     }
-    const hit = best || miss || { z: 0, n: V.mul(d, -1) }
-    return { p: V.add(V.add(V.mul(e, x), V.mul(f, y)), V.mul(d, hit.z)), n: hit.n }
+  }
+  const normal = k => [nor[k], nor[k + 1], nor[k + 2]]
+  return p => {
+    const [x, y] = [V.dot(p, e), V.dot(p, f)]
+    let hit = null
+    let z = Infinity
+    if (tris.length && x > c0 - EDGE && x < c1 + EDGE && y > r0 - EDGE && y < r1 + EDGE) {
+      for (const t of cells[cell(y, r0, rows) * columns + cell(x, c0, columns)]) {
+        const { k, l, m, area } = t
+        const u = ((flat[l] - x) * (flat[m + 1] - y) - (flat[l + 1] - y) * (flat[m] - x)) / area
+        const v = ((flat[m] - x) * (flat[k + 1] - y) - (flat[m + 1] - y) * (flat[k] - x)) / area
+        const w = 1 - u - v
+        if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue
+        const depth = flat[k + 2] * u + flat[l + 2] * v + flat[m + 2] * w
+        if (depth >= z) continue
+        z = depth
+        hit = [t, u, v, w]
+      }
+    }
+    let n = V.mul(d, -1)
+    if (hit) {
+      const [t, u, v, w] = hit
+      n = V.norm(V.add(V.add(V.mul(normal(t.k), u), V.mul(normal(t.l), v)), V.mul(normal(t.m), w)))
+    } else {
+      let off = Infinity
+      z = 0
+      for (const { k } of tris) {
+        const far = Math.hypot(flat[k] - x, flat[k + 1] - y)
+        if (far >= off) continue
+        off = far
+        z = flat[k + 2]
+        n = normal(k)
+      }
+    }
+    return { p: V.add(V.add(V.mul(e, x), V.mul(f, y)), V.mul(d, z)), n }
   }
 }
 
@@ -290,4 +345,4 @@ export const superRims = ({ around, coarse }) => ({
     return [[around(g, 9), 'main']]
   }
 })
-export { face, M }
+export { face }

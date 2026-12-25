@@ -17,7 +17,7 @@ import { signSheet } from './signs.js'
 import { face } from './props.js'
 import { startLights } from './alpine.js'
 import { COLUMNS, contours, createCliffs, island } from './basalt.js'
-import { auroraPaint, createAurora, createCloudSea, createVeils } from './cloudsea.js'
+import { auroraPaint, createAurora, createCloudSea } from './cloudsea.js'
 import { createBeacons, createLetters, createLines, INK } from './neon-props.js'
 import { createVenue, PATTERNS } from './motorsport-props.js'
 import { createCrowd, createFlags, createParked, People, POSE, SHIRTS } from './motorsport-crowd.js'
@@ -31,7 +31,7 @@ const STANDS = [300, 480, 660, 840] // metres behind the launch edge
 const SPONSORS = ['volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'zendo', 'kestrel', 'lumora']
 
 /** Sections of a course with ramps: gorge below the flight path and the landing field. */
-export function layout(path) {
+function layout(path) {
   return path.ramps.map((r, i) => {
     const next = path.ramps[i + 1]?.start ?? path.length
     const room = next - r.end
@@ -51,7 +51,7 @@ export const skylaunch = {
     night: { sunElevation: 30, sunAzimuth: 70, fogDensity: 0.0014, fogFalloff: 0.05, cloudCover: 0.14, cloudShadow: 0.12 },
     rain: { fogDensity: 0.0024, fogFalloff: 0.03, cloudCover: 0.75 }
   },
-  build({ ctx, path, lighting, shadows }) {
+  build({ ctx, path, lighting }) {
     const { half } = path
     const jumps = layout(path)
     const lit = lighting.lamps > 0.05
@@ -313,12 +313,12 @@ export const skylaunch = {
     const venue = { ctx, path, land, kit, V, signs, jumps, at, lighting, lit, rand: makeRng('sky venue'), letters: createLetters(ctx), lines: createLines(ctx, lighting.night ? {} : lit ? { gain: 0.7, glare: 0.55 } : { gain: 0.42, glare: 0.12 }), beacons: createBeacons(ctx), displays: createDisplays(ctx), lamps: [], flags: [], moving: [], walkers: [], parked: [] }
     runUp(venue)
     if (!path.closed) paddock(venue, (x, z) => (land.probe(x, z, f0), shelf(x, z, f0.d)))
-    jumps.forEach((j, i) => {
+    jumps.forEach(j => {
       launchRamp(venue, j, { title: 'SKY LAUNCH' })
       if (j.gorge) skyBridge(venue, j.gorge)
-      if (j.to - j.from > 20) landing(venue, j, i)
+      if (j.to - j.from > 20) landing(venue, j)
     })
-    aloft(venue, level)
+    aloft(venue)
     const boards = scoreboard(venue, shot)
     kit.finish()
     for (const k of ['letters', 'lines', 'beacons', 'displays']) venue[k].finish()
@@ -326,7 +326,7 @@ export const skylaunch = {
     lap('props')
     createCrowd(ctx, populate(venue), { lit, wet: lighting.rain ?? 0 })
     createFlags(ctx, venue.flags, { lit, wind: 0.75 })
-    createParked(ctx, venue.parked.map(({ m, van }, i) => ({ x: m[3], y: m[7], z: m[11], turn: Math.atan2(m[2], m[0]), color: PAINTS[(i * 7) % PAINTS.length], van, sun: 1, sky: 1 })), { lit })
+    createParked(ctx, venue.parked.map(({ m, van }, i) => ({ x: m[3], y: m[7], z: m[11], turn: Math.atan2(m[2], m[0]), color: PAINTS[(i * 7) % PAINTS.length], tall: van, sun: 1, sky: 1 })), { lit })
     lap('people')
     if (lit) illuminate(venue, lighting)
     lap('lamps')
@@ -406,7 +406,7 @@ function stands(at, j) {
 
 /** Everything between the start and the foot of the ramp. */
 function runUp(T) {
-  const { path, kit, at, jumps, lamps, flags, lines, letters, displays, V, signs, lighting } = T
+  const { path, kit, at, jumps, lamps, letters, displays } = T
   const { half } = path
   startGate(T, path.line, 'SKY LAUNCH')
   if (!path.closed) {
@@ -477,7 +477,7 @@ function paddock(T, edge) {
 }
 
 /** Apron with its boards, stands, masts and screens. */
-function landing(T, j, index) {
+function landing(T, j) {
   const { path, kit, at, lamps, letters, displays, V, signs, lines, beacons } = T
   // kerb around the paved field, the ground lies a little deeper
   const edge = { x0: FIELD - path.half, step: 24 }
@@ -542,7 +542,7 @@ function landing(T, j, index) {
 }
 
 /** Balloons, airship and at night a swarm of drones. */
-function aloft(T, level) {
+function aloft(T) {
   const { path, kit, at, jumps, beacons, moving, lighting } = T
   const j = jumps[0]
   const a = j ? j.start : path.length * 0.3

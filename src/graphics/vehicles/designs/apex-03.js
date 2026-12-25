@@ -151,23 +151,30 @@ export default {
   ],
   mirror: { at: [0.75, 1.17, -0.4], style: 'black', w: 0.17, h: 0.19 },
   cladding: { height: [[-1.9, 0.24], [-1.62, 0.24], [-1.4, 0.14], [-0.7, 0.12], [0.7, 0.12], [1.4, 0.14], [1.62, 0.22], [1.9, 0.22]], style: CLAD },
-  extra: h => {
+  *extra(h) {
     const { trim, STYLE, M, box, lod } = h
     const [f, r] = h.axles
     const arch = { round: 0.05, lip: y => 0.952 - 0.022 * h.smooth(0.7, 0.98, y), style: CLAD }
     archPanel(h, f, { ...arch, outline: [[-0.62, 0.2], [-0.58, 0.72], [-0.38, 0.972], [-0.02, 0.972], [0.02, 0.94], [0.36, 0.94], [0.58, 0.7], [0.65, 0.2]], foot: [0.62, 0.5] })
+    yield
     archPanel(h, r, { ...arch, outline: [[-0.65, 0.2], [-0.58, 0.7], [-0.38, 0.972], [-0.02, 0.972], [0.02, 0.94], [0.36, 0.94], [0.56, 0.72], [0.6, 0.2]], foot: [0.5, 0.61] })
+    yield
     if (lod === 1 || lod === 2) for (const poly of LINE) h.both(trim, patch(poly, h.surf, 'side', { step: 0.35 }), ROOF)
+    yield
     dashShelf(h, -0.43)
     axleBeam(h, f, { diff: 0.14, arm: 0.62, top: 0.8 })
     axleBeam(h, r, { diff: 0, arm: -0.62, top: 0.8 })
+    yield
     const y = roofRack(h, { z: [-0.22, 1.5], half: 0.56, lift: 0.03, rail: 0.06, slats: 8 })
     lightBar(h, { at: [y + 0.05, -0.305], half: 0.5, height: 0.08, cells: 6, shift: 0.013, slant: 0.03 })
+    yield
     spareWheel(h, { at: [0, 1.085, 2.055], spec: { r: 0.375, w: 0.25, rim: 0.245, style: 'bolt', finish: 'graphite' } })
     if (lod < 2) trim.add(box(0.2, 0.2, 0.12, 0, 1), STYLE.black, M.t(0, 1.07, 1.93))
+    yield
     snorkel(h, { path: [[0.84, 1.03, -0.78], [0.855, 1.1, -0.74], [0.85, 1.22, -0.64], [0.79, 1.48, -0.45], [0.752, 1.68, -0.32], [0.748, 1.75, -0.29]] })
     rockRails(h, { x: 0.87, y: 0.44, z: [-0.62, 0.62] })
     skidPlate(h, { path: [[0.635, -1.93], [0.57, -1.89], [0.48, -1.7], [0.44, -1.45]], half: [0.36, 0.42], bow: 0.05, ribs: 5 })
+    yield
     mudFlaps(h, { x: 0.79, w: 0.25, y: [0.22, 0.5], tilt: -0.05, text: { lines: TORN.logo, size: 0.045, style: 'satin' } })
     for (const x of [-0.3, 0.3]) towHook(h, { x, y: 0.64, z: -1.93 })
   },

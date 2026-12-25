@@ -151,7 +151,7 @@ float axHead(int i, vec3 w, out vec3 l) {
  * sun lobe, hemispheric ambient, cheap sky reflection and headlights. Much lighter than the
  * built in standard material and consistent with it.
  */
-export const SURFACE = /* glsl */ `
+const SURFACE = /* glsl */ `
 #ifdef AX_CANOPY
 uniform sampler2D uAxCanopy; // baked tree shadows
 uniform vec4 uAxCanopyP;     // origin, 1 / extent, strength
@@ -226,7 +226,7 @@ vec3 axShade(vec3 w, vec3 n, vec3 albedo, float rough, float spec, vec2 vis, vec
  * Vertex: exposes world position and squeezes everything beyond 3/4 of the far plane into
  * the last depth sliver, so mountains never get clipped by the supplied camera.
  */
-export const VERTEX_PARS = /* glsl */ `
+const VERTEX_PARS = /* glsl */ `
 varying vec3 vAxW;
 uniform float uAxTime;
 void axFar() {

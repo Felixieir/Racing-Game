@@ -39,7 +39,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
   const memo = () => ({
     wheels: Array.from({ length: 4 }, () => ({ smoke: 0, spray: 0, dust: 0, mark: skids.track() })),
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
-    known: false, air: false, gear: 1, rpm: 900, boost: 0, pop: 0, lift: 0, land: 0, wreck: 0, idle: 0, ions: 0, sparks: 0, frame: 0
+    known: false, air: false, gear: 1, rpm: 900, boost: 0, pop: 0, lift: 0, land: 0, wreck: 0, idle: 0, ions: 0, sparks: 0, flash: 0, hx: 0, hy: 0, hz: 0, frame: 0
   })
   /** Whole number of particles for a rate, the remainder is kept in the wheel memory. */
   const due = (m, key, amount) => {
@@ -57,7 +57,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
     const speed = Math.abs(finite(s.speed))
     const long = car.motion.long
     const drift = sat(finite(s.drift))
-    const pulls = car.design.class === 'compact' // front wheel drive
+    const pulls = car.design.class === 'compact' || car.design.pulls // front wheel drive
     const lock = finite(s.brake) > 0.6 && speed > 6 ? sat((-long - 9) / 9) : 0
     const spin = speed < 16 && finite(s.gear, 1) <= 1 ? sat((long - 5) / 5) * (1 - speed / 16) : 0
     const slipRear = Math.max(sat(drift * 1.25 - 0.12) * smooth(2, 7, speed), lock * 0.55, pulls ? 0 : spin, m.land)
@@ -167,16 +167,31 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
         m.vx * 0.32 + Math.cos(a) * (2 + hit * 5), 0.5 + rand() * (0.8 + hit * 1.6), m.vz * 0.32 + Math.sin(a) * (2 + hit * 5),
         1 + rand() * 1.4, 0.6, 2.4 + rand() * 2.6, c[0], c[1], c[2], 0.2 + hit * 0.25, ground, car.sun, car.sky, 0, rand())
     }
-    if (hit > 0.3) sparks(m.x, ground + 0.08, m.z, m, 0, 0, hit * 0.8, ground)
+    if (hit > 0.3) scrape(car, m, hit * 0.8, ground)
+  }
+
+  /** Floor and sills touch the road: sparks leave behind the car on both sides. */
+  function scrape(car, m, power, ground) {
+    const yaw = finite(car.state.yaw)
+    const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)]
+    const back = car.design.length * 0.43
+    const out = car.design.width * 0.4
+    for (const sd of [-1, 1]) {
+      const [rx, rz] = [-fz * sd, fx * sd]
+      sparks(m.x - fx * back + rx * out, ground + 0.06, m.z - fz * back + rz * out, m, rx * 0.5 - fx * 0.5, rz * 0.5 - fz * 0.5, power * 0.7, ground, 0.45)
+    }
+    // one weak flash below the tail instead of one per side
+    Object.assign(m, { flash: power * 0.4, hx: m.x - fx * back, hy: ground + 0.1, hz: m.z - fz * back })
   }
 
   /** nx, nz: direction away from the obstacle. */
-  function sparks(x, y, z, m, nx, nz, power, ground) {
+  function sparks(x, y, z, m, nx, nz, power, ground, lift = 1) {
+    Object.assign(m, { flash: Math.max(m.flash, power), hx: x, hy: y + 0.1, hz: z })
     const n = Math.round((8 + power * 46) * Math.min(density, 1.2))
     for (let k = 0; k < n; k++) {
       const v = 0.5 + rand() * 0.48
       pool.emit(KIND.spark, x + (rand() - 0.5) * 0.3, y + (rand() - 0.3) * 0.35, z + (rand() - 0.5) * 0.3,
-        m.vx * v + nx * rand() * 5 + (rand() - 0.5) * (3 + power * 7), 0.6 + rand() * (2.5 + power * 4.5), m.vz * v + nz * rand() * 5 + (rand() - 0.5) * (3 + power * 7),
+        m.vx * v + nx * rand() * 5 + (rand() - 0.5) * (3 + power * 7), (0.6 + rand() * (2.5 + power * 4.5)) * lift, m.vz * v + nz * rand() * 5 + (rand() - 0.5) * (3 + power * 7),
         0.3 + rand() * rand() * 1.1, 0.014 + rand() * 0.014, 0.007, 1.9, 1.9, 1.9, 1, ground, 1, 1, 0, rand())
     }
   }
@@ -203,7 +218,9 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
       const share = Math.min(m.sparks, 1)
       m.sparks -= share * 0.85
       if (share < 0.05) continue
-      sparks(finite(p.x), y, finite(p.z), m, nx, nz, share * Math.min(1, 0.25 + moving / 30), ground)
+      const strength = share * Math.min(1, 0.25 + moving / 30)
+      if (hit.other === 'ground') scrape(car, m, strength, ground)
+      else sparks(finite(p.x), y, finite(p.z), m, nx, nz, strength, ground)
       if (power > 0.3) {
         const c = car.uniforms.uBody.value
         for (let k = 0; k < 3 + power * 9; k++) {
@@ -282,7 +299,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
       }
       if (mist > 0.02 && car.lamps > 0.2 && car.distance < 95) jets.add(JET.beam, p[0], p[1], p[2], -e[8], -e[9] - 0.025, -e[10], 13, 0.34, mist * car.lamps, 0)
     }
-    const glow = car.lamps * 0.34 + car.brake * (0.55 + 0.5 * dark)
+    const glow = car.lamps * 0.34 + car.brake * (1.5 - 0.45 * dark)
     if (glow < 0.03) return
     for (const p of car.world.tail) {
       const dx = cam.x - p[0]
@@ -290,7 +307,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
       const face = (dx * e[8] + dz * e[10]) / (Math.hypot(dx, dz) || 1)
       if (face <= 0.05) continue
       const k = glow * (0.4 + 0.6 * face) * (0.3 + 0.7 * dark)
-      glows.add(p[0], p[1], p[2], 0.26 + 0.3 * car.brake * dark, k * 1.25, k * 0.05, k * 0.03, 0.35 * dark)
+      glows.add(p[0], p[1], p[2], 0.26 + car.brake * (0.1 + 0.2 * dark), k * 1.25, k * 0.05, k * 0.03, 0.35 * dark)
     }
   }
 
@@ -365,12 +382,14 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
         if (dt > 0 && !studio) {
           m.land = Math.max(0, m.land - dt * 3.2)
           m.sparks = Math.max(0, m.sparks - dt * 1.5)
+          m.flash = Math.max(0, m.flash - dt * 6)
           if (landed) landing(car, m)
           if (car.distance < REACH) wheels(car, m, dt)
         }
         m.air = !!car.state.airborne
         if (!studio && car.distance < 140) flames(car, m, dt)
         lamps(car, state, mist)
+        if (m.flash > 0.02) glows.add(m.hx, m.hy, m.hz, 0.45 + m.flash, m.flash * 1.9, m.flash * 0.8, m.flash * 0.2)
       }
       if (dt > 0 && Array.isArray(state.collisions) && state.collisions.length) collide(state, fleet)
       if (!studio) air(frame, fleet, dt)

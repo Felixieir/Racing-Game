@@ -99,6 +99,7 @@ export default {
     lights: [
       {
         points: [[0.32, 0.742], [0.6, 0.742], [0.8, 0.746], [0.925, 0.752], [0.925, 0.892], [0.712, 0.892], [0.7, 0.845], [0.52, 0.845], [0.508, 0.8], [0.32, 0.8]].map(([x, y]) => [x, y, back(x)]),
+        far: [[0.5, 0.735], [0.925, 0.745], [0.925, 0.9], [0.5, 0.86]].map(([x, y]) => [x, y, back(x)]),
         dir: [-0.22, 0, -1],
         round: 0.005,
         depth: 0.04,
@@ -114,7 +115,7 @@ export default {
       }
     ],
     vents: [
-      { center: true, poly: [[0, 0.742], [0.312, 0.742], [0.312, 0.8], [0, 0.8]], depth: 0.012, fill: 'gloss', round: 0.004, elements: [{ type: 'tail', line: [[0, 0.758, 2.46], [0.3, 0.758, 2.455]], size: 0.0045, depth: 0.007, lods: 1 }] },
+      { center: true, lods: 1, poly: [[0, 0.742], [0.312, 0.742], [0.312, 0.8], [0, 0.8]], depth: 0.012, fill: 'gloss', round: 0.004, elements: [{ type: 'tail', line: [[0, 0.758, 2.46], [0.3, 0.758, 2.455]], size: 0.0045, depth: 0.007, lods: 1 }] },
       { center: true, poly: [[0, 0.29], [0.7, 0.29], [0.79, 0.37], [0.71, 0.475], [0.36, 0.475], [0.3, 0.42], [0, 0.42]], depth: 0.05, fill: 'honey', round: 0.012 },
       { poly: [[0.8, 0.545], [0.885, 0.555], [0.885, 0.578], [0.8, 0.57]], depth: 0.006, fill: { color: [0.3, 0.004, 0.006], rough: 0.3, metal: 0.2, pattern: 11 }, round: 0.004, minor: true }
     ],
@@ -146,7 +147,7 @@ export default {
   splitter: { out: 0.045, thick: 0.018, y: 0.124, style: 'rubber' },
   blade: { out: 0.02, thick: 0.028, y: 0.138, style: 'rubber' },
   // louvres over the rear window
-  extra: ({ trim, both, lod, cabin, skinOf, grid, tube, STYLE, lerp }) => {
+  *extra({ trim, both, lod, cabin, skinOf, grid, tube, STYLE, lerp }) {
     if (lod > 1) return
     const n = lod ? 4 : 8
     const skin = skinOf(cabin, -0.6, 0.6, 1.1, 1.75)
@@ -158,6 +159,7 @@ export default {
     }
     const half = t => lerp(0.535, 0.455, t)
     for (let i = 0; i < 5; i++) {
+      yield
       const y = lerp(1.066, 1.236, i / 4)
       const w = half((y - 1.03) / 0.24)
       const line = Array.from({ length: n + 1 }, (_, k) => { const x = lerp(-w, w, k / n); return [x, depth(x, y)] })

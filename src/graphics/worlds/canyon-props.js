@@ -63,7 +63,7 @@ export const FACES = {
     words(r, x + 184, y + 58, w - 204, 26, [['FUEL FOOD', W, { weight: 0.48 }]])
     words(r, x + 184, y + 98, w - 204, 26, [['800 M', W, { weight: 0.48 }]])
   }],
-  route: [96, 112, (r, x, y, w, h) => {
+  route: [96, 112, (r, x, y) => {
     r.poly([[x + 8, y + 14], [x + 30, y + 20], [x + 48, y + 8], [x + 66, y + 20], [x + 88, y + 14], [x + 90, y + 58], [x + 76, y + 90], [x + 48, y + 108], [x + 20, y + 90], [x + 6, y + 58]], INK)
     r.poly([[x + 13, y + 20], [x + 31, y + 26], [x + 48, y + 15], [x + 65, y + 26], [x + 83, y + 20], [x + 85, y + 57], [x + 72, y + 86], [x + 48, y + 102], [x + 24, y + 86], [x + 11, y + 57]], W)
     r.text('DESERT', x + 48, y + 42, 13, INK, { weight: 0.5, align: 0.5, tracking: 1 })
@@ -356,7 +356,7 @@ export function trussBridge(kit, m, left, right) {
 }
 
 /** Old pick-up truck, nose towards +x. */
-export function pickup(kit, m, color) {
+function pickup(kit, m, color) {
   const paint = { color, rough: 0.6, metal: 0.15 }
   kit.add(extrude([[-2.6, 0.55], [2.45, 0.55], [2.6, 0.8], [2.55, 1.12], [1.2, 1.22], [0.75, 1.86], [-0.5, 1.88], [-0.62, 1.2], [-2.6, 1.16]], 1.75, 0.05), paint, m)
   kit.add(extrude([[0.98, 1.24], [0.68, 1.76], [-0.4, 1.78], [-0.46, 1.24]], 1.82), { color: [0.02, 0.025, 0.03], rough: 0.08, metal: 0.3 }, m)
@@ -439,14 +439,4 @@ export function station(kit, m, signs) {
   for (const x of [15.4, 17.4]) add(block(0.3, 0.6, 0.9), CONCRETE, x, 0.3, -8.6)
   pickup(kit, M.mul(m, M.t(3.2, 0.08, 0.8), M.ry(0.25)), [0.1, 0.27, 0.27])
   pickup(kit, M.mul(m, M.t(17.2, 0, 3.4), M.ry(2.2)), [0.3, 0.12, 0.06])
-}
-
-/** Slender lattice mast with a blinking light. */
-export function radioMast(kit, m, height = 46) {
-  const r = 0.55
-  const foot = [0, 1, 2].map(i => [Math.cos((i / 3) * TAU) * r, Math.sin((i / 3) * TAU) * r])
-  for (const [x, z] of foot) kit.add(pipe([x, -0.5, z], [x, height, z], 0.07, 4), { color: [0.5, 0.12, 0.08], rough: 0.6, metal: 0.3 }, m)
-  for (let y = 0; y < height - 1; y += 2.4) for (let i = 0; i < 3; i++) kit.add(pipe([foot[i][0], y, foot[i][1]], [foot[(i + 1) % 3][0], y + 2.4, foot[(i + 1) % 3][1]], 0.035, 3), { color: Math.floor(y / 9.6) % 2 ? [0.5, 0.12, 0.08] : [0.6, 0.58, 0.55], rough: 0.6, metal: 0.3 }, m)
-  for (let i = 0; i < 3; i++) kit.add(pipe([foot[i][0], height * 0.92, foot[i][1]], [foot[i][0] * 38, 0, foot[i][1] * 38], 0.02, 3), WIRE, m)
-  kit.add(box(0.5, 0.5, 0.5, 0.1), { color: [1, 0.05, 0.02], surf: SURF.lamp, glow: GLOW.blink, alpha: 1 }, M.mul(m, M.t(0, height + 0.3, 0)))
 }

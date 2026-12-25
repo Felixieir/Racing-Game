@@ -15,6 +15,7 @@ import { billboard, FACES, fence, pumpJack, station, stationLamps, telegraph, tr
 import { createRock, createSolids, createStone, fragment, outline, RIMS, settle, SPOTS, spotSetup } from './canyon-rock.js'
 import { createKit, GLOW } from './kit.js'
 import { createLand, meshLand } from './land.js'
+import { createSpectators, planSpectators } from './spectators.js'
 import { createProps } from './props.js'
 import { boulder, createRocks } from './rocks.js'
 import { signSheet } from './signs.js'
@@ -201,6 +202,8 @@ export const canyon = {
       barrier: (s, side) => (path.bend(s, 40) * side > 0.0052 ? 'rail' : 'none')
     })
     lap('verge')
+    const watch = planSpectators(path, flatLand, { free: (x, z, r) => foot(x, z) < 0.05 && site.pads.every(a => Math.hypot(x - a.x, z - a.z) > a.r + r) })
+    createSpectators(ctx, watch, { land: flatLand, kit, lighting })
     const movers = furnish({ ctx, path, site, yard, kit, props, signs, floor, foot, faces, dark, lighting })
     for (const mesh of kit.finish()) {
       const c = new ctx.THREE.Mesh(mesh.geometry, shadows.material)
@@ -217,6 +220,7 @@ export const canyon = {
     lap('stones')
     const avoid = [...site.pads.map(a => ({ ...a, r: a.r + 3 })), ...site.boards.map(b => ({ ...b, r: 4 })), ...site.jacks]
     if (site.pump) avoid.push({ ...site.pump, r: 7 })
+    avoid.push(...watch.spots)
     const plants = plantDesert(ctx, { path, land, floor, light, open, shadows, avoid, timing })
     const roll = createTumbleweeds(ctx, { path, floor, light, open, count: quality.tier.grass > 0 ? 7 : 4 })
     createDust(ctx, { path, floor, color: stone.mean[0], calm: lighting.wet > 0.3 })
@@ -279,8 +283,9 @@ function furnish({ ctx, path, site, yard, kit, props, signs, floor, foot, faces,
   props.ends()
   let k = 0
   for (let s = path.line - (closed ? 64 : 20); s < path.line + 96; s += 8.5) {
-    if (Math.abs(s - path.line) < 6 || Math.abs(path.bend(site.wrap(s), 30)) > 0.003) continue
-    for (const side of [-1, 1]) if (free(...spot(s, side, 2.6))) props.board(props.frame(s, side * (half + 2.5), side * -0.18), SPONSORS[k++ % SPONSORS.length], 6.4, 1.1)
+    // the crowd stands beside the grid
+    if ((s > path.line - 42 && s < path.line + 23) || Math.abs(path.bend(site.wrap(s), 30)) > 0.003) continue
+    for (const side of [-1, 1]) if (free(...spot(s, side, 4.1))) props.board(props.frame(s, side * (half + 4.1), side * -0.18), SPONSORS[k++ % SPONSORS.length], 6.4, 1.1)
   }
   props.chevrons()
   props.obstacles('concrete')

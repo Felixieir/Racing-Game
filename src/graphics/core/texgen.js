@@ -58,7 +58,7 @@ export function normalize(f, lo = 0, hi = 1) {
   for (let i = 0; i < f.length; i++) f[i] = lo + (f[i] - a) * k
   return f
 }
-export function field(size, fn) {
+function field(size, fn) {
   const out = new Float32Array(size * size)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[y * size + x] = fn(x / size, y / size, y * size + x)
   return out
@@ -129,7 +129,7 @@ export function eachWorley(size, px, py, seed, fn, warpX = null, warpY = null, a
     }
   }
 }
-export function tileWorley(size, period, seed, fn) {
+function tileWorley(size, period, seed, fn) {
   const out = new Float32Array(size * size)
   eachWorley(size, period, period, seed, (i, a, b, c) => (out[i] = fn(a, b, c)))
   return out

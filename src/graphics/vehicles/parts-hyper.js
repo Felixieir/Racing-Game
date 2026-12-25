@@ -1,6 +1,6 @@
 // Bolt on parts of the hyper cars: flying blades, venturi tunnels, wings on pylons, fins and
 // panels that stand free of the body. Pure geometry in vehicle space, see parts.js.
-import { curve, lerp, smooth, TAU } from '../core/math.js'
+import { curve, lerp, TAU } from '../core/math.js'
 import { append, extrude, Geo, grid, M, transform, V } from '../core/geo.js'
 import { roundPoly } from './features.js'
 import { ribbon } from './designs/brands-sport.js'
@@ -81,7 +81,7 @@ const foil = (n, thick, camber) => Array.from({ length: n * 2 + 1 }, (_, i) => {
  * Wing whose plan, front view and twist follow curves over the share a = 0..1 of the half span.
  * chord, lift (height offset), sweep (offset along z) and angle: number or function of a.
  */
-export function aerofoil({ span, chord, y, z, angle = 0.1, lift = 0, sweep = 0, thick = 0.11, camber = 0.05, seg = 20, n = 9 }) {
+function aerofoil({ span, chord, y, z, angle = 0.1, lift = 0, sweep = 0, thick = 0.11, camber = 0.05, seg = 20, n = 9 }) {
   const f = q => (typeof q === 'function' ? q : () => q)
   const [ch, li, sw, an] = [chord, lift, sweep, angle].map(f)
   const prof = foil(n, thick, camber)
@@ -130,19 +130,31 @@ export function pylonWing(h, { style = null, flap, pylons, plate, ...o }) {
     if (plate) flat(roundPoly(plate.shape, plate.round ?? 0.03, per(lod, 4, 1)), s * (o.span / 2 + (plate.thick ?? 0.01) / 2 - 0.001), plate.thick ?? 0.01, plate.style === undefined ? style || STYLE.carbon : plate.style, 0.0025)
   }
 }
-export { ribbon, track, upright, per, smooth }
+export { upright, per }
 
-/** Smooth projection onto a surface: { p, n } next to the guide point. */
-export function onto(surf, guide, radius = 0.09) {
+/** Offsets of the vertices that `onto` can reach from any of these points. */
+function around(surf, points, radius = 0.09) {
+  const lo = [0, 1, 2].map(a => Math.min(...points.map(p => p[a])) - radius * 4.6)
+  const hi = [0, 1, 2].map(a => Math.max(...points.map(p => p[a])) + radius * 4.6)
+  const out = []
+  for (let k = 0; k < surf.nv * 3; k += 3) {
+    const [x, y, z] = [surf.pos[k], surf.pos[k + 1], surf.pos[k + 2]]
+    if (z > lo[2] && z < hi[2] && x > lo[0] && x < hi[0] && y > lo[1] && y < hi[1]) out.push(k)
+  }
+  return out
+}
+/** Smooth projection onto the vertices `near` of a surface: { p, n } next to the guide point. */
+function onto(surf, near, guide, radius = 0.09) {
   let p = guide
   let n = [0, 1, 0]
   for (let round = 0; round < 3; round++) {
     let [sum, dist] = [0, 0]
     const dir = [0, 0, 0]
     const reach = radius * (round ? 1 : 2.5)
-    for (let i = 0; i < surf.nv; i++) {
-      const k = i * 3
-      const [x, y, z] = [p[0] - surf.pos[k], p[1] - surf.pos[k + 1], p[2] - surf.pos[k + 2]]
+    for (const k of near) {
+      const x = p[0] - surf.pos[k]
+      const y = p[1] - surf.pos[k + 1]
+      const z = p[2] - surf.pos[k + 2]
       const d = x * x + y * y + z * z
       if (d > reach * reach) continue
       const w = (1 / (d + 1.5e-4)) ** 2
@@ -186,7 +198,8 @@ export function inlay(h, { line, width = 0.016, core = 0.007, type = 'drl', surf
   const m = per(lod, steps, Math.max(6, steps >> 1), Math.max(3, steps >> 3))
   const path = sharp ? line.flatMap((q, i) => (i ? split(line[i - 1], q) : [q])) : Array.from({ length: m + 1 }, (_, i) => track(line)(i / m))
   const n = path.length - 1
-  const hits = path.map(q => onto(surf, q))
+  const near = around(surf, path)
+  const hits = path.map(q => onto(surf, near, q))
   const loop = V.len(V.sub(path[0], path[n])) < 1e-4
   const rows = hits.map(({ p, n: up }, i) => {
     const [a, b] = [hits[i - 1] || (loop && hits[n - 1]), hits[i + 1] || (loop && hits[1])]
@@ -231,7 +244,7 @@ export const facets = (planes, axis) => (x, y, z) => {
 }
 
 /** Flat four sided face from corner points in order around it; both sides of the car if `both`. */
-export const face = (a, b, c, d, n = 1) => grid(n, n, (u, v) => V.mix(V.mix(a, b, u), V.mix(d, c, u), v))
+const face = (a, b, c, d, n = 1) => grid(n, n, (u, v) => V.mix(V.mix(a, b, u), V.mix(d, c, u), v))
 /**
  * Faceted roof intake that tapers into a fin. z: [mouth, tail], width: [bottom, top] of the mouth,
  * height above the roof, y(z): roof line, end: [half width, y] at the tail, rake: overhang of the lip.

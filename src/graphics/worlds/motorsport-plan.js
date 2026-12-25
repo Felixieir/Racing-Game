@@ -4,12 +4,12 @@
 import { extend, runOut } from '../track/path.js'
 import { clamp, lerp, mod, smooth } from '../core/math.js'
 
-export const STEP = 4 // metres between the stations of the plan
-export const LEAD = 64 // staging area in front of a drag strip
-export const TAIL = 330 // braking zone behind it
+const STEP = 4 // metres between the stations of the plan
+const LEAD = 64 // staging area in front of a drag strip
+const TAIL = 330 // braking zone behind it
 
 /** 'circuit' closed course, 'strip' short straight one for drag races, 'sprint' any other. */
-export function courseKind(path) {
+function courseKind(path) {
   if (path.closed) return 'circuit'
   if (path.length > 1700 || path.ramps.length) return 'sprint'
   let bend = 0

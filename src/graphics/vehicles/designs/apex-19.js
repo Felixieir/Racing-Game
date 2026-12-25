@@ -1,9 +1,7 @@
 import { patch } from '../parts.js'
-import { canard, cast, lattice, VIEW } from '../parts-super.js'
-import { RIM_STYLES } from '../wheels.js'
+import { canard, cast, lattice } from '../parts-super.js'
 import { AERA } from './brands-super.js'
 
-const own = (name, other) => (RIM_STYLES.includes(name) ? name : other)
 const WHITE = { color: [0.76, 0.76, 0.74], rough: 0.3, metal: 0 }
 const RED = { color: [0.62, 0.02, 0.015], rough: 0.45, metal: 0 }
 /** Slanted band of the livery: o above the edge of the black wedge, w wide. */
@@ -186,12 +184,12 @@ export default {
   ],
   brakes: { caliper: [0.72, 0.42, 0.01] },
   rims: [
-    { style: own('fork', 'split5'), finish: 'white', centerLock: true, slick: true },
+    { style: 'fork', finish: 'white', centerLock: true, slick: true },
     { style: 'forged', finish: 'gold', centerLock: true, slick: true },
     { style: 'twin10', finish: 'black', centerLock: true, lockColor: [0.72, 0.42, 0.01], slick: true }
   ],
   interior: { floor: 0.17, seatZ: 0.3, dashZ: -0.34, zRear: 1.02, cage: [0.66, 0.66, 0.64], single: true, accent: [0.5, 0.03, 0.02], accentLight: [0.72, 0.42, 0.01] },
-  extra: h => {
+  *extra(h) {
     const { trim, both, lod, M, V, STYLE, LAMP, extrude, tube, lathe, snap, surf, cabin } = h
     if (lod > 1) return
     // yellow running lights: a long line under the lamps and a short one above
@@ -200,6 +198,7 @@ export default {
     for (const line of [[[0.465, 0.535, -2.085], [0.6, 0.549, -2.01], [0.735, 0.573, -1.92], [0.81, 0.602, -1.83], [0.842, 0.645, -1.72], [0.853, 0.69, -1.6]], [[0.6, 0.62, -1.9], [0.7, 0.668, -1.78], [0.8, 0.712, -1.6]]]) {
       both(trim, tube(line.map(p => { const q = lamp(p); return V.mad(q.p, q.n, -0.012) }), 0.0062, lod ? 4 : 6), glow)
     }
+    yield
     // dive planes and fences of the splitter
     both(trim, canard(surf, { from: [-1.99, 0.235], to: [-1.72, 0.3], out: 0.06 }, lod), STYLE.carbon)
     both(trim, canard(surf, { from: [-1.95, 0.37], to: [-1.74, 0.43], out: 0.05 }, lod), STYLE.carbon)
@@ -207,9 +206,11 @@ export default {
     both(trim, extrude([[-1.98, 0.08], [-1.74, 0.08], [-1.74, 0.19], [-1.8, 0.2]], 0.008), STYLE.carbon, M.mul(M.t(0.955, 0, 0), upright))
     both(trim, extrude([[1.85, 0.12], [2.26, 0.17], [2.28, 0.42], [2.1, 0.43], [1.85, 0.27]], 0.01), STYLE.carbon, M.mul(M.t(0.805, 0, 0), upright))
     both(trim, tube([[0.36, 0.27, -2.18], [0.36, 0.09, -2.3]], 0.005, 5), STYLE.steel)
+    yield
     // window net of the driver
     const net = [[-0.02, 0.86], [0.62, 0.88], [0.6, 1.02], [0.44, 1.1], [0.22, 1.09]]
     trim.add(lattice(cabin, 'side', net, { cell: 0.075, size: 0.017, sink: 0.03, fold: 2, turn: 0.1 }, 1), RED, M.s(-1, 1, 1))
+    yield
     if (lod) {
       // the stripe is too slim for a clean cut into the coarser body
       for (const [a, b] of [[-0.72, 0.67], [1.75, 2.03]]) both(trim, patch(flow(0.02, 0.028, a, b), surf, 'side', { lift: 0.012, step: 0.25 }), WHITE)

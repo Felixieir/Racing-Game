@@ -17,7 +17,7 @@ const BLUE = [0.012, 0.085, 0.4]
 const WHITE = [0.68, 0.68, 0.66]
 
 /** Square wave with a softened edge, fades to its mean when it gets too fine. */
-export const WAVE = /* glsl */ `
+const WAVE = /* glsl */ `
 float msWave(float x, float fw) {
   float t = abs(fract(x) - 0.5) * 2.0;
   return mix(clamp((t - 0.5) / max(fw * 2.0, 1e-3) + 0.5, 0.0, 1.0), 0.5, smoothstep(0.35, 1.0, fw));
@@ -271,7 +271,7 @@ const POST = { color: [0.3, 0.31, 0.33], rough: 0.6, metal: 0.6, surf: SURF.meta
 const WALL = { color: [0.44, 0.44, 0.43], rough: 0.82, surf: SURF.concrete }
 
 /** Contiguous stretches of the course with the same answer of test(s). */
-export function runs(path, step, test) {
+function runs(path, step, test) {
   const list = []
   const n = Math.round(path.length / step)
   let start = 0

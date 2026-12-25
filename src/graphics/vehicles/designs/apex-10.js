@@ -12,7 +12,8 @@ const slash = (z0, y0, z1, y1, w) => {
 // square flares over slick tyres, claw marks as livery and as bonnet louvres.
 export default {
   name: 'LYNX CS',
-  class: 'touring',
+  class: 'race',
+  pulls: true,
   lean: true,
   loose: [1.3, 1.55, 1.4, 1],
   length: 4.24,

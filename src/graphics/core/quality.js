@@ -2,7 +2,7 @@
 // governor only scales work done inside the graphics module (see PROGRESS.md for hints).
 import { clamp } from './math.js'
 
-export const TIERS = {
+const TIERS = {
   low: { cells: 8, shadowSize: 1024, shadowTaps: 1, shadowNear: false, shadowRange: 34, headlights: 1, env: 256, trees: 0.45, grass: 0, particles: 420, lod: 0.55, heroLod: 1, aniso: 2, water: 0 },
   medium: { cells: 10, shadowSize: 1536, shadowTaps: 1, shadowNear: true, shadowRange: 46, headlights: 2, env: 512, trees: 0.7, grass: 0.45, particles: 800, lod: 0.8, heroLod: 0, aniso: 4, water: 1 },
   high: { cells: 12, shadowSize: 2048, shadowTaps: 2, shadowNear: true, shadowRange: 58, headlights: 3, env: 1024, trees: 1, grass: 1, particles: 1400, lod: 1, heroLod: 0, aniso: 8, water: 1 },
@@ -16,7 +16,7 @@ export function setGraphicsQuality(level) {
 }
 export const getGraphicsQuality = () => requested
 
-export function detectTier() {
+function detectTier() {
   const nav = globalThis.navigator
   if (!nav) return 'high'
   const touch = (nav.maxTouchPoints || 0) > 1

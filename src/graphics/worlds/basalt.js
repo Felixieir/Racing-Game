@@ -1,7 +1,7 @@
 // Columnar basalt: tablelands whose rims break off in clusters of columns. Outlines come from
 // a distance field, so every course gets its own cliffs. All meshes use the ground material of
 // the world, COLUMNS draws the single columns into it.
-import { clamp, hash3, lerp, sat, smooth } from '../core/math.js'
+import { clamp, hash3, lerp, sat } from '../core/math.js'
 
 // Directed segments per cell, inside on the left. Corners: 1 near left, 2 near right, 4 far
 // right, 8 far left; edges: 0 near, 1 right, 2 far, 3 left.
@@ -55,7 +55,7 @@ export function contours(fn, { x0, z0, x1, z1 }, step) {
 }
 
 /** Even spacing along a closed line, gap(x, z) is the wanted distance of the points. */
-export function resample(line, gap, seed = 0) {
+function resample(line, gap, seed = 0) {
   const n = line.length
   const soft = line.map((p, i) => {
     const a = line[(i + n - 1) % n]

@@ -11,7 +11,7 @@ const ROOMS = 256
  * character of the room (light colour, curtains). The smaller levels keep the contrast of the
  * first one, so distant towers still sparkle instead of turning into grey boxes.
  */
-export const roomLights = () =>
+const roomLights = () =>
   cached('rooms', () => {
     const n = ROOMS
     const data = new Uint8Array(n * n * 4)
@@ -730,7 +730,7 @@ export function facadeMaterial(ctx) {
 }
 
 // --- strip of the street walls -----------------------------------------------------------------
-export const STRIP = { rows: 32, bend: 14 }
+const STRIP = { rows: 32, bend: 14 }
 /** Same light colours as lampTint in the window shader. */
 const tintOf = k => (k < 0.5 ? [lerp(0.6, 1, k * 2), lerp(0.8, 0.86, k * 2), lerp(1.06, 0.66, k * 2)] : [lerp(1, 1.05, k * 2 - 1), lerp(0.86, 0.56, k * 2 - 1), lerp(0.66, 0.2, k * 2 - 1)])
 const rowOf = y => (Math.max(y, 0) / (Math.max(y, 0) + STRIP.bend)) * STRIP.rows

@@ -151,6 +151,7 @@ export function createCrowd(ctx, people, { lit = false, wet = 0 } = {}) {
   const picture = ctx.texture(pic.flipped(), pic.width, pic.height, { clamp: true })
   const material = ctx.own(
     shaderMaterial(ctx, {
+      head: true,
       uniforms: { uCrowd: { value: picture } },
       defines: wet > 0.3 ? { WET: 1 } : {},
       vertex: /* glsl */ `
@@ -209,7 +210,14 @@ void main() {
   if (a < 0.3) discard;
   t.rgb /= max(t.a, 0.2);
   vec3 c = mix(mix(vCloth, vShirt, clamp(t.g, 0.0, 1.0)), vSkin, clamp(t.b, 0.0, 1.0));
-  c *= (0.16 + 1.0 * t.r) * (0.5 + 0.5 * smoothstep(0.0, 0.7, vUv.y)) * vLight;
+  vec3 light = vLight;
+  #ifdef AX_HEAD
+    for (int i = 0; i < AX_HEAD; i++) {
+      vec3 l;
+      light += axHead(i, vAxW, l) * vec3(1.0, 0.95, 0.86) * 0.26;
+    }
+  #endif
+  c *= (0.16 + 1.0 * t.r) * (0.5 + 0.5 * smoothstep(0.0, 0.7, vUv.y)) * light;
   if (vFlash > 0.5) {
     vec2 q = vec2(fract(vUv.x * ${POSES}.0) - 0.5, (vUv.y - 0.72) * 1.5);
     c += vec3(5.0, 5.2, 5.6) * exp(-dot(q, q) * 26.0) / uAxGrade.x;

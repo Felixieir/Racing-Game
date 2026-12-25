@@ -51,7 +51,7 @@ const FACES = {
     r.rect(x, y, w, h, WHITE)
     for (let i = -1; i < 5; i++) r.poly([[Math.max(x, x + i * 56 + 32), y + h], [Math.max(x, x + i * 56 + 60), y + h], [Math.min(x + w, x + i * 56 + 92), y], [Math.min(x + w, x + i * 56 + 64), y]], RED)
   }],
-  checker: [256, 64, (r, x, y, w, h) => {
+  checker: [256, 64, (r, x, y) => {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 16; i++) r.rect(x + i * 16, y + j * 16, 16, 16, (i + j) % 2 ? INK : WHITE)
   }],
   // sponsors
@@ -114,6 +114,16 @@ const FACES = {
     r.disc(x + 48, y + 48, 35, WHITE)
     r.rect(x + 22, y + 44, 22, 14, RED, 5)
     r.rect(x + 52, y + 44, 22, 14, INK, 5)
+  }],
+  escape: [128, 64, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, [8, 122, 62])
+    r.disc(x + 43, y + 13, 5.5, WHITE)
+    r.line([[x + 41, y + 23], [x + 36, y + 37]], 8, WHITE)
+    r.line([[x + 38, y + 38], [x + 47, y + 44], [x + 43, y + 57]], 5, WHITE)
+    r.line([[x + 36, y + 38], [x + 29, y + 46], [x + 17, y + 47]], 5, WHITE)
+    r.line([[x + 43, y + 23], [x + 52, y + 29], [x + 60, y + 24]], 4, WHITE)
+    r.line([[x + 40, y + 23], [x + 29, y + 25], [x + 25, y + 33]], 4, WHITE)
+    r.poly([[x + 74, y + 27], [x + 96, y + 27], [x + 96, y + 15], [x + 118, y + 32], [x + 96, y + 49], [x + 96, y + 37], [x + 74, y + 37]], WHITE)
   }],
   tunnel: [128, 128, (r, x, y) => {
     r.rect(x + 2, y + 2, 124, 124, WHITE, 10)
@@ -226,4 +236,4 @@ export function signSheet(names, extra = {}, size = 1024) {
   sheets.set(key, sheet)
   return sheet
 }
-export { INK, WHITE, RED, BLUE, GREEN, AMBER }
+export { INK, WHITE, BLUE, AMBER }

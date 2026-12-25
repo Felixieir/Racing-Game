@@ -127,7 +127,7 @@ export function contour(surf, y, end, keep, n = 16) {
  * opening, rim(z): height of its edge, heads / plenum: styles.
  */
 export function engineBay(h, { z: [z0, z1], y = 0.56, half, rim, heads, plenum }) {
-  const { trim, both, box, tube, grid, M, STYLE, lod } = h
+  const { trim, box, tube, grid, M, STYLE, lod } = h
   if (lod > 1) return
   const n = lod ? 6 : 12
   trim.add(grid(n, 4, (u, v) => {

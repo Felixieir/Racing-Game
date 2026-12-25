@@ -4,9 +4,10 @@ import { box, extrude, Geo, lathe, M } from '../core/geo.js'
 import { clamp, lerp, smooth } from '../core/math.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 import { block, GLOW, SURF } from './kit.js'
+import { face } from './props.js'
 import { sweep } from './verge.js'
 
-export const TUNNEL = { wall: 1.3, spring: 3.4, crown: 8.4, period: 12, lampHeight: 7.35, lampLateral: 3.6 }
+const TUNNEL = { wall: 1.3, spring: 3.4, crown: 8.4, period: 12, lampHeight: 7.35, lampLateral: 3.6 }
 
 /** Picks a straight enough section for a tunnel, away from start and the given stations. */
 export function findTunnel(path, { avoid = [], shapes = [[150, 130], [120, 120], [150, 95], [120, 92], [95, 85]] } = {}) {
@@ -212,9 +213,11 @@ void main() {
       kit.add(lamp, { color: [0.2, 0.2, 0.2], rough: 0.5, metal: 0.5 }, o, dark)
       kit.add(glass, { color: [1, 0.93, 0.8], surf: SURF.lamp, glow: GLOW.lamps }, M.mul(o, M.t(0, -0.06, 0)), dark)
     }
-    // green escape markers and red reflectors
+    // escape route signs and red reflectors
     for (let s = t.start + 24; s < t.end - 8; s += 24) {
-      kit.add(box(0.05, 0.26, 0.6), { color: [0.05, 0.75, 0.3], surf: SURF.lamp, glow: GLOW.lamps, alpha: 0.12 }, place(s, sg * (half + TUNNEL.wall - 0.04), 2.75), dark)
+      const o = place(s, sg * (half + TUNNEL.wall - 0.04), 2.5)
+      if (kit.signUv?.has('escape')) kit.add(face(0.96, 0.48, kit.signUv.uv('escape')), { color: [1, 1, 1], surf: SURF.sign, glow: GLOW.always, alpha: 0.4 }, M.mul(o, M.t(-sg * 0.05, 0, 0), M.ry((-sg * Math.PI) / 2)), dark)
+      kit.add(box(0.07, 0.54, 1.02), { color: [0.3, 0.31, 0.32], rough: 0.5, metal: 0.5 }, o, dark)
       kit.add(box(0.05, 0.12, 0.12), { color: [0.8, 0.1, 0.05], rough: 0.2, metal: 0.8 }, place(s - 12, sg * (half + 0.29), 0.1), dark)
     }
   }
