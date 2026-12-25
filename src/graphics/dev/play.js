@@ -57,6 +57,14 @@ function pose() {
   const s0 = num('s', 30)
   state.cars = [car('player', q.get('car') || 'apex-01', s0, num('lateral', 1.5), '#' + (q.get('color') || 'e52535'))]
   for (let i = 0; i < num('cars', 0); i++) state.cars.push(car('ai' + (i + 1), 'apex-' + String(((i * 5 + 1) % 25) + 1).padStart(2, '0'), s0 + 12 + i * 9, i % 2 ? 3.2 : -2.6, colors[i % 4]))
+  // field: the starting grid of the game, front row at -5 m on circuits and at 24 m on sprints
+  if (q.has('field')) {
+    const line = +q.get('field') || (track.closed ? -5 : 24)
+    ;[[line - 7, 2], [line, -2], [line, 2], [line - 7, -2], [line - 14, 2]].forEach(([s, x], i) => {
+      const id = i ? 'ai' + i : 'player'
+      state.cars[i] = { ...car(id, i ? 'apex-' + String(i * 5 + 1).padStart(2, '0') : q.get('car') || 'apex-01', track.closed ? s + track.length : s, x, i ? colors[i - 1] : '#' + (q.get('color') || 'e52535')), speed: 0 }
+    })
+  }
   hero = state.cars[0]
   if (menu) Object.assign(hero, { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, speed: 0, rpm: 900 })
   camera.fov = num('fov', 60)

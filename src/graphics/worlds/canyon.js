@@ -20,11 +20,12 @@ import { boulder, createRocks } from './rocks.js'
 import { signSheet } from './signs.js'
 import { createVerge } from './verge.js'
 
-const FROM_SHEET = ['apex', 'start', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'serpentine', 'rocks', 'limit80', 'noPassing', 'km1', 'km2', 'km3', 'km4']
+const FROM_SHEET = ['apex', 'start', 'go', 'finish', 'stripes', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'serpentine', 'rocks', 'limit80', 'noPassing', 'km1', 'km2', 'km3', 'km4']
 const SPONSORS = ['volta', 'krato', 'helio', 'apex', 'meridian', 'nordlys', 'arcus']
 
 export const canyon = {
   id: 'canyon',
+  apron: [56, 200],
   lighting: {
     base: { altitude: 1400, groundAlbedo: [0.4, 0.2, 0.115], roadAlbedo: [0.16, 0.148, 0.136], cloudCover: 0.26, cirrus: 0.4 },
     clear: { sunElevation: 42, sunAzimuth: SUN_CLEAR, exposure: 1.45, fill: 2.7, fillTint: [1.05, 1, 0.97], fogDensity: 0.00017, fogFalloff: 0.0032 },
@@ -274,10 +275,11 @@ function furnish({ ctx, path, site, yard, kit, props, signs, floor, foot, faces,
   }
 
   // start: gantry and boards of the sponsors along the straight
-  props.gantry(closed ? 0 : 6)
+  props.gantry(path.line, { sub: closed ? 'start' : 'go' })
+  props.ends()
   let k = 0
-  for (let s = closed ? -64 : 14; s < 96; s += 8.5) {
-    if (Math.abs(s) < 6 || Math.abs(path.bend(site.wrap(s), 30)) > 0.003) continue
+  for (let s = path.line - (closed ? 64 : 20); s < path.line + 96; s += 8.5) {
+    if (Math.abs(s - path.line) < 6 || Math.abs(path.bend(site.wrap(s), 30)) > 0.003) continue
     for (const side of [-1, 1]) if (free(...spot(s, side, 2.6))) props.board(props.frame(s, side * (half + 2.5), side * -0.18), SPONSORS[k++ % SPONSORS.length], 6.4, 1.1)
   }
   props.chevrons()

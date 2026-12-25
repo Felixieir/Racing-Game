@@ -1,7 +1,7 @@
 // Reads a course like a circuit designer: where are the straights, bends and braking zones,
 // how much run-off fits beside the road, where do barriers stand and which part of the
 // venue gets which character. Works for any contract track.
-import { createPath } from '../track/path.js'
+import { extend, runOut } from '../track/path.js'
 import { clamp, lerp, mod, smooth } from '../core/math.js'
 
 export const STEP = 4 // metres between the stations of the plan
@@ -15,30 +15,6 @@ export function courseKind(path) {
   let bend = 0
   for (let s = 0; s < path.length; s += 10) bend = Math.max(bend, Math.abs(path.bend(s, 40)))
   return bend < 1 / 900 && path.box.y1 - path.box.y0 < path.length * 0.03 ? 'strip' : 'sprint'
-}
-
-/** Straight continuation of a path, positions keep counting beyond its last sample. */
-export function extend(path, lead, tail) {
-  const a = path.at(0, {})
-  const b = path.at(path.length, {})
-  const points = []
-  for (let d = lead; d > 0; d -= 8) points.push({ x: a.x - a.fx * d, y: a.y, z: a.z - a.fz * d, s: lead - d, yaw: a.yaw })
-  for (let i = 0; i < path.count; i++) points.push({ x: path.x[i], y: path.y[i], z: path.z[i], s: lead + path.s[i], yaw: path.yaw[i] })
-  for (let d = 8; d <= tail; d += 8) points.push({ x: b.x + b.fx * d, y: b.y, z: b.z + b.fz * d, s: lead + path.length + d, yaw: b.yaw })
-  const shift = o => ({ ...o, start: o.start + lead, end: o.end + lead })
-  return createPath({ closed: false, length: points[points.length - 1].s, width: path.width, points, ramps: path.ramps.map(shift), obstacles: path.obstacles })
-}
-
-/** How far an open course can run on straight without meeting itself again. */
-function runOut(path, most) {
-  const b = path.at(path.length, {})
-  const pr = {}
-  let d = 16
-  for (; d < most; d += 8) {
-    path.project(b.x + b.fx * d, b.z + b.fz * d, pr)
-    if (pr.distance < Math.min(d - 1, path.half * 2 + 34)) break
-  }
-  return Math.max(24, d - 16)
 }
 
 const plans = new WeakMap()

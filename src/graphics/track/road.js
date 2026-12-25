@@ -120,7 +120,8 @@ export function createRoad(ctx, path, style = {}, visibility = null) {
     uRoadA: { value: new THREE.Vector4(half, o.edge, o.lanes, o.curb) },
     uRoadB: { value: new THREE.Vector4(o.dash[0], o.dash[0] + o.dash[1], { none: 0, dashed: 1, solid: 2, double: 3 }[o.center] ?? 1, o.paint) },
     uRoadC: { value: new THREE.Vector4(o.wear, o.patches, o.dirtAmount, o.tint) },
-    uRoadD: { value: new THREE.Vector4(path.length, path.closed ? 1 : 0, o.start ? 1 : 0, o.grid && path.closed ? 1 : 0) },
+    uRoadD: { value: new THREE.Vector4(path.length, path.closed ? 1 : 0, o.start ? 1 : 0, o.grid && path.rows ? 1 : 0) },
+    uRoadE: { value: new THREE.Vector2(path.line, path.finish ?? -1e4) },
     uAlbedo: { value: new THREE.Vector3(...o.albedo) },
     uCenterCol: { value: new THREE.Vector3(...o.centerColor) },
     uEdgeCol: { value: new THREE.Vector3(...o.edgeColor) },
@@ -209,6 +210,7 @@ varying vec2 vVis;
 varying vec3 vN;
 uniform sampler2D uAsphalt;
 uniform vec4 uRoadA, uRoadB, uRoadC, uRoadD;
+uniform vec2 uRoadE;
 uniform vec3 uAlbedo, uCenterCol, uEdgeCol, uDirt;
 uniform vec3 uCurb[2];
 #ifdef ROAD_ZEBRA
@@ -364,12 +366,13 @@ void main() {
   #endif
   // start line and grid boxes
   if (uRoadD.z > 0.5) {
-    float ds = uRoadD.y > 0.5 ? mod(s + uRoadD.x * 0.5, uRoadD.x) - uRoadD.x * 0.5 : s - 6.0;
-    if (abs(ds) < 1.3 && abs(x) < half_ - uRoadA.y) {
-      vec2 q = vec2(ds, x) / 0.65;
+    float ds = uRoadD.y > 0.5 ? mod(s + uRoadD.x * 0.5, uRoadD.x) - uRoadD.x * 0.5 : s - uRoadE.x;
+    float dc = abs(s - uRoadE.y) < 1.3 ? s - uRoadE.y : ds; // the finish of an open course
+    if (abs(dc) < 1.3 && abs(x) < half_ - uRoadA.y) {
+      vec2 q = vec2(dc, x) / 0.65;
       float ck = mod(floor(q.x) + floor(q.y), 2.0);
       ck = mix(ck, 0.5, smoothstep(0.4, 1.3, max(fs, fx) / 0.65));
-      float in_ = band(ds, 2.6, fs);
+      float in_ = band(dc, 2.6, fs);
       ink = mix(ink, mix(vec3(0.02), vec3(0.72), ck), in_);
       paint = max(paint, in_);
     }

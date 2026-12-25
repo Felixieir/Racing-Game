@@ -118,6 +118,11 @@ export function createPath(track) {
   const path = {
     closed,
     length,
+    from: 0, // ends of the drivable course, see extend()
+    to: length,
+    line: closed ? 0 : 6, // start line
+    finish: closed ? null : length, // finish line of an open course
+    rows: closed, // starting grid painted behind the line
     width,
     half: width / 2,
     count: n,
@@ -267,4 +272,42 @@ export function createPath(track) {
   path.center = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, z: (box.z0 + box.z1) / 2 }
   path.radius = Math.hypot(box.x1 - box.x0, box.z1 - box.z0) / 2
   return path
+}
+
+/**
+ * Straight continuation of an open course beyond both ends. s counts from the new beginning,
+ * from and to tell where the drivable part starts and ends. Slopes level out on the way.
+ */
+export function extend(path, lead, tail) {
+  const a = path.at(0, {})
+  const b = path.at(path.length, {})
+  const STEP = 4
+  const rise = (slope, d) => slope * 18 * (1 - Math.exp(-d / 18))
+  const points = []
+  const steps = (d, k) => (d * k) / Math.max(1, Math.round(d / STEP))
+  for (let k = Math.max(1, Math.round(lead / STEP)); k > 0 && lead > 0; k--) {
+    const d = steps(lead, k)
+    points.push({ x: a.x - a.fx * d, y: a.y - rise(a.slope, d), z: a.z - a.fz * d, s: lead - d, yaw: a.yaw })
+  }
+  for (let i = 0; i < path.count; i++) points.push({ x: path.x[i], y: path.y[i], z: path.z[i], s: lead + path.s[i], yaw: path.yaw[i] })
+  for (let k = 1; tail > 0 && k <= Math.max(1, Math.round(tail / STEP)); k++) {
+    const d = steps(tail, k)
+    points.push({ x: b.x + b.fx * d, y: b.y + rise(b.slope, d), z: b.z + b.fz * d, s: lead + path.length + d, yaw: b.yaw })
+  }
+  const shift = o => ({ ...o, start: o.start + lead, end: o.end + lead })
+  const out = createPath({ closed: false, length: points[points.length - 1].s, width: path.width, points, ramps: path.ramps.map(shift), obstacles: path.obstacles })
+  return Object.assign(out, { from: path.from + lead, to: path.to + lead, line: path.line + lead, finish: path.finish + lead, rows: path.rows })
+}
+
+/** Metres an open course can go on straight beyond its end (or before its start) without meeting itself again. */
+export function runOut(path, most, start = false) {
+  const b = path.at(start ? 0 : path.length, {})
+  const k = start ? -1 : 1
+  const pr = {}
+  let d = 16
+  for (; d < most; d += 8) {
+    path.project(b.x + b.fx * d * k, b.z + b.fz * d * k, pr)
+    if (pr.distance < Math.min(d - 1, path.half * 2 + 34)) return Math.max(24, d - 16)
+  }
+  return most
 }

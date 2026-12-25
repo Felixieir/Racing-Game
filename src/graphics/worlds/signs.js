@@ -31,12 +31,25 @@ const FACES = {
   apex: [512, 128, (r, x, y, w, h) => {
     r.rect(x, y, w, h, INK)
     r.poly([[x + 28, y + 96], [x + 66, y + 28], [x + 86, y + 28], [x + 124, y + 96], [x + 104, y + 96], [x + 76, y + 48], [x + 48, y + 96]], RED)
-    r.text('APEX', x + 152, y + 94, 62, WHITE, { weight: 0.62, slant: 0.18, tracking: 2 })
-    r.text('RACING', x + 372, y + 94, 24, RED, { weight: 0.55, tracking: 2, slant: 0.18, fit: 112 })
+    r.text('APEX', x + 144, y + 94, 60, WHITE, { weight: 0.62, slant: 0.18, tracking: 1.4 })
+    r.text('RACING', x + 380, y + 94, 24, RED, { weight: 0.55, tracking: 1.6, slant: 0.18, fit: 112 })
   }],
   start: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, RED)
     r.text('START  FINISH', x + w / 2 - 4, y + 64, 36, WHITE, { align: 0.5, weight: 0.62, tracking: 2.2, slant: 0.15, fit: w - 60 })
+  }],
+  go: [512, 96, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, RED)
+    r.text('START', x + w / 2 - 4, y + 66, 42, WHITE, { align: 0.5, weight: 0.62, tracking: 4, slant: 0.15 })
+  }],
+  finish: [512, 128, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, INK)
+    for (const x0 of [x + 10, x + w - 74]) for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) r.rect(x0 + i * 16, y + 16 + j * 16, 16, 16, (i + j) % 2 ? INK : WHITE)
+    r.text('FINISH', x + w / 2 - 4, y + 90, 62, WHITE, { align: 0.5, weight: 0.66, tracking: 3, slant: 0.15, fit: w - 190 })
+  }],
+  stripes: [256, 32, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, WHITE)
+    for (let i = -1; i < 5; i++) r.poly([[Math.max(x, x + i * 56 + 32), y + h], [Math.max(x, x + i * 56 + 60), y + h], [Math.min(x + w, x + i * 56 + 92), y], [Math.min(x + w, x + i * 56 + 64), y]], RED)
   }],
   checker: [256, 64, (r, x, y, w, h) => {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 16; i++) r.rect(x + i * 16, y + j * 16, 16, 16, (i + j) % 2 ? INK : WHITE)

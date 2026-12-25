@@ -983,7 +983,7 @@ export function crane(kit, lines, halos, m, { height = 46, reach = 44, lift = 0.
  * Start portal: two black pylons with light edges, a curved led header and the starting
  * lights. m: road frame, x right, z towards approaching drivers. w: lateral place of the pylons.
  */
-export function startGantry(kit, { letters, lines, screens, halos }, m, w, clear = 6.6) {
+export function startGantry(kit, { letters, lines, screens }, m, w, { clear = 6.6, title = 'APEX NIGHT CIRCUIT', sub = 'START  FINISH', lights = true } = {}) {
   const H = clear + 3.1
   for (const s of [-1, 1]) {
     const o = at(m, s * w, 0, 0)
@@ -1003,13 +1003,14 @@ export function startGantry(kit, { letters, lines, screens, halos }, m, w, clear
       kit.add(block((2 * W) / n + 0.02, 2.5, 0.14, { bottom: true }), PAINT.black, at(m, x, clear + 1.35, z0, 0))
     }
     const f = at(m, 0, clear + 1.35, z0 + (turn ? -0.09 : 0.09), turn)
-    letters.text(at(f, 0, -0.12, 0), 'APEX NIGHT CIRCUIT', 1.06, HUE.white, { mode: INK.solid, weight: 0.6, power: 1.7, fit: W * 1.36 })
-    letters.text(at(f, 0, -0.9, 0), 'START  FINISH', 0.42, HUE.red, { mode: INK.solid, weight: 0.55, power: 1.6, tracking: 3 })
+    letters.text(at(f, 0, -0.12, 0), title, 1.06, HUE.white, { mode: INK.solid, weight: 0.6, power: 1.7, fit: W * 1.36 })
+    letters.text(at(f, 0, -0.9, 0), sub, 0.42, HUE.red, { mode: INK.solid, weight: 0.55, power: 1.6, tracking: 3 })
     for (const s of [-1, 1]) screens.add(at(f, s * W * 0.84, 0, 0), W * 0.24, 2.1, 6, 1, 2)
   }
   for (const y of [clear + 0.08, clear + 2.62]) for (const z of [0.64, -0.64]) lines.line(M.apply(m, [-W, y, z]), M.apply(m, [W, y, z]), 0.07, HUE.red, { power: 2, halo: 0.3 })
   kit.add(block(2 * W, 0.12, 1.1, { bottom: true }), PAINT.dark, at(m, 0, clear + 0.06, 0))
   kit.add(block(2 * W, 0.12, 1.1), PAINT.dark, at(m, 0, clear + 2.64, 0))
+  if (!lights) return
   // five double lamps for the countdown
   const housing = extrude(roundedRect(0.66, 1.22, 0.1, 3), 0.3, 0.02)
   const lens = lathe([[-0.02, 0.18], [0.05, 0.17], [0.09, 0.1], [0.1, 0]], 14)

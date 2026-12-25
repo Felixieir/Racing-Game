@@ -116,7 +116,6 @@ export const motorsport = {
       patches: strip ? 0 : 0.18,
       dirtAmount: 0.12,
       start: !strip,
-      grid: path.closed,
       marks: roadMarks(ctx, P)
     }
     const see = (x, y, z, s, lat) => land.visibility(x, y, z, s, lat, [])
@@ -260,7 +259,7 @@ function shadowBlocks(P, G) {
     list.push({ x: c.x, z: c.z, turn: c.yaw, w, d, y0, y1, k, base: c.y })
   }
   for (const b of G.bridges) across(b.s, half * 2 + P.wall(G.wrap(b.s), 1) + P.wall(G.wrap(b.s), -1) + 6, 3.4, 7.4, 11)
-  across(P.lead + (P.stage.closed ? 0 : 6), half * 2 + 4.6, 1.9, 7.3, 9.8)
+  across(P.stage.line, half * 2 + 4.6, 1.9, 7.3, 9.8)
   if (!P.stage.closed) across(P.end, half * 2 + 4.6, 1.9, 7.3, 9.8)
   if (G.arch !== null) {
     const R = archRadius(P, G)
@@ -383,7 +382,7 @@ function dress(scene) {
     flags.push({ x: q[0], y: q[1] + pole, z: q[2], w, h: w * 0.64, kind: Math.floor(rand() * 5), a, b, sun: 1, sky: 1, limp: 0.1 })
     if (pole) kit.add(block(0.09, pole + w * 0.7, 0.09), C.alu, M.mul(m, M.t(x, y + (pole + w * 0.7) / 2, z)))
   }
-  const line = P.lead + (stage.closed ? 0 : 6)
+  const line = stage.line
   V.portal(flat(line), half, { title: 'portal', sub: 'start' })
   const car = racer(kit)
 

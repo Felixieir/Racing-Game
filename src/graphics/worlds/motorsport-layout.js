@@ -153,7 +153,7 @@ export function layout(P) {
     if (b - 34 > 120) o.bridges.push({ s: b - 34, kind: 'foot' })
   } else {
     // drag strip: stands on both sides from the staging area to the finish
-    const line = P.lead + 6
+    const { line } = P.stage
     const w = 24
     for (const side of [-1, 1]) {
       const until = P.lead + P.course * 0.86

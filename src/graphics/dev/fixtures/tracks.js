@@ -66,7 +66,7 @@ export const TEST_TRACKS = {
   metro: () => gameTrack('metro'),
   dunes: () => gameTrack('dunes'),
   forest: () => gameTrack('forest'),
-  'ridge-sprint': () => gameTrack('ridge', 'sprint'),
+  ...Object.fromEntries(['coast', 'ridge', 'metro', 'dunes', 'forest'].map(id => [id + '-sprint', () => gameTrack(id, 'sprint')])),
   'dunes-jump': () => gameTrack('dunes', 'jump'),
   'coast-drag': () => gameTrack('coast', 'drag'),
   ...blueprints,

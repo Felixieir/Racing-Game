@@ -5,7 +5,7 @@ import { finite } from './math.js'
 import { createContext } from './context.js'
 import { createQuality } from './quality.js'
 import { createShadows } from './shadows.js'
-import { createPath } from '../track/path.js'
+import { createPath, extend, runOut } from '../track/path.js'
 import { resolveLighting } from '../sky/presets.js'
 import { createSky } from '../sky/sky.js'
 import { createHall } from '../sky/hall.js'
@@ -15,6 +15,8 @@ import { createEffects } from '../fx/effects.js'
 
 /** One showroom and one course stay in memory (plain arrays, no GPU resources). */
 const parked = { studio: null, course: null }
+// where the field waits on the open course seen last, needed if a session starts in mid race
+const grid = { course: null, front: 0 }
 const discard = slot => {
   const old = parked[slot]
   parked[slot] = null
@@ -28,15 +30,34 @@ export function releaseParked() {
   discard('course')
 }
 
+/** Metres from the beginning of an open course to its foremost waiting car. */
+function frontRow(state, course) {
+  const waiting = state.phase === 'countdown' || !(finite(state.time) > 0.5)
+  if (waiting) {
+    const path = createPath(state.track)
+    let front = 0
+    for (const c of state.cars || []) front = Math.max(front, path.project(c.position.x, c.position.z, {}).s)
+    grid.front = Math.min(Math.round(front * 2) / 2, 80, path.length * 0.3)
+    grid.course = course
+  }
+  return grid.course === course ? grid.front : 0
+}
+
 export function createView(THREE, scene, options = {}) {
   const frame = { time: 0, dt: 0, count: 0, camera: null, focus: new THREE.Vector3() }
   let ctx = null
   let live = null
   let ended = false
 
-  function build(state, theme, quality, weather) {
+  function build(state, theme, quality, weather, front) {
     ctx = createContext(THREE, scene, { quality })
-    const path = createPath(state.track)
+    let path = createPath(state.track)
+    if (!path.closed) {
+      // the road reaches beyond both ends, the start line lies ahead of the field as on circuits
+      if (theme.apron) path = extend(path, runOut(path, theme.apron[0], true), runOut(path, theme.apron[1]))
+      path.rows = front > 6
+      path.line = path.from + (path.rows ? front + 5 : 6)
+    }
     const lighting = resolveLighting(weather, theme, path.yaw[0])
     // decided before any material is compiled, the beam count is part of the shaders
     const dark = lighting.headlights > 0.05
@@ -64,7 +85,9 @@ export function createView(THREE, scene, options = {}) {
     const theme = resolveTheme(state, options.theme)
     const weather = options.weather || state.weather
     const slot = theme.studio ? 'studio' : 'course'
-    const key = [quality.name, theme.id, state.mode, JSON.stringify(weather), theme.studio ? '' : JSON.stringify(state.track)].join('|')
+    const course = theme.studio ? '' : JSON.stringify(state.track)
+    const front = theme.studio || state.track?.closed ? 0 : frontRow(state, state.mode + course)
+    const key = [quality.name, theme.id, state.mode, front, JSON.stringify(weather), course].join('|')
     const old = parked[slot]
     if (old && old.key === key && old.ctx.THREE === THREE && !options.fresh) {
       parked[slot] = null
@@ -76,7 +99,7 @@ export function createView(THREE, scene, options = {}) {
     } else {
       // the parked world of another course would only cost memory while a new one is built
       if (old) discard(slot)
-      build(state, theme, quality, weather)
+      build(state, theme, quality, weather, front)
       live.key = key
       live.slot = slot
     }

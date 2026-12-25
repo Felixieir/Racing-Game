@@ -24,6 +24,7 @@ const SINK = 0.45 // the coarse ground stays below road and pavement
 
 export const neon = {
   id: 'neon',
+  apron: [56, 150],
   lighting: {
     clear: {
       night: 1, sunElevation: 2, sunAzimuth: 38, energy: 4.2, sunScale: 0, stars: 0, mie: 1.2,
@@ -149,7 +150,7 @@ function plan(path) {
     path.project(x, z, q)
     return lerp(q.y, h, smooth(half + 12, half + 34, q.distance))
   }
-  const early = s => (closed ? Math.min(mod(s, length), length - mod(s, length)) : s)
+  const early = s => (closed ? Math.min(mod(s, length), length - mod(s, length)) : Math.abs(s - path.line))
 
   // --- harbour: the side of the town that the course follows for the longest time
   let bay = null
@@ -260,7 +261,7 @@ function plan(path) {
   let under = null
   for (let L = 104; L >= 72 && !under; L -= 8) {
     let best = 0
-    for (let s = 150; s + L < length - (closed ? 150 : 60); s += 8) {
+    for (let s = 150; s + L < (closed ? length : path.to) - 150; s += 8) {
       let bend = 0
       for (let e = 0; e <= L; e += 8) bend = Math.max(bend, Math.abs(path.bend(s + e, 30)))
       if (bend > 1 / 250 || path.ramps.some(r => r.end > s - 20 && r.start < s + L + 20)) continue
@@ -939,7 +940,7 @@ function build({ ctx, path, lighting, shadows }) {
   const spill = (x, y, z, power, color, reach = 16) => lights.push({ x, y, z, power: power * E, color, k: 2, reach })
   const c = { plan: p, near, strip, letters, lines, halos, screens, spill, peaks: [], spots: [] }
 
-  const signs = signSheet(['volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus'])
+  const signs = signSheet(['volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'stripes'])
   const kit = createKit(ctx, {
     cell: 190,
     signs: signs.raster,
@@ -1010,8 +1011,9 @@ function build({ ctx, path, lighting, shadows }) {
   furnish({ path, p, c, kit, props, at, rand })
   lap('street')
 
-  const line = path.closed ? 0 : 6
-  startGantry(kit, { letters, lines, screens }, props.frame(line, 0, 0, path.at(line, q).y), half + 1.5)
+  startGantry(kit, { letters, lines, screens }, props.frame(path.line, 0, 0, path.at(path.line, q).y), half + 1.5, path.closed ? {} : { title: 'APEX NIGHT SPRINT', sub: 'START' })
+  if (!path.closed) startGantry(kit, { letters, lines, screens }, props.frame(path.finish, 0, 0, path.at(path.finish, q).y), half + 1.5, { title: 'FINISH', sub: 'APEX  NIGHT  SPRINT', lights: false })
+  props.ends(null)
   props.obstacles('concrete')
   motorways(c, path, p)
   harbour({ ctx, path, p, c, kit, rand })
@@ -1155,7 +1157,7 @@ vec3 roadMirror(float s, float x, vec3 n, float wet, float gloss, float rough, f
 function zebras(path, p) {
   const out = []
   for (const t of p.streets) {
-    if (t.side < 0 || p.early(t.s) < 45 || p.open(t.s, 1) || out.length > 5) continue
+    if (t.side < 0 || p.early(t.s) < 45 || Math.abs(t.s - (path.finish ?? -1e4)) < 30 || p.open(t.s, 1) || out.length > 5) continue
     if (p.under && t.s > p.under.from - 20 && t.s < p.under.to + 20) continue
     if (Math.abs(path.bend(t.s, 30)) > 1 / 160) continue
     out.push([t.s, 3.6])

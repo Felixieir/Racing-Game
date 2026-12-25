@@ -364,7 +364,7 @@ function shadowBlocks({ path, jumps, at }) {
   const { half } = path
   const list = []
   const box = (m, w, d, y0, y1, k = 0.86) => list.push({ x: m[3], z: m[11], turn: Math.atan2(m[2], m[10]), w, d, y0, y1, k, base: m[7] })
-  const start = path.closed ? 0 : 6
+  const start = path.line
   box(at(start), half * 2 + 6, 1.6, 7.6, 10.8)
   for (const j of jumps) {
     const L = j.end - j.start
@@ -408,7 +408,7 @@ function stands(at, j) {
 function runUp(T) {
   const { path, kit, at, jumps, lamps, flags, lines, letters, displays, V, signs, lighting } = T
   const { half } = path
-  startGate(T, path.closed ? 0 : 6, 'SKY LAUNCH')
+  startGate(T, path.line, 'SKY LAUNCH')
   if (!path.closed) {
     // the tarmac reaches beyond both ends of the course
     const pad = { color: [0.088, 0.09, 0.094], rough: 0.92, surf: SURF.concrete }

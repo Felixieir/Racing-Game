@@ -21,6 +21,7 @@ import { createLake, createWaterfall, waterMaterial } from './water.js'
 
 export const alpine = {
   id: 'alpine',
+  apron: [56, 150],
   lighting: { base: { altitude: 900, groundAlbedo: [0.11, 0.14, 0.08] }, sunset: { sunElevation: 15, sunAzimuth: 52 } },
   /** Tells the renderer early whether headlights are needed in daylight. */
   tunnels: path => plan(path).tunnels.length > 0,
@@ -184,7 +185,7 @@ export const alpine = {
     const lampPower = 1.7 / lighting.exposure
     if (tunnels.length) createLamps(ctx, path, { lamps: tunnels.flatMap(t => lampList(t, lampPower)), rows: tunnelRows(tunnels, lampPower) })
     createRoad(ctx, path, {}, (x, y, z, s, lat) => land.visibility(x, y, z, s, lat, []))
-    const signs = signSheet(['apex', 'start', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'serpentine', 'rocks', 'elk', 'limit80', 'noPassing', 'tunnel', 'pass', 'villages', 'scenic', 'km1', 'km2', 'km3', 'km4'])
+    const signs = signSheet(['apex', 'start', 'go', 'finish', 'stripes', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'serpentine', 'rocks', 'elk', 'limit80', 'noPassing', 'tunnel', 'pass', 'villages', 'scenic', 'km1', 'km2', 'km3', 'km4'])
     const kit = createKit(ctx, { light: (x, y, z, out) => land.light(x, z, out), signs: signs.raster })
     kit.signUv = signs
     const props = createProps(ctx, { path, land, kit, signs })
@@ -206,8 +207,8 @@ export const alpine = {
       }
     })
     timing.verge = performance.now() - t4
-    if (path.closed) props.gantry(0)
-    else props.gantry(6)
+    props.gantry(path.line, { sub: path.closed ? 'start' : 'go' })
+    props.ends()
     timing.chevrons = props.chevrons()
     props.obstacles('concrete')
     // boards welcome the drivers on the start straight, signs follow along the course
@@ -221,7 +222,7 @@ export const alpine = {
       return [q.x + q.rx * side * (half + e), q.z + q.rz * side * (half + e)]
     }
     ;['volta', 'krato', 'helio', 'meridian', 'arcus', 'nordlys'].forEach((name, i) => {
-      const at = 34 + i * 13
+      const at = path.line + 34 + i * 13
       for (const side of [-1, 1]) if (at < path.length * 0.2 && free(at, side, 3.6)) props.board(props.frame(at, side * (half + 2.7), side * -0.5), name, 5.6, 1.05)
     })
     const plan2 = [['pass', 0.055, 2.6, 2], ['serpentine', 0.12, 1.1, 1], ['villages', 0.31, 2.7, 2], ['elk', 0.4, 1.1, 1], ['scenic', 0.47, 1, 1], ['limit80', 0.58, 0.95, 1], ['rocks', 0.66, 1.1, 1], ['noPassing', 0.82, 0.95, 1]]

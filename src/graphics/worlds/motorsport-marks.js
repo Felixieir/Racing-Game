@@ -4,7 +4,7 @@ export function roadMarks(ctx, P) {
   const strip = P.kind === 'strip'
   const closed = P.stage.closed
   return {
-    uniforms: { uMarks: { value: new ctx.THREE.Vector4(P.lead + 6, P.end, P.stage.length, P.stage.half) } },
+    uniforms: { uMarks: { value: new ctx.THREE.Vector4(P.stage.line, P.end, P.stage.length, P.stage.half) } },
     glsl: /* glsl */ `
 uniform vec4 uMarks; // start line, finish, length, half width
 float msChecker(float s, float x, float fs, float fx) {

@@ -27,6 +27,7 @@ const SUNSET = { sunAzimuth: -14, sunElevation: 5.2 }
 
 export const coast = {
   id: 'coast',
+  apron: [56, 150],
   lighting: {
     base: { altitude: 20, groundAlbedo: [0.17, 0.16, 0.12] },
     clear: { sunAzimuth: 118, sunElevation: 46 },
@@ -169,7 +170,7 @@ export const coast = {
     const deck = (x, y, z, s, lat) => (land.spanned(s) > 0.02 ? [land.sunlit(x, y + 1.2, z), 1] : land.visibility(x, y, z, s, lat, []))
     createRoad(ctx, path, { verge: { wall: 0.9, trees: 6, share: 0.32, color: [0.08, 0.075, 0.055] }, center: 'double', centerColor: [0.78, 0.5, 0.06], tint: 0.3, dirt: [0.4, 0.33, 0.23], dirtAmount: 0.35 }, deck)
     const t3 = performance.now()
-    const signs = signSheet(['apex', 'start', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'limit80', 'noPassing'], FACES)
+    const signs = signSheet(['apex', 'start', 'go', 'finish', 'stripes', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'limit80', 'noPassing'], FACES)
     const kit = createKit(ctx, { light: (x, y, z, out) => land.light(x, z, out), signs: signs.raster, extend: dark ? { pars: GLOW_GLSL, extra: 'axGlow(vAxW, n)' } : null })
     kit.bulbs = []
     kit.terraces = []
@@ -287,7 +288,8 @@ function decorate({ ctx, path, land, kit, props, signs, P, lighting, wet, outer 
   const seaSide = (s, e = 14) => (wet(s, -1, e) ? -1 : wet(s, 1, e) ? 1 : 0)
   const fromStart = s => (path.closed ? Math.min(s, L - s) : s)
 
-  props.gantry(path.closed ? 0 : 6)
+  props.gantry(path.line, { sub: path.closed ? 'start' : 'go' })
+  props.ends()
   props.obstacles('concrete')
 
   // --- seafront landmarks -------------------------------------------------------------------
