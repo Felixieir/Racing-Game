@@ -280,7 +280,7 @@ function furnish({ ctx, path, site, yard, kit, props, signs, floor, foot, faces,
   let k = 0
   for (let s = path.line - (closed ? 64 : 20); s < path.line + 96; s += 8.5) {
     if (Math.abs(s - path.line) < 6 || Math.abs(path.bend(site.wrap(s), 30)) > 0.003) continue
-    for (const side of [-1, 1]) if (free(...spot(s, side, 2.6))) props.board(props.frame(s, side * (half + 2.5), side * -0.18), SPONSORS[k++ % SPONSORS.length], 6.4, 1.1)
+    for (const side of [-1, 1]) if (free(...spot(s, side, 4.1))) props.board(props.frame(s, side * (half + 4.1), side * -0.18), SPONSORS[k++ % SPONSORS.length], 6.4, 1.1)
   }
   props.chevrons()
   props.obstacles('concrete')

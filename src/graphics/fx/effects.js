@@ -57,7 +57,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
     const speed = Math.abs(finite(s.speed))
     const long = car.motion.long
     const drift = sat(finite(s.drift))
-    const pulls = car.design.class === 'compact' // front wheel drive
+    const pulls = car.design.class === 'compact' || car.design.pulls // front wheel drive
     const lock = finite(s.brake) > 0.6 && speed > 6 ? sat((-long - 9) / 9) : 0
     const spin = speed < 16 && finite(s.gear, 1) <= 1 ? sat((long - 5) / 5) * (1 - speed / 16) : 0
     const slipRear = Math.max(sat(drift * 1.25 - 0.12) * smooth(2, 7, speed), lock * 0.55, pulls ? 0 : spin, m.land)
