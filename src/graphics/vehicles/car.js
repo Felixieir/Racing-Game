@@ -218,6 +218,8 @@ export function createCar(ctx, garage, id) {
     // deep red stays below the point where the film curve would turn it orange
     c[CH.tail] = (0.5 + lamps * 0.5) * power
     c[CH.brake] = damp(c[CH.brake], (0.1 + lamps * 0.12 + brake * 1.65) * power, 28, dt || 1)
+    c[CH.rear] = damp(c[CH.rear], (0.16 + lamps * 0.6 + brake * 3.2) * power, 28, dt || 1)
+    c[CH.front] = damp(c[CH.front], (lamps > 0.05 ? 28 : 0.7) * power, 14, dt || 1)
     c[CH.reverse] = (speed < -0.4 ? 3 : 0.03) * power
     c[CH.left] = c[CH.right] = 0.05
     c[CH.dash] = 0.9 * power

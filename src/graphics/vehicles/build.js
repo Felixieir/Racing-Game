@@ -41,7 +41,10 @@ const LAMP = {
   tail: { color: [0.95, 0.006, 0.012], rough: 0.2, metal: 0, channel: CH.tail, pattern: PAT.led },
   brake: { color: [0.95, 0.006, 0.012], rough: 0.2, metal: 0, channel: CH.brake, pattern: PAT.led },
   reverse: { color: [0.55, 0.57, 0.62], rough: 0.2, metal: 0, channel: CH.reverse },
-  amber: { color: [1, 0.3, 0.01], rough: 0.2, metal: 0, channel: CH.left, pattern: PAT.led }
+  amber: { color: [1, 0.3, 0.01], rough: 0.2, metal: 0, channel: CH.left, pattern: PAT.led },
+  // coarse levels: one dark surface stands for a whole lamp and brightens as its parts would
+  front: { color: [0.05, 0.053, 0.058], rough: 0.14, metal: 0, channel: CH.front },
+  rear: { color: [0.4, 0.006, 0.01], rough: 0.2, metal: 0, channel: CH.rear, pattern: PAT.led }
 }
 
 /** Overwrites uv with a metric planar projection so patterns keep their real size. */
@@ -294,7 +297,7 @@ function buildBody(d, lod) {
   // light elements of a recessed lamp or opening
   const glow = (local, lid, fn, dir, list) => {
     for (const e of list || []) {
-      if (lod > (e.lods ?? 3)) continue
+      if (lod > (e.lods ?? 3) || lod > 1 !== !!e.far) continue
       const st = LAMP[e.type || 'tail']
       if (e.ring) arcs(local, lid, fn, [e], st, 0.01, 0.0065)
       if (e.line) guide(local, lid, e.line, e.depth ?? 0.01, e.size ?? 0.0065, st, fine ? 6 : lean ? 3 : 4, e.closed, e.sharp)
@@ -322,8 +325,7 @@ function buildBody(d, lod) {
     if (lod > 1) {
       const { inside, outside } = cutter(sharpen(body, fn), fn)
       body = outside
-      // dark lamp unit in daylight, the head channel lights it up at night
-      both(trim, inside, h.disc?.hole ? LAMP.drl : { color: [0.2, 0.21, 0.23], rough: 0.12, metal: 0.4, channel: CH.head })
+      both(trim, inside, h.disc?.hole ? LAMP.drl : LAMP.front)
       if (h.anchor !== false) anchors.head.push(mid)
       continue
     }
@@ -409,10 +411,15 @@ function buildBody(d, lod) {
       const bars = grid2slats(r.lid, view, lo, hi, q.slats, depth, q.slatSize ?? 0.007)
       both(trim, bars, styleOf(q.slatStyle, STYLE.satin))
     }
-    // far levels: lamps inside an opening are plain discs, lit by the head channel at night
+    // far levels: lamps inside an opening are plain discs, light lines marked `far` are thick guides
+    if (lod > 1 && q.elements?.some(e => e.far)) {
+      const local = new Bucket()
+      glow(local, r.lid, fn, V.norm(dir), q.elements)
+      mergeStyled(trim, local)
+    }
     if (lod > 1 && lean) for (const [x, y, z, size] of q.lamps || []) {
       const at = V.mad(snap(r.lid, [x, y, z]).p, dir, 0.004)
-      both(trim, lathe([[0, size * 1.1], [0.002, 0]], 7), { color: [0.2, 0.21, 0.23], rough: 0.12, metal: 0.4, channel: CH.head }, M.basis(V.mul(dir, -1), [0, 1, 0], V.cross(V.mul(dir, -1), [0, 1, 0]), at))
+      both(trim, lathe([[0, size * 1.1], [0.002, 0]], 7), LAMP.front, M.basis(V.mul(dir, -1), [0, 1, 0], V.cross(V.mul(dir, -1), [0, 1, 0]), at))
       if (view === 'front' && !front.lights?.length) anchors.head.push(at)
     }
     // openings may hold lights too: `elements` as in rear lamps (type drl, amber, tail ...)
@@ -440,14 +447,14 @@ function buildBody(d, lod) {
     // `far`: plain outline for the coarse levels, where slim shapes would fall apart
     const half = lod > 1 && t.far ? t.far : t.poly
     const poly = t.center ? symmetric(half) : half
-    const fn = t.disc ? discRegion(coarse(t.disc), t.dir) : t.points ? obliqueRegion(t.points, t.dir, t.round ?? 0.012, 0.14) : viewRegion('rear', poly, t.round ?? 0.012, t.where)
+    const fn = t.disc ? discRegion(coarse(t.disc), t.dir) : t.points ? obliqueRegion((lod > 1 && t.far) || t.points, t.dir, t.round ?? 0.012, 0.14) : viewRegion('rear', poly, t.round ?? 0.012, t.where)
     if (t.disc?.hole) fn.grain = [0, 0.045, 0.035, 0][lod]
     const mid = t.anchor || t.disc?.at || (t.points ? t.points.reduce((a, p) => V.mad(a, p, 1 / t.points.length), [0, 0, 0]) : [d.width * 0.36, (poly[0][1] + poly[1][1]) / 2, d.length / 2 - 0.05])
     anchors.tail.push(mid)
     if (lod > 1) {
       const { inside, outside } = cutter(sharpen(body, fn), fn)
       body = outside
-      both(trim, inside, { ...LAMP.tail, color: [0.7, 0.02, 0.015] })
+      both(trim, inside, LAMP.rear)
       continue
     }
     const depth = t.depth ?? 0.035
@@ -456,7 +463,8 @@ function buildBody(d, lod) {
     body = r.rest
     if (!r.lid.ni) continue
     both(trim, r.walls, STYLE.black)
-    both(trim, planar(r.floor, 0, 1), styleOf(t.bowl, { color: [0.09, 0.004, 0.005], rough: 0.25, metal: 0.5, pattern: PAT.reflector }))
+    // the bowl catches the light of the brake lamp
+    both(trim, planar(r.floor, 0, 1), { channel: CH.brake, ...styleOf(t.bowl, { color: [0.09, 0.004, 0.005], rough: 0.25, metal: 0.5, pattern: PAT.reflector }) })
     both(glass, inset(r.lid, 0.0015), styleOf(t.cover, STYLE.smoked))
     if (lean && lod < 2) both(trim, bezel(body, fn, 0.003), STYLE.gap)
     else if (fine) {

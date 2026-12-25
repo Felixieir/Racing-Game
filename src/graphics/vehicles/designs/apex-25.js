@@ -112,6 +112,8 @@ export default {
           { type: 'tail', line: [[0.36, 0.52, stern(0.36)], [0.815, 0.765, stern(0.815)]], size: 0.0085, depth: 0.012 },
           { type: 'brake', line: [[0.62, 0.7, stern(0.62)], [0.8, 0.617, stern(0.8)]], size: 0.012, depth: 0.03 },
           { type: 'brake', line: [[0.62, 0.62, stern(0.62)], [0.8, 0.714, stern(0.8)]], size: 0.012, depth: 0.03 },
+          { type: 'rear', far: true, line: [[0.36, 0.775, stern(0.36)], [0.815, 0.565, stern(0.815)]], size: 0.018, depth: 0 },
+          { type: 'rear', far: true, line: [[0.36, 0.52, stern(0.36)], [0.815, 0.765, stern(0.815)]], size: 0.018, depth: 0 },
           { type: 'amber', line: [[0.735, 0.782, stern(0.735)], [0.8, 0.782, stern(0.8)]], size: 0.007, depth: 0.012 },
           { type: 'reverse', line: [[0.66, 0.51, stern(0.66)], [0.74, 0.55, stern(0.74)]], size: 0.007, depth: 0.012 }
         ]

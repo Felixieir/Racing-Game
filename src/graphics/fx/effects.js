@@ -282,7 +282,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
       }
       if (mist > 0.02 && car.lamps > 0.2 && car.distance < 95) jets.add(JET.beam, p[0], p[1], p[2], -e[8], -e[9] - 0.025, -e[10], 13, 0.34, mist * car.lamps, 0)
     }
-    const glow = car.lamps * 0.34 + car.brake * (0.55 + 0.5 * dark)
+    const glow = car.lamps * 0.34 + car.brake * (1.5 - 0.45 * dark)
     if (glow < 0.03) return
     for (const p of car.world.tail) {
       const dx = cam.x - p[0]
@@ -290,7 +290,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
       const face = (dx * e[8] + dz * e[10]) / (Math.hypot(dx, dz) || 1)
       if (face <= 0.05) continue
       const k = glow * (0.4 + 0.6 * face) * (0.3 + 0.7 * dark)
-      glows.add(p[0], p[1], p[2], 0.26 + 0.3 * car.brake * dark, k * 1.25, k * 0.05, k * 0.03, 0.35 * dark)
+      glows.add(p[0], p[1], p[2], 0.26 + car.brake * (0.1 + 0.2 * dark), k * 1.25, k * 0.05, k * 0.03, 0.35 * dark)
     }
   }
 
