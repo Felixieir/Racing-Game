@@ -2,7 +2,7 @@
 // furniture, gantries, elevated roads with moving traffic, the harbour bridge and its water.
 import { box, ellipsoid, extrude, Geo, lathe, M, roundedRect, tube } from '../core/geo.js'
 import { ATLAS, glyphIndex, glyphWidth, textWidth } from '../core/font.js'
-import { clamp, lerp, makeRng, smooth } from '../core/math.js'
+import { lerp, makeRng, smooth } from '../core/math.js'
 import { waterTexture } from '../core/texgen.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 import { facing, FAC, GLOW_GLSL, PANORAMA } from '../core/facade.js'
@@ -787,7 +787,7 @@ void main() {
 }
 
 // --- street furniture --------------------------------------------------------------------------
-export const PAINT = {
+const PAINT = {
   steel: { color: [0.2, 0.21, 0.23], rough: 0.4, metal: 0.7, surf: SURF.metal },
   dark: { color: [0.035, 0.038, 0.044], rough: 0.45, metal: 0.4 },
   black: { color: [0.012, 0.013, 0.016], rough: 0.3, metal: 0.3 },
@@ -914,7 +914,7 @@ export function stall(kit, halos, letters, m, { color = [0.5, 0.03, 0.03], text 
 }
 
 /** Surface patterns that only this world adds to the shared props material. */
-export const CITY_SURF = { vending: 40, container: 41, deck: 42 }
+const CITY_SURF = { vending: 40, container: 41, deck: 42 }
 export const KIT_SURF = /* glsl */ `
   else if (surf == ${CITY_SURF.vending}) {
     // rows of cans behind lit glass, always a few of the same kind side by side

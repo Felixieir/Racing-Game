@@ -59,7 +59,7 @@ export class Items {
 }
 
 /** Instance buffers that follow the camera. meshes[k] shows items of kind k. */
-export function createNearSet(ctx, set, meshes, { radius, capacity, behind = 14, sorted = true, stride = 1.2 }) {
+function createNearSet(ctx, set, meshes, { radius, capacity, behind = 14, sorted = true, stride = 1.2 }) {
   const { THREE } = ctx
   const views = meshes.map(({ geometry, material, order = 25 }) => {
     const g = ctx.own(new THREE.InstancedBufferGeometry())

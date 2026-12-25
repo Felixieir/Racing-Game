@@ -20,7 +20,7 @@ const RULES = [
   [/motorsport|speedway|circuit|ring|apex|arena|strip/, 'motorsport']
 ]
 const ALL = { studio, alpine, forest, coast, neon, canyon, motorsport, skylaunch }
-export const THEMES = Object.fromEntries(Object.entries(ALL).filter(([, t]) => t))
+const THEMES = Object.fromEntries(Object.entries(ALL).filter(([, t]) => t))
 
 export function resolveThemeId(state) {
   if (state.phase === 'menu') return 'studio'

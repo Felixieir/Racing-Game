@@ -83,7 +83,7 @@ export default {
     back: { poly: [[2.3, 0.04], [3.7, 0.04], [3.6, 0.86], [2.4, 0.86]], round: 0.04 },
     blackout: [[[0.9, -0.3], [1.12, -0.3], [1.13, 0.97], [0.9, 0.97]]]
   },
-  sculpt: ({ smooth, F }) => (x, y, z, nx, ny, nz) => {
+  sculpt: ({ smooth, F }) => (x, y, z, nx, ny) => {
     // the stream dips the edge of the nose, squeezes past the cabin and runs out over the tail
     const n = smooth(-1.72, -1.98, z) * smooth(0.36, 0.46, y)
     const t = smooth(1.95, 2.3, z) * smooth(0.55, 0.74, y)

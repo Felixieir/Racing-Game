@@ -1,7 +1,7 @@
 // APEX MOTORSPORT: permanent circuit on race day in green, wooded hills. The same venue turns
 // into a drag strip for short straight courses. All positions follow from the plan of the
 // course (motorsport-plan.js, motorsport-layout.js), nothing here knows a particular track.
-import { clamp, lerp, makeRng, mod, smooth } from '../core/math.js'
+import { clamp, lerp, makeRng, smooth } from '../core/math.js'
 import { tiled } from '../core/texgen.js'
 import { Geo, M } from '../core/geo.js'
 import { createRoad } from '../track/road.js'
@@ -32,7 +32,6 @@ const SEATS = [
   [[0.52, 0.3, 0.012], [0.06, 0.062, 0.07]]
 ]
 const CARS = [[0.55, 0.55, 0.54], [0.03, 0.03, 0.032], [0.2, 0.21, 0.22], [0.4, 0.41, 0.42], [0.012, 0.03, 0.12], [0.36, 0.012, 0.016], [0.02, 0.09, 0.05], [0.09, 0.1, 0.11], [0.5, 0.26, 0.02], [0.1, 0.22, 0.38]]
-const WALL_BACK = { color: [0.5, 0.5, 0.49], rough: 0.7 }
 const PAINT = { color: [0.62, 0.62, 0.6], rough: 0.6 }
 
 export const motorsport = {
@@ -63,7 +62,6 @@ export const motorsport = {
     }
     const { center } = stage
     const f = {}
-    const p = {}
 
     // --- landscape ----------------------------------------------------------------------------
     const relief = (x, z, q) => {
@@ -366,7 +364,7 @@ function barriers({ ctx, P, G, V, kit, props, signs, half, lit, strip }, land) {
 
 /** Puts every site of the layout into the scene. */
 function dress(scene) {
-  const { P, G, V, kit, props, screens, half, lit, strip, rand, ground, flags, cars, walkers, moving, sun } = scene
+  const { P, G, V, kit, screens, half, strip, rand, ground, flags, cars, moving, sun } = scene
   const { stage } = P
   const at = (s, side, e, turn = 0) => {
     const c = G.spot(s, side * (half + e))
@@ -477,7 +475,7 @@ function place(mesh, m) {
   mesh.matrixWorldNeedsUpdate = true
 }
 
-function pitComplex({ P, G, V, kit, half, walkers }, q, at, car, flag) {
+function pitComplex({ P, V, kit, walkers }, q, at, car, flag) {
   const { stage } = P
   const { side, wall } = q
   for (let i = 0; i < q.n; i++) {
@@ -510,7 +508,7 @@ function pitComplex({ P, G, V, kit, half, walkers }, q, at, car, flag) {
 }
 
 /** Trucks, motorhomes and tents of the teams on level ground, local x along the course. */
-function paddock({ G, V, kit, walkers, rand, strip }, q) {
+function paddock({ V, kit, walkers, rand, strip }, q) {
   const { rect } = q
   const yaw = Math.atan2(-rect.ux, -rect.uz) - (q.side * Math.PI) / 2
   const o = M.mul(M.t(rect.x, rect.y, rect.z), M.ry(yaw))
@@ -535,7 +533,7 @@ function paddock({ G, V, kit, walkers, rand, strip }, q) {
 }
 
 /** Tents, stalls and visitors behind the main stand. */
-function fair({ V, walkers, rand, flags, kit }, q) {
+function fair({ V, walkers, rand }, q) {
   const { rect } = q
   const yaw = Math.atan2(-rect.ux, -rect.uz) - (q.side * Math.PI) / 2
   const o = M.mul(M.t(rect.x, rect.y - 0.05, rect.z), M.ry(yaw))
@@ -556,7 +554,7 @@ function fair({ V, walkers, rand, flags, kit }, q) {
 }
 
 /** Everything that only a drag strip has. */
-function dragStrip({ P, G, V, kit, props, screens, half, signs, walkers }, at, flat, line) {
+function dragStrip({ P, V, kit, half, walkers }, at, flat, line) {
   const { stage } = P
   for (const sg of [-1, 1]) V.tree(M.mul(flat(line + 7), M.t(sg * (half + 0.62), 0, 0)))
   const marks = [[18.3, 'ft60'], [201.2, 'eighth'], [300, 'half'], [402.3, 'quarter']]

@@ -3,7 +3,6 @@ export const TAU = Math.PI * 2
 export const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x)
 export const sat = x => (x < 0 ? 0 : x > 1 ? 1 : x)
 export const lerp = (a, b, t) => a + (b - a) * t
-export const unlerp = (a, b, x) => (x - a) / (b - a)
 export const smooth = (a, b, x) => {
   const t = sat((x - a) / (b - a))
   return t * t * (3 - 2 * t)
@@ -49,117 +48,6 @@ export function makeRng(seed) {
   next.sign = () => (next() < 0.5 ? -1 : 1)
   next.gauss = () => (next() + next() + next() + next() - 2) * 0.86
   return next
-}
-
-/** Gradient noise with optional integer period so results can tile. */
-export function makeNoise(seed = 1) {
-  const rand = makeRng(seed)
-  const perm = new Uint8Array(512)
-  const p = Uint8Array.from({ length: 256 }, (_, i) => i)
-  for (let i = 255; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1))
-    const t = p[i]
-    p[i] = p[j]
-    p[j] = t
-  }
-  for (let i = 0; i < 512; i++) perm[i] = p[i & 255]
-  const gx = new Float32Array(256)
-  const gy = new Float32Array(256)
-  for (let i = 0; i < 256; i++) {
-    const a = (i / 256) * TAU
-    gx[i] = Math.cos(a) * 1.5
-    gy[i] = Math.sin(a) * 1.5
-  }
-  /** 2D Perlin noise, roughly -1..1. period 0 disables tiling. */
-  function n2(x, y, period = 0) {
-    let xi = Math.floor(x)
-    let yi = Math.floor(y)
-    const xf = x - xi
-    const yf = y - yi
-    let xj = xi + 1
-    let yj = yi + 1
-    if (period) {
-      xi = mod(xi, period)
-      yi = mod(yi, period)
-      xj = mod(xj, period)
-      yj = mod(yj, period)
-    }
-    xi &= 255
-    yi &= 255
-    xj &= 255
-    yj &= 255
-    const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10)
-    const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10)
-    const a = perm[perm[xi] + yi]
-    const b = perm[perm[xj] + yi]
-    const c = perm[perm[xi] + yj]
-    const d = perm[perm[xj] + yj]
-    const x1 = lerp(gx[a] * xf + gy[a] * yf, gx[b] * (xf - 1) + gy[b] * yf, u)
-    const x2 = lerp(gx[c] * xf + gy[c] * (yf - 1), gx[d] * (xf - 1) + gy[d] * (yf - 1), u)
-    return x1 + (x2 - x1) * v
-  }
-  function fbm(x, y, octaves = 4, lacunarity = 2, gain = 0.5, period = 0) {
-    let sum = 0
-    let amp = 1
-    let norm = 0
-    for (let o = 0; o < octaves; o++) {
-      sum += amp * n2(x + o * 17.13 * (period ? 0 : 1), y - o * 9.71 * (period ? 0 : 1), period)
-      norm += amp
-      amp *= gain
-      x *= lacunarity
-      y *= lacunarity
-      period *= lacunarity
-    }
-    return sum / norm
-  }
-  /** Ridged multifractal, 0..1 with sharp crests near 1. */
-  function ridge(x, y, octaves = 5, lacunarity = 2.05, gain = 0.5) {
-    let sum = 0
-    let amp = 0.5
-    let prev = 1
-    let norm = 0
-    for (let o = 0; o < octaves; o++) {
-      let n = 1 - Math.abs(n2(x + o * 31.7, y + o * 11.3))
-      n *= n
-      sum += n * amp * prev
-      norm += amp
-      prev = sat(n * 1.4)
-      amp *= gain
-      x *= lacunarity
-      y *= lacunarity
-    }
-    return sum / norm
-  }
-  return { n2, fbm, ridge }
-}
-
-/** Tileable Worley noise: returns [f1, f2, cellId] for a point in a period x period lattice. */
-export function worley(x, y, period, seed, out = [0, 0, 0]) {
-  const xi = Math.floor(x)
-  const yi = Math.floor(y)
-  let f1 = 9
-  let f2 = 9
-  let id = 0
-  for (let j = -1; j <= 1; j++) {
-    for (let i = -1; i <= 1; i++) {
-      const cx = xi + i
-      const cy = yi + j
-      const hx = mod(cx, period)
-      const hy = mod(cy, period)
-      const px = cx + hash3(hx, hy, seed) - x
-      const py = cy + hash3(hx, hy, seed + 57) - y
-      const d = px * px + py * py
-      if (d < f1) {
-        f2 = f1
-        f1 = d
-        id = hash3(hx, hy, seed + 131)
-      } else if (d < f2) f2 = d
-    }
-  }
-  out[0] = Math.sqrt(f1)
-  out[1] = Math.sqrt(f2)
-  out[2] = id
-  return out
 }
 
 /**
@@ -263,23 +151,6 @@ export function polygonDistance(poly, x, y) {
   return inside ? -Math.sqrt(d) : Math.sqrt(d)
 }
 
-/** Unsigned distance to an open polyline. */
-export function polylineDistance(line, x, y) {
-  let d = Infinity
-  for (let i = 0; i < line.length - 1; i++) {
-    const ax = line[i][0]
-    const ay = line[i][1]
-    const ex = line[i + 1][0] - ax
-    const ey = line[i + 1][1] - ay
-    const t = sat(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1))
-    const dx = x - ax - ex * t
-    const dy = y - ay - ey * t
-    const q = dx * dx + dy * dy
-    if (q < d) d = q
-  }
-  return Math.sqrt(d)
-}
-
 /** sRGB hex or css string to linear rgb triple. */
 export function linearColor(value) {
   let r = 1
@@ -304,5 +175,3 @@ export function linearColor(value) {
   const f = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))
   return [f(r), f(g), f(b)]
 }
-export const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
-export const scale3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k]

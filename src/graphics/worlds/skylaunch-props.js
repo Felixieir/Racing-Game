@@ -13,13 +13,13 @@ export const ORANGE = [1, 0.3, 0.025]
 export const PURE = [0.86, 0.94, 1]
 export const WHITE = { color: [0.6, 0.61, 0.62], rough: 0.38 }
 export const DARK = { color: [0.045, 0.048, 0.055], rough: 0.5, metal: 0.25 }
-export const STEEL = { color: [0.42, 0.43, 0.45], rough: 0.42, metal: 0.8, surf: SURF.metal }
-export const SAFETY = { color: [0.66, 0.15, 0.012], rough: 0.4 }
+const STEEL = { color: [0.42, 0.43, 0.45], rough: 0.42, metal: 0.8, surf: SURF.metal }
+const SAFETY = { color: [0.66, 0.15, 0.012], rough: 0.4 }
 export const CONCRETE = { color: [0.36, 0.36, 0.35], rough: 0.88, surf: SURF.concrete }
 const GRAPHITE = { color: [0.1, 0.105, 0.115], rough: 0.45, metal: 0.5, surf: SURF.metal }
 
 /** Colour of every hundred metres behind the launch edge: the further, the hotter. */
-export const ZONES = [[0.5, 0.52, 0.55], [0.02, 0.4, 0.55], [0.02, 0.13, 0.55], [0.17, 0.04, 0.5], [0.52, 0.02, 0.3], [0.6, 0.03, 0.025], [0.68, 0.19, 0.01], [0.7, 0.48, 0.03]]
+const ZONES = [[0.5, 0.52, 0.55], [0.02, 0.4, 0.55], [0.02, 0.13, 0.55], [0.17, 0.04, 0.5], [0.52, 0.02, 0.3], [0.6, 0.03, 0.025], [0.68, 0.19, 0.01], [0.7, 0.48, 0.03]]
 const zone = d => ZONES[clamp(Math.floor(d / 100), 0, ZONES.length - 1)]
 const bright = c => c.map(v => v / Math.max(...c))
 
@@ -37,7 +37,7 @@ const spot = m => [m[3], m[7], m[11]]
 const mix3 = (a, b, t) => a.map((v, i) => lerp(v, b[i], t))
 
 /** Tapered mast with hard edges: [width, depth] at the foot and at the top, lean shifts the top. */
-export function spire(h, [w0, d0], [w1, d1], lean = 0) {
+function spire(h, [w0, d0], [w1, d1], lean = 0) {
   const g = new Geo(24, 36)
   const c = [[-1, 1], [1, 1], [1, -1], [-1, -1]]
   for (let i = 0; i < 4; i++) {

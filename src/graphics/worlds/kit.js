@@ -1,7 +1,6 @@
 // Static props of a world: every part goes into a spatial chunk and shares one material with
 // procedural surface patterns, so hundreds of objects cost only a handful of draw calls.
 import { Geo, append } from '../core/geo.js'
-import { GLYPH_GLSL } from '../core/font.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 
 export const SURF = {

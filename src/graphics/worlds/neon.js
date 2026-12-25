@@ -56,7 +56,7 @@ export const neon = {
 
 // --- plan of the town --------------------------------------------------------------------------
 const plans = new WeakMap()
-export function planOf(path) {
+function planOf(path) {
   if (!plans.has(path)) plans.set(path, plan(path))
   return plans.get(path)
 }

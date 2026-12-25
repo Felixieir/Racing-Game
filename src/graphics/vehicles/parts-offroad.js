@@ -120,7 +120,7 @@ export function archPanel(h, a, { outline, round = 0.08, foot = [0.25, 0.25], li
 }
 
 /** Round auxiliary lamp looking along n; pair: mirrored, shell: style of the housing, guard: stone guard. */
-export function roundLamp(h, { at, n = [0, 0, -1], r = 0.08, deep = 0.07, shell = 'gloss', pair = true, guard = false }) {
+function roundLamp(h, { at, n = [0, 0, -1], r = 0.08, deep = 0.07, shell = 'gloss', pair = true, guard = false }) {
   const { lod, trim, glass, both, dish, STYLE, styleOf } = h
   const put = pair ? both : (b, g, st, m) => b.add(g, st, m)
   const m = facing(n, at)

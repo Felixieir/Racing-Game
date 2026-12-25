@@ -1,7 +1,7 @@
 // Buildings and equipment of the race venue. Every builder adds parts to the kit relative to a
 // local frame: x along the course, y up, z towards the road.
 import { box, ellipsoid, extrude, Geo, lathe, M, tube } from '../core/geo.js'
-import { lerp, makeRng } from '../core/math.js'
+import { lerp } from '../core/math.js'
 import { block, GLOW, SURF } from './kit.js'
 import { face } from './props.js'
 import { LIVERY } from './motorsport-signs.js'
@@ -737,12 +737,4 @@ export function racer(kit) {
     for (const x of [-0.55, 0.55]) put(block(0.04, 0.75, 0.55), { color: a, rough: 0.3 }, M.t(x, 0.72, 2.3))
     for (const x of [-1, 1]) for (const z of [-1.7, 1.6]) put(wheel, C.rubber, M.t(x * 0.88 - (x > 0 ? 0 : 0.33) + 0.02, 0.36, z))
   }
-}
-
-/** Seeded random choice helper for the placement code. */
-export const picker = name => {
-  const r = makeRng(name)
-  const f = (a, b) => (b === undefined ? a[Math.floor(r() * a.length) % a.length] : a + r() * (b - a))
-  f.r = r
-  return f
 }

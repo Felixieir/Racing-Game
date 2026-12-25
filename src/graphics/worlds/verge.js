@@ -1,7 +1,7 @@
 // Everything along the road edge: shoulder and embankment strips that join the exact road
 // border with the terrain, retaining walls, parapets, guard rails and marker posts.
 import { box, extrude, Geo, M } from '../core/geo.js'
-import { clamp, lerp } from '../core/math.js'
+import { clamp } from '../core/math.js'
 import { SURF } from './kit.js'
 
 const OUT = [1.55, 2.6, 4, 5.7, 7.5, 9.6]
@@ -284,4 +284,3 @@ function buildBarriers(land, kit, barrier, posts, stone) {
     }
   }
 }
-export { lerp }

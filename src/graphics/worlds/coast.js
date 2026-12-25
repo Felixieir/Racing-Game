@@ -841,7 +841,7 @@ const smin = (a, b, k) => {
 const plans = new WeakMap()
 function plan(path) {
   if (plans.has(path)) return plans.get(path)
-  const { half, center } = path
+  const { half } = path
   const q = {}
   const P = []
   for (let s = 0; s <= path.length; s += 6) {

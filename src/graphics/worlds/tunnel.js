@@ -7,7 +7,7 @@ import { block, GLOW, SURF } from './kit.js'
 import { face } from './props.js'
 import { sweep } from './verge.js'
 
-export const TUNNEL = { wall: 1.3, spring: 3.4, crown: 8.4, period: 12, lampHeight: 7.35, lampLateral: 3.6 }
+const TUNNEL = { wall: 1.3, spring: 3.4, crown: 8.4, period: 12, lampHeight: 7.35, lampLateral: 3.6 }
 
 /** Picks a straight enough section for a tunnel, away from start and the given stations. */
 export function findTunnel(path, { avoid = [], shapes = [[150, 130], [120, 120], [150, 95], [120, 92], [95, 85]] } = {}) {

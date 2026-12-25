@@ -13,7 +13,7 @@ import { CH, PAT } from './materials.js'
 const FLIP = M.s(-1, 1, 1)
 /** Position and normal tolerance of adaptive meshes per level of detail. */
 const LEAN = [[0.0009, 0.05], [0.0075, 0.34], [0.011, 0.3], [0.024, 0.6]]
-export const STYLE = {
+const STYLE = {
   paint: { color: [1, 1, 1], rough: 0.4, metal: 0.5 },
   black: { color: [0.012, 0.012, 0.013], rough: 0.32, metal: 0.1 },
   gloss: { color: [0.008, 0.008, 0.009], rough: 0.06, metal: 0.2 },
@@ -1232,9 +1232,9 @@ const pack = parts => {
   for (const k in parts) out[k] = parts[k] instanceof Bucket ? (parts[k].empty ? null : parts[k].data()) : parts[k]
   return out
 }
-export const bodyData = (d, lod) => memo(`b:${d.id}:${lod}`, () => pack(buildBody(d, lod)))
-export const spoilerData = (d, variant, lod) => memo(`s:${d.id}:${variant}:${lod}`, () => pack(buildSpoiler(d, variant, lod, bodyData(d, lod).anchors)))
-export const wheelData = (d, variant, lod) =>
+const bodyData = (d, lod) => memo(`b:${d.id}:${lod}`, () => pack(buildBody(d, lod)))
+const spoilerData = (d, variant, lod) => memo(`s:${d.id}:${variant}:${lod}`, () => pack(buildSpoiler(d, variant, lod, bodyData(d, lod).anchors)))
+const wheelData = (d, variant, lod) =>
   memo(`w:${d.id}:${variant}:${lod}`, () => {
     const rims = d.rims || [{ style: 'split5', finish: 'silver' }, { style: 'twin10', finish: 'graphite' }, { style: 'mesh', finish: 'bronze' }]
     const spec = rims[clamp(variant | 0, 0, rims.length - 1)]
@@ -1246,7 +1246,6 @@ export const wheelData = (d, variant, lod) =>
       caliperRear: buildCaliper(make(d.wheels.rear, true), lod)
     })
   })
-export const clearVehicleCache = () => store.clear()
 
 // --- final assembly -----------------------------------------------------------------
 /** Bone slots used by the trim shader. */

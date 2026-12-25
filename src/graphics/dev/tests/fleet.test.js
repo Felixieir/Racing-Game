@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DESIGNS, resolveDesign } from '../../vehicles/designs.js'
+import { RIM_FINISHES, RIM_STYLES } from '../../vehicles/wheels.js'
 import { limits, measure } from '../tools/cars.mjs'
 
 test('25 different cars in eight classes, all close to the size of the contract', () => {
@@ -14,6 +15,16 @@ test('25 different cars in eight classes, all close to the size of the contract'
     assert.equal(d.rims.length, 3, d.name)
   }
   assert.ok(resolveDesign('unknown').name)
+})
+
+test('every rim design and finish of the fleet exists', () => {
+  // an unknown name would silently turn into the standard wheel
+  for (const d of Object.values(DESIGNS)) {
+    for (const rim of d.rims) {
+      assert.ok(RIM_STYLES.includes(rim.style), `${d.name}: ${rim.style}`)
+      for (const name of [rim.finish, rim.accent]) assert.ok(!name || RIM_FINISHES.includes(name), `${d.name}: ${name}`)
+    }
+  }
 })
 
 test('car bodies are finite and stay within the budget of every detail level', () => {

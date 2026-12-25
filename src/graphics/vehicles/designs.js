@@ -28,7 +28,7 @@ import a25 from './designs/apex-25.js'
 
 const FILES = [a01, a02, a03, a04, a05, a06, a07, a08, a09, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25]
 /** Body class of each catalog entry, also used to pick a stand-in. */
-export const CLASSES = {
+const CLASSES = {
   'apex-01': 'sport', 'apex-02': 'compact', 'apex-03': 'offroad', 'apex-04': 'compact', 'apex-05': 'muscle',
   'apex-06': 'offroad', 'apex-07': 'sport', 'apex-08': 'compact', 'apex-09': 'sport', 'apex-10': 'race',
   'apex-11': 'sport', 'apex-12': 'electric', 'apex-13': 'offroad', 'apex-14': 'electric', 'apex-15': 'muscle',

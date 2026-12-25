@@ -1,6 +1,6 @@
 // ALPINE PASS: valley road between a mountain lake and steep, forested flanks below
 // snow covered peaks.
-import { clamp, lerp, makeRng, sat, smooth } from '../core/math.js'
+import { lerp, makeRng, smooth } from '../core/math.js'
 import { mountainTile } from '../core/erosion.js'
 import { tiled } from '../core/texgen.js'
 import { createRoad } from '../track/road.js'

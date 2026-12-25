@@ -1,12 +1,10 @@
 import { Geo } from '../../core/geo.js'
 import { bar, cast, face, facets, lattice, strip, tile, VIEW } from '../parts-super.js'
 import { engineBay } from '../parts-sport.js'
-import { RIM_STYLES } from '../wheels.js'
 import { curve, lerp, smooth } from '../../core/math.js'
 import { TESSERA } from './brands-super.js'
 
 const COPPER = { color: [0.62, 0.27, 0.11], rough: 0.3, metal: 1 }
-const own = (name, other) => (RIM_STYLES.includes(name) ? name : other)
 // lamp: rows of points on the surface, the tiles stand in between like peaks
 const LOW = [[0.4, 0.492, -2.07], [0.565, 0.518, -1.955], [0.715, 0.55, -1.82], [0.835, 0.572, -1.67]]
 const HIGH = [[0.5, 0.545, -1.92], [0.655, 0.595, -1.79], [0.785, 0.64, -1.65], [0.86, 0.625, -1.54]]
@@ -120,7 +118,7 @@ export default {
   ],
   brakes: { caliper: COPPER.color },
   rims: [
-    { style: own('tessera', 'facet'), finish: 'polished', accent: 'graphite' },
+    { style: 'tessera', finish: 'polished', accent: 'graphite' },
     { style: 'mesh', finish: 'black' },
     { style: 'hexa', finish: 'bronze' }
   ],

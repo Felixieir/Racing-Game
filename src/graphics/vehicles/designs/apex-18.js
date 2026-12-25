@@ -1,9 +1,7 @@
 import { bar, cast, VIEW } from '../parts-super.js'
-import { RIM_STYLES } from '../wheels.js'
 import { VOLTAR } from './brands.js'
 import { V10 } from './brands-super.js'
 
-const own = (name, other) => (RIM_STYLES.includes(name) ? name : other)
 const MOUTH = [[0, 0.165], [0.56, 0.165], [0.7, 0.225], [0.63, 0.395], [0, 0.405]]
 const PANEL = [[0.19, 0.692], [0.8, 0.692], [0.872, 0.74], [0.842, 0.822], [0.19, 0.822]]
 
@@ -138,7 +136,7 @@ export default {
   ],
   brakes: { caliper: [0.7, 0.55, 0.02] },
   rims: [
-    { style: own('ten', 'turbine'), finish: 'graphite', accent: 'polished', centerLock: true, lockColor: [0.7, 0.55, 0.02] },
+    { style: 'ten', finish: 'graphite', accent: 'polished', centerLock: true, lockColor: [0.7, 0.55, 0.02] },
     { style: 'twin10', finish: 'polished', centerLock: true, lockColor: [0.1, 0.1, 0.11] },
     { style: 'bolt', finish: 'gold' }
   ],

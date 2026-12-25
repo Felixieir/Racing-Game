@@ -128,7 +128,7 @@ export default {
     lampBlock(h, { at: [0.935, 0.88, 2.09], size: [0.15, 0.1, 0.12], face: 1, lines: [['tail', [[-0.058, 0.036], [-0.066, -0.037], [0.06, -0.037]], 0.0075], ['brake', [[-0.03, 0], [0.05, 0]], 0.012], ['amber', [[-0.02, 0.034], [0.058, 0.034]], 0.007]] })
     for (const a of [f, r]) wishbones(h, a, { top: 0.93 })
     lightBar(h, { at: [1.545, -0.5], half: 0.44, height: 0.075, deep: 0.12, cells: 6, shift: 0.012, slant: 0.03, bow: 0.05 })
-    if (lod < 3) deckTray(h, { z: [0.72, 1.8], y: [0.8, 0.8], half: z => h.lerp(0.66, 0.56, (z - 0.72) / 1.08), rim: z => 1.05 })
+    if (lod < 3) deckTray(h, { z: [0.72, 1.8], y: [0.8, 0.8], half: z => h.lerp(0.66, 0.56, (z - 0.72) / 1.08), rim: () => 1.05 })
     spareWheel(h, { at: [0, 0.975, 1.22], n: [0, 1, 0.12], spec: { r: 0.4, w: 0.28, rim: 0.245, style: 'petal', finish: 'white' } })
     dashShelf(h, -0.66)
     skidPlate(h, { path: [[0.6, -2.19], [0.53, -2.13], [0.45, -1.95], [0.41, -1.6]], half: [0.44, 0.5], bow: 0.08, ribs: 5 })

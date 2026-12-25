@@ -62,7 +62,7 @@ const column = () =>
   })
 
 /** Gentle folds of the beds; the shader repeats this exactly. */
-export const dip = (x, z) => 2.4 * Math.sin(x * 0.0061 + z * 0.0043 + 1.3) + 1.7 * Math.sin(z * 0.0097 - x * 0.0052)
+const dip = (x, z) => 2.4 * Math.sin(x * 0.0061 + z * 0.0043 + 1.3) + 1.7 * Math.sin(z * 0.0097 - x * 0.0052)
 const DIP = 'float dip(vec2 p) { return 2.4 * sin(p.x * 0.0061 + p.y * 0.0043 + 1.3) + 1.7 * sin(p.y * 0.0097 - p.x * 0.0052); }'
 
 /** Mesh rows between two levels; every ledge gets a crisp edge. */
@@ -898,7 +898,7 @@ const clayLayer = () =>
     return { albedo, detail }
   })
 
-export const SAND = [0xa06a4f, 0xb87f63, 0xcc9779, 0xdcb093]
+const SAND = [0xa06a4f, 0xb87f63, 0xcc9779, 0xdcb093]
 const groundLayers = () =>
   cached('canyon:ground', () => {
     const list = [terrainLayer('sand', 6, SAND), terrainLayer('gravel', 4, [0x5e463c, 0x866455, 0xa98370, 0xc7a48e]), clayLayer(), terrainLayer('gravel', 9, [0x8a5540, 0xa96f54, 0xc28c6e, 0xd8a98c])]

@@ -4,7 +4,6 @@ import { RIDGE, SENDA } from './brands-offroad.js'
 
 const CLAD = { color: [0.03, 0.031, 0.032], rough: 0.68, metal: 0 }
 const MOSS = [0.34, 0.4, 0.1]
-const INK = { color: [0.02, 0.021, 0.023], rough: 0.4, metal: 0 }
 /** The skyline of the brand between two points of a view: base height, height of the summit. */
 const ridge = (x0, x1, y, h, z) => RIDGE.map(([t, k]) => [x0 + (x1 - x0) * t, y + h * k, z(x0 + (x1 - x0) * t)])
 const nose = x => -2.33 + 0.26 * (x / 0.85) ** 2.5

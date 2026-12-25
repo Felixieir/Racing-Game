@@ -1,6 +1,6 @@
 // Procedural vegetation: a painted foliage atlas, plant meshes made of folded branch cards
 // and software rendered impostors that carry colour, normals and occlusion.
-import { catmull, clamp, lerp, makeRng, sat, smooth, TAU } from '../core/math.js'
+import { clamp, lerp, makeRng, sat, smooth, TAU } from '../core/math.js'
 import { cached, normalize, tileFbm } from '../core/texgen.js'
 
 // --- painting ------------------------------------------------------------------------------
@@ -299,7 +299,7 @@ function bleed(sheet) {
 }
 
 /** Mip chain whose alpha coverage stays constant, so foliage keeps its density far away. */
-export function coverageMips(width, height, rgba, cell) {
+function coverageMips(width, height, rgba, cell) {
   const levels = [{ data: rgba, width, height }]
   const target = new Map()
   const coverage = (data, w, x0, y0, s, k) => {
@@ -879,4 +879,4 @@ function raster(mesh, atlas, colour, shape, W, ox, w, h, aspect) {
   fillEmpty(shape, colour, W, ox, w, h)
   fillEmpty(colour, colour, W, ox, w, h)
 }
-export { catmull, frond, PAINT, Plant, uvOf }
+export { frond, PAINT, Plant, uvOf }

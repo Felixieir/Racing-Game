@@ -1,7 +1,7 @@
 // Parts of the super cars: triangular lens tiles, lattice grilles, faceted covers, rim faces.
 // Pure geometry in vehicle space (front -z, right +x, up +y), see parts.js.
 import { clamp, lerp, TAU } from '../core/math.js'
-import { append, Geo, M, V } from '../core/geo.js'
+import { append, Geo, V } from '../core/geo.js'
 
 /** Flat face through points in order, turned towards `out`. */
 function face(g, pts, out) {
@@ -290,4 +290,4 @@ export const superRims = ({ around, coarse }) => ({
     return [[around(g, 9), 'main']]
   }
 })
-export { face, M }
+export { face }

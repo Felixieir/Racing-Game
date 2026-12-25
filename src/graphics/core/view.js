@@ -24,11 +24,6 @@ const discard = slot => {
   old.world.dispose?.()
   old.ctx.dispose()
 }
-/** Drops parked worlds, for example when memory gets tight. */
-export function releaseParked() {
-  discard('studio')
-  discard('course')
-}
 
 /** Metres from the beginning of an open course to its foremost waiting car. */
 function frontRow(state, course) {

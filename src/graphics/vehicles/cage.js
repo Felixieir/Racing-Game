@@ -10,7 +10,7 @@ import { catmullClark, creaseKey, Geo, quadsToGeo } from '../core/geo.js'
  * corner (1) and rear corner (2) to the rear centre, v runs 0..1 up the walls and 1..2
  * across the top towards the centre line.
  */
-export function boxCage(I, J, K, place, sharp = null) {
+function boxCage(I, J, K, place, sharp = null) {
   const ids = new Map()
   const verts = []
   const quads = []

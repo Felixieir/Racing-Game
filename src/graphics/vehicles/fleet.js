@@ -1,6 +1,6 @@
 // All cars of the current frame: creation and removal, levels of detail, shadow casters,
 // contact shadows, headlight beams and the anchor points that effects attach to.
-import { clamp, damp, finite, sat, smooth } from '../core/math.js'
+import { clamp, finite, sat, smooth } from '../core/math.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 import { assemble } from './build.js'
 import { createCar, createGarage } from './car.js'
@@ -250,4 +250,3 @@ void main() {
   }
   return fleet
 }
-export { damp }

@@ -7,7 +7,7 @@ import { patch } from '../core/shaderlib.js'
 export const CH = { none: 0, drl: 1, head: 2, tail: 3, brake: 4, reverse: 5, left: 6, right: 7, dash: 8, flame: 9, fog: 10, glow: 11, rear: 12, front: 13 }
 /** Procedural patterns addressed by the aMat.w attribute. */
 export const PAT = { none: 0, carbon: 1, mesh: 2, tyre: 3, disc: 4, brushed: 5, honey: 6, plate: 7, lens: 8, fabric: 9, gauge: 10, reflector: 11, tread: 12, projector: 13, led: 14, screen: 15, leather: 16 }
-export const CHANNELS = 14
+const CHANNELS = 14
 
 const VPARS = /* glsl */ `
 attribute vec4 aColor;

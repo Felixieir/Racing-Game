@@ -1,9 +1,7 @@
 import { patch } from '../parts.js'
-import { canard, cast, lattice, VIEW } from '../parts-super.js'
-import { RIM_STYLES } from '../wheels.js'
+import { canard, cast, lattice } from '../parts-super.js'
 import { AERA } from './brands-super.js'
 
-const own = (name, other) => (RIM_STYLES.includes(name) ? name : other)
 const WHITE = { color: [0.76, 0.76, 0.74], rough: 0.3, metal: 0 }
 const RED = { color: [0.62, 0.02, 0.015], rough: 0.45, metal: 0 }
 /** Slanted band of the livery: o above the edge of the black wedge, w wide. */
@@ -186,7 +184,7 @@ export default {
   ],
   brakes: { caliper: [0.72, 0.42, 0.01] },
   rims: [
-    { style: own('fork', 'split5'), finish: 'white', centerLock: true, slick: true },
+    { style: 'fork', finish: 'white', centerLock: true, slick: true },
     { style: 'forged', finish: 'gold', centerLock: true, slick: true },
     { style: 'twin10', finish: 'black', centerLock: true, lockColor: [0.72, 0.42, 0.01], slick: true }
   ],

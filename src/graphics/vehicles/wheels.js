@@ -1,9 +1,10 @@
 // Tyres, rims, brake discs and calipers. Axis of rotation is x, +x is the outer face.
 import { clamp, lerp, smooth, TAU } from '../core/math.js'
-import { append, box, computeNormals, ellipsoid, Geo, lathe, M, transform, tube, V } from '../core/geo.js'
+import { append, box, computeNormals, ellipsoid, Geo, lathe, M, tube, V } from '../core/geo.js'
 import { Bucket } from '../core/bucket.js'
 import { PAT } from './materials.js'
 import { sportRims } from './parts-sport.js'
+import { superRims } from './parts-super.js'
 
 const C = {
   rubber: { color: [0.014, 0.014, 0.015], rough: 0.92, metal: 0 },
@@ -21,7 +22,6 @@ const C = {
   ceramic: { color: [0.16, 0.15, 0.145], rough: 0.36, metal: 0.65, pattern: PAT.disc },
   hat: { color: [0.05, 0.05, 0.055], rough: 0.5, metal: 0.6 }
 }
-export const FINISH = C
 
 // spokes without bevels, set while coarse levels of `lean` wheels are built
 let plain = false
@@ -258,8 +258,9 @@ const RIMS = {
     return [[around(one, 6), 'main']]
   }
 }
-Object.assign(RIMS, sportRims({ beam, around, pierced, coarse: () => plain }))
+Object.assign(RIMS, sportRims({ beam, around, pierced, coarse: () => plain }), superRims({ around, coarse: () => plain }))
 export const RIM_STYLES = Object.keys(RIMS)
+export const RIM_FINISHES = Object.keys(C)
 
 /**
  * spec: { r, w, rim (radius of the rim), style, finish, accent, disc, ceramic, center }
@@ -418,4 +419,3 @@ export function buildCaliper(spec, lod = 0) {
   }
   return b
 }
-export { transform, V }

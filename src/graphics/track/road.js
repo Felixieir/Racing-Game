@@ -1,6 +1,6 @@
 // Road surface for any course: exact contract geometry, analytic markings, rubbered racing
 // line, repairs, wetness with puddles and rain ripples, curbs and launch ramps.
-import { clamp, lerp, sat, smooth } from '../core/math.js'
+import { clamp, sat } from '../core/math.js'
 import { asphaltTexture } from '../core/texgen.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 
@@ -34,7 +34,7 @@ const DEFAULTS = {
 }
 
 /** Preferred lateral position of a fast driver, used for rubber marks. */
-export function racingLine(path, stations) {
+function racingLine(path, stations) {
   const n = stations.length
   const raw = stations.map(s => clamp(path.bend(s, 50) * -260, -1, 1) * (path.half - 2.8))
   const out = raw.slice()

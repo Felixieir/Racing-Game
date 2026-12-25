@@ -51,7 +51,7 @@ const FACES = {
     r.rect(x, y, w, h, WHITE)
     for (let i = -1; i < 5; i++) r.poly([[Math.max(x, x + i * 56 + 32), y + h], [Math.max(x, x + i * 56 + 60), y + h], [Math.min(x + w, x + i * 56 + 92), y], [Math.min(x + w, x + i * 56 + 64), y]], RED)
   }],
-  checker: [256, 64, (r, x, y, w, h) => {
+  checker: [256, 64, (r, x, y) => {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 16; i++) r.rect(x + i * 16, y + j * 16, 16, 16, (i + j) % 2 ? INK : WHITE)
   }],
   // sponsors
@@ -236,4 +236,4 @@ export function signSheet(names, extra = {}, size = 1024) {
   sheets.set(key, sheet)
   return sheet
 }
-export { INK, WHITE, RED, BLUE, GREEN, AMBER }
+export { INK, WHITE, BLUE, AMBER }

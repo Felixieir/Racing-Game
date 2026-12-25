@@ -8,7 +8,7 @@ export const BANK = { toe: 2.6, crest: 15.5, back: 18.5, end: 28, h: 4.9 }
 export const PIT = { lane: 14.4, bay: 6.6, depth: 9.6 }
 
 /** Height of the bank at a distance d behind the barrier, 0..1. */
-export const bankAt = d => (d < BANK.toe || d > BANK.end ? 0 : d < BANK.crest ? (d - BANK.toe) / (BANK.crest - BANK.toe) : d < BANK.back ? 1 : smooth(BANK.end, BANK.back, d))
+const bankAt = d => (d < BANK.toe || d > BANK.end ? 0 : d < BANK.crest ? (d - BANK.toe) / (BANK.crest - BANK.toe) : d < BANK.back ? 1 : smooth(BANK.end, BANK.back, d))
 
 export function layout(P) {
   const { stage, kind, pit } = P

@@ -15,7 +15,7 @@ const emblem = (r, x, y, h, c, bar = RED) => {
 }
 
 export const SPONSORS = ['volta', 'krato', 'tessaro', 'helio', 'zendo', 'meridian', 'ferrox', 'nordlys', 'kestrel', 'arcus', 'oktara', 'lumora']
-export const TEAMS = ['VANTA RACING', 'NORDWIND GP', 'HELIX WORKS', 'SOLANO', 'KOBOLD SPORT', 'ORYX TEAM', 'TUNDRA GP', 'MERIDIAN GP']
+const TEAMS = ['VANTA RACING', 'NORDWIND GP', 'HELIX WORKS', 'SOLANO', 'KOBOLD SPORT', 'ORYX TEAM', 'TUNDRA GP', 'MERIDIAN GP']
 /** Main and second colour of each team, linear. */
 export const LIVERY = [
   [[0.03, 0.032, 0.036], [0.55, 0.03, 0.02]],
