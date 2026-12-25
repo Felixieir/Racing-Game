@@ -15,6 +15,7 @@ import { createTunnel, findTunnel, lampList, tunnelHill, tunnelRows } from './tu
 import { createLamps } from '../core/lamps.js'
 import { M } from '../core/geo.js'
 import { signSheet } from './signs.js'
+import { createSpectators, planSpectators } from './spectators.js'
 import { createProps, face } from './props.js'
 import { barn, cableCar, chalet, chapel, milestone, summitCross } from './alpine-props.js'
 import { createLake, createWaterfall, waterMaterial } from './water.js'
@@ -180,6 +181,7 @@ export const alpine = {
     }
     const q = {}
     const sites = findSites(land, path, lake, fall, tunnels)
+    const watch = planSpectators(path, land, { water: lake, free: (x, z, r) => sites.every(s => Math.hypot(x - s.x, z - s.z) > s.r + r) })
     const items = new Items()
     const rand = makeRng('alpine')
     const step = 6.2 / Math.sqrt(ctx.quality.tier.trees)
@@ -209,7 +211,7 @@ export const alpine = {
         const hz = land.near.at(px, pz + 6) - land.near.at(px, pz - 6)
         if (hx * hx + hz * hz > 140) continue
         if (fall && Math.hypot(px - fall.x + fall.bx * 12, pz - fall.z + fall.bz * 12) < 34) continue
-        if (sites.some(s => Math.hypot(px - s.x, pz - s.z) < s.r)) continue
+        if (sites.some(s => Math.hypot(px - s.x, pz - s.z) < s.r) || watch.spots.some(s => Math.hypot(px - s.x, pz - s.z) < s.r)) continue
         land.light(px, pz, vis)
         const kind = look.kind((pick * 997) % 1, turn, noise(px / 170 + 0.37, pz / 170 + 0.82))
         items.add(px, y - 0.15, pz, lerp(look.tall[0], look.tall[1], Math.pow(size, 0.8)) * (kind > 2 ? look.small : 1), turn * 6.28, kind, tint, vis[0], vis[1])
@@ -254,6 +256,7 @@ export const alpine = {
     props.ends()
     timing.chevrons = props.chevrons()
     props.obstacles('concrete')
+    Object.assign(timing, createSpectators(ctx, watch, { land, kit, lighting }))
     // boards welcome the drivers on the start straight, signs follow along the course
     const free = (at, side, room = 7) => {
       if (land.covered(at, 0.01) > 0.05 || Math.abs(land.stepAt(at, side)) > 0.3) return false

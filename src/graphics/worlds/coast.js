@@ -16,6 +16,7 @@ import { createKit, GLOW } from './kit.js'
 import { createVerge } from './verge.js'
 import { createRocks } from './rocks.js'
 import { signSheet } from './signs.js'
+import { createSpectators, planSpectators } from './spectators.js'
 import { createProps } from './props.js'
 import { startLights } from './alpine.js'
 import { createOcean, createSurf, oceanMaterial } from './water.js'
@@ -357,6 +358,9 @@ function decorate({ ctx, path, land, kit, props, signs, P, lighting, wet, outer 
       }
     })
   }
+  const watch = planSpectators(path, land, { water: SEA, free: clear, room: 0.35 })
+  createSpectators(ctx, watch, { land, kit, lighting })
+  spots.push(...watch.spots)
 
   // --- beaches ----------------------------------------------------------------------------------
   const colors = [CORAL, TURQUOISE, SUN, [0.05, 0.12, 0.3]]
