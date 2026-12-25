@@ -16,6 +16,7 @@ import {
   createTraffic, deck, ferrisWheel, groundMaterial, HUE, INK, KIT_SURF, LINE, pillar, planter, railing, routeY, shelter, signBridge, stall, startGantry,
   streetLamp, suspension, trafficLight, vending
 } from './neon-props.js'
+import { createLife, sideStreet } from './neon-life.js'
 
 const TAU = Math.PI * 2
 const OFF = 7 // street wall behind the road edge
@@ -458,7 +459,7 @@ function plan(path) {
     const e = shore + 70 - V(p.x, p.z)
     wheel = [p.x + nx * e, p.z + nz * e]
   }
-  return { dist, ground, level0, nx, nz, ux, uz, shore, far, U, V, XZ, lo, hi, run, open, routes, under, quarter, lots, streets, yards, blocks, skyline, wheel, over, early, tall }
+  return { dist, ground, solid, level0, nx, nz, ux, uz, shore, far, U, V, XZ, lo, hi, run, open, routes, under, quarter, lots, streets, yards, blocks, skyline, wheel, over, early, tall }
 }
 
 // --- houses ------------------------------------------------------------------------------------
@@ -993,6 +994,25 @@ function build({ ctx, path, lighting, shadows }) {
     }
   }
 
+  // the side streets are lit as far as one can look into them
+  for (const [i, t] of p.streets.entries()) {
+    if (p.open(t.s, t.side) || inside(t.s)) continue
+    const lane = sideStreet(path, t)
+    for (const [k, e] of [15, 33].entries()) {
+      const b = (i + k) % 2 ? 5.7 : -5.7
+      const [x, z] = lane.at(e, b)
+      if (p.solid.hits([[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]].map(([u, v]) => [x + u, z + v]), 0.1)) break
+      const y = streetLevel(p, half, x, z)
+      const c1 = lane.at(e, 0)
+      // the arm points across the street
+      const m = M.mul(M.t(x, y, z), M.ry(Math.atan2(z - c1[1], c1[0] - x)))
+      streetLamp(kit, m, { height: 7.6, arm: 2.6, color: [1.05, 0.78, 0.46], lines })
+      const h = M.apply(m, [2.6, 7.7, 0])
+      lights.push({ x: h[0], y: 7.7, z: h[2], power: 560 * E, color: [1.05, 0.78, 0.46], k: 2, reach: 26 })
+      halos.add(h[0], h[1], h[2], 1.3, [1.05, 0.78, 0.46], 0.9)
+    }
+  }
+
   // --- crash barriers with a light line that draws the course
   const PROFILE = [[0, -0.05], [0.02, 0.1], [0.17, 0.3], [0.22, 0.92], [0.42, 0.92], [0.46, 0.1], [0.46, -0.05]]
   for (const side of [-1, 1]) {
@@ -1013,6 +1033,7 @@ function build({ ctx, path, lighting, shadows }) {
   groundMesh(ctx, path, p)
   lap('ground')
   furnish({ path, p, c, kit, props, at, rand })
+  Object.assign(timing, createLife(ctx, path, p, { shop: OFF, floor: (x, z) => streetLevel(p, half, x, z), wet: lighting.rain }))
   lap('street')
 
   startGantry(kit, { letters, lines, screens }, props.frame(path.line, 0, 0, path.at(path.line, q).y), half + 1.5, path.closed ? {} : { title: 'APEX NIGHT SPRINT', sub: 'START' })
@@ -1223,6 +1244,9 @@ function pavement(ctx, path, p) {
   }
 }
 
+/** Height of the visible ground: sunk beside the course, where road and pavement cover it. */
+const streetLevel = (p, half, x, z) => p.ground(x, z) - SINK * smooth(half + 46, half + 26, p.dist(x, z))
+
 /** Streets and squares of the whole town, cut off at the quays. */
 function groundMesh(ctx, path, p) {
   const { THREE } = ctx
@@ -1242,7 +1266,7 @@ function groundMesh(ctx, path, p) {
     for (const [i, u] of us.entries()) {
       const [x, z] = p.XZ(u, v)
       const o = j * nu + i
-      pos.set([x, p.ground(x, z) - SINK * smooth(half + 46, half + 26, p.dist(x, z)), z], o * 3)
+      pos.set([x, streetLevel(p, half, x, z), z], o * 3)
       nor[o * 3 + 1] = 1
       if (!i || !j || vs[j - 1] === p.shore) continue
       const a = o - nu - 1
