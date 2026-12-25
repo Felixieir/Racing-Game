@@ -5,14 +5,14 @@ const CLAD = { color: [0.026, 0.026, 0.028], rough: 0.7, metal: 0 }
 const DARK = { color: [0.03, 0.031, 0.034], rough: 0.42, metal: 0.1 }
 const WHITE = { color: [0.76, 0.76, 0.73], rough: 0.36, metal: 0 }
 
-// TORN RS: desert raid coupe. A narrow hull between four wings that stand clear of it on long
-// suspension; the tear of the brand runs right through the car: one half of every lamp sits in
-// the hull, the other half in the wing. The spare wheel lies visible under the deck glass.
+// TORN RS: desert raid coupe. A narrow hull with four mighty shoulders over long suspension; the
+// tear of the brand runs right through the car: one half of every lamp sits in the hull, the
+// other half in the shoulder. The spare wheel lies visible under the deck glass.
 export default {
   name: 'TORN RS',
   class: 'offroad',
   lean: true,
-  loose: [1.4, 1.2, 1.3, 1.4],
+  loose: [1.4, 1.2, 1.3, 2.1],
   length: 4.4,
   width: 1.66,
   height: 1.53,
@@ -119,22 +119,21 @@ export default {
   mirror: { at: [0.72, 1.075, -0.56], style: 'black', w: 0.16, h: 0.13 },
   cladding: { height: [[-2.1, 0.05], [-0.8, 0.08], [0.8, 0.08], [2.1, 0.05]], style: CLAD },
   extra: h => {
-    const { trim, both, tube, STYLE, lod, s } = h
+    const { lod } = h
     const [f, r] = h.axles
-    const wing = { base: 0.845, round: 0.07, lip: y => 1.026 - 0.03 * h.smooth(0.75, 1.04, y), outer: [[0, 0], [0, 0.86], [0.022, 1]], inner: [[0.014, 1], [0.002, 0.93], [0, 0]] }
+    const wing = { round: lod > 2 ? 0 : 0.12, dense: lod > 2 ? 0.5 : 1, lip: y => 1.03 - 0.05 * h.smooth(0.7, 1.06, y), outer: [[-0.05, 0], [0.012, 0.3], [0.05, 0.72], [0.105, 0.95], [0.16, 1]], inner: [[0.014, 1], [0.002, 0.93], [0, 0]] }
     archPanel(h, f, { ...wing, outline: [[-0.7, 0.2], [-0.68, 0.64], [-0.47, 1.0], [-0.02, 1.04], [0.02, 1.01], [0.42, 1.0], [0.66, 0.68], [0.7, 0.2]], foot: [0.62, 0.42] })
     archPanel(h, r, { ...wing, outline: [[-0.7, 0.2], [-0.66, 0.68], [-0.42, 1.03], [-0.02, 1.05], [0.02, 1.02], [0.46, 1.01], [0.68, 0.68], [0.7, 0.2]], foot: [0.42, 0.62] })
-    if (lod < 2) for (const a of [f, r]) for (const dz of [-0.3, 0.3]) both(trim, tube([[0.7, 0.93, a.z + dz], [0.88, 0.955, a.z + dz]], 0.018, lod ? 4 : 6), STYLE.black)
     lampBlock(h, { at: [0.935, 0.79, -2.085], size: [0.15, 0.1, 0.12], beam: [0.012, 0.004, 0.03], lines: [['drl', [[-0.058, 0.036], [-0.066, -0.037], [0.06, -0.037]], 0.0068], ['amber', [[-0.02, 0.04], [0.058, 0.04]], 0.005]] })
     lampBlock(h, { at: [0.935, 0.88, 2.09], size: [0.15, 0.1, 0.12], face: 1, lines: [['tail', [[-0.058, 0.036], [-0.066, -0.037], [0.06, -0.037]], 0.0075], ['brake', [[-0.03, 0], [0.05, 0]], 0.012], ['amber', [[-0.02, 0.034], [0.058, 0.034]], 0.007]] })
     for (const a of [f, r]) wishbones(h, a, { top: 0.93 })
     lightBar(h, { at: [1.545, -0.5], half: 0.44, height: 0.075, deep: 0.12, cells: 6, shift: 0.012, slant: 0.03, bow: 0.05 })
-    deckTray(h, { z: [0.72, 1.8], y: [0.8, 0.8], half: z => h.lerp(0.66, 0.56, (z - 0.72) / 1.08), rim: z => 1.05 })
+    if (lod < 3) deckTray(h, { z: [0.72, 1.8], y: [0.8, 0.8], half: z => h.lerp(0.66, 0.56, (z - 0.72) / 1.08), rim: z => 1.05 })
     spareWheel(h, { at: [0, 0.975, 1.22], n: [0, 1, 0.12], spec: { r: 0.4, w: 0.28, rim: 0.245, style: 'petal', finish: 'white' } })
     dashShelf(h, -0.66)
     skidPlate(h, { path: [[0.6, -2.19], [0.53, -2.13], [0.45, -1.95], [0.41, -1.6]], half: [0.44, 0.5], bow: 0.08, ribs: 5 })
     mudFlaps(h, { x: 0.86, w: 0.3, y: [0.2, 0.5], tilt: -0.05, front: false, text: { lines: TORN.logo, size: 0.05, style: 'satin' } })
-    for (const x of [-0.34, 0.34]) towHook(h, { x, y: 0.6, z: -2.17 })
+    if (lod < 3) for (const x of [-0.34, 0.34]) towHook(h, { x, y: 0.6, z: -2.17 })
     towHook(h, { x: 0, y: 0.6, z: 2.17, dir: 1 })
   },
   spoilers: [

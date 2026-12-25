@@ -190,5 +190,5 @@ export default {
     { style: 'orbit', finish: 'graphite', accent: 'silver' },
     { style: 'wave', finish: 'bronze' }
   ],
-  interior: { seatZ: 0.02, dashZ: -0.62, zRear: 0.62, floor: 0.14, accent: ICE, insert: [0.09, 0.09, 0.1], accentLight: [0.1, 0.45, 0.55] }
+  interior: { seatX: -0.33, seatZ: 0.02, dashZ: -0.62, zRear: 0.62, shelf: 0.72, floor: 0.11, accent: ICE, insert: [0.09, 0.09, 0.1], accentLight: [0.1, 0.45, 0.55] }
 }

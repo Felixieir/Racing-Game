@@ -52,3 +52,11 @@ export const TORN = {
     [[-0.009, -0.038], [0.017, -0.038], [0.017, 0.004], [-0.009, -0.007]]
   ]
 }
+
+/** SENDA: the skyline of a mountain trail. RIDGE holds its steps [share of the length, height]. */
+export const RIDGE = [[0, 0], [0.12, 0.34], [0.21, 0.12], [0.4, 1], [0.53, 0.4], [0.63, 0.62], [0.8, 0], [1, 0]]
+export const SENDA = {
+  emblem: [[[-0.048, -0.024], [-0.034, -0.024], [-0.019, -0.002], [-0.008, -0.014], [0.012, 0.013], [0.034, -0.024], [0.048, -0.024], [0.013, 0.034], [-0.006, 0.007], [-0.018, 0.02]]],
+  logo: word('SENDA', { cut: 0.22, gap: 0.42, bar: false }),
+  x: word('X')
+}

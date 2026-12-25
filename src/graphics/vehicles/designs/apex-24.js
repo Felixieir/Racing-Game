@@ -190,5 +190,5 @@ export default {
     { style: 'facet', finish: 'graphite', accent: 'polished' },
     { style: 'split5', finish: 'gold' }
   ],
-  interior: { seatZ: 0.2, dashZ: -0.5, zRear: 0.75, floor: 0.12, accent: VIOLET, insert: [0.06, 0.06, 0.07], accentLight: [0.35, 0.12, 0.8] }
+  interior: { seatX: -0.31, seatZ: 0.16, dashZ: -0.52, zRear: 0.75, floor: 0.09, accent: VIOLET, insert: [0.06, 0.06, 0.07], accentLight: [0.35, 0.12, 0.8] }
 }
