@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { assemble, assembled, assembleSteps } from '../../vehicles/build.js'
 import { DESIGNS, resolveDesign } from '../../vehicles/designs.js'
 import { RIM_FINISHES, RIM_STYLES } from '../../vehicles/wheels.js'
 import { limits, measure } from '../tools/cars.mjs'
@@ -35,4 +36,15 @@ test('car bodies are finite and stay within the budget of every detail level', (
       assert.ok(l.triangles > 1000 && l.triangles <= limits(id)[lod], `${id} level ${lod}: ${l.triangles}`)
     })
   }
+})
+
+test('models are built in small steps and only those of the last cars stay in memory', () => {
+  const list = Object.values(DESIGNS)
+  const work = assembleSteps(list[0], {}, 3)
+  let steps = 0
+  while (!work.next().done) steps++
+  assert.ok(steps > 10 && assembled(list[0], {}, 3))
+  for (const d of list.slice(1)) assemble(d, {}, 3)
+  assert.ok(!assembled(list[0], {}, 3))
+  assert.ok(assembled(list.at(-1), {}, 3))
 })

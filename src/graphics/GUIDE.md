@@ -170,7 +170,7 @@ node --test
 - `soak.mjs`: fährt viele Sitzungen über die öffentliche Schnittstelle und prüft Grafikfehler, Speicherreste nach `dispose()`, unveränderten Zustand und unveränderte Kamera. Format `strecke:wetter:phase`.
 
 - `clear.mjs`: vergleicht jedes Dreieck, jede Pflanze und jede Person einer Welt mit dem befahrbaren Korridor des Vertrags, ohne `--track` alle 15 Kurse. Nach jeder Änderung an Bauten oder Pflanzen laufen lassen.
-- Tests in `dev/tests/`: `contract` (Vertrag, Neustarts, unveränderter Zustand), `drivable` (Fahrkorridor, Streckenvorschläge), `fleet` (25 Autos, Maße, Grenzen, Felgen), `geo`, `path` (Verlängerung, Startlinie, Ziel), `rig` (Kameras, Zuordnung der Welten).
+- Tests in `dev/tests/`: `contract` (Vertrag, Neustarts, unveränderter Zustand), `drivable` (Fahrkorridor, Streckenvorschläge), `fleet` (25 Autos, Maße, Grenzen, Felgen, Bau in Schritten), `geo`, `path` (Verlängerung, Startlinie, Ziel), `rig` (Kameras, Zuordnung der Welten).
 
 - `play.html`: vollständige Kette wie im Spiel. Parameter: `track` (coast, ridge, metro, dunes, forest, jeweils auch mit `-sprint`, dunes-jump, coast-drag, alpenpass, apex-ring, red-canyon, preview), `theme`, `weather` (clear, sunset, sunrise, night, rain), `s`, `lateral`, `phase`, `mode`, `cars`, `car`, `color`, `rims`, `spoiler`, `speed`, `steer`, `brake`, `drift`, `damage`, `boost`, `orbit`, `pitch`, `dist`, `height`, `fov`, `eye=x,y,z,tx,ty,tz`, `quality`, `steps`, `run`. `views=a|b|c` rendert mehrere Ansichten einer Szene in ein Blatt.
 - `field=24&phase=countdown&time=0` stellt die Startaufstellung des Spiels auf (vorderste Reihe bei 24 m, auf Rundkursen −5 m).

@@ -62,6 +62,7 @@ Alle Welten folgen genau `state.track` (Punkte, Breite, Rampen, Hindernisse). Dr
 - **Eigener Schattenpass** über `scene.onBeforeRender`: zwei Karten (nah und weit), keine Änderung an `renderer.shadowMap`.
 - **Himmel** aus einer Streuungsrechnung auf der CPU, daraus entsteht auch die Umgebungskarte für Reflexionen. Gesetzt wird `scene.environment`.
 - **Fahrzeuge:** ein bis drei Zeichenaufrufe je Auto, Räder und Lenkung über Knochen, vier Detailstufen nach Bildschirmgröße. Eine Datei je Fahrzeug in `vehicles/designs/`.
+- **Autos werden in kleinen Schritten gebaut** und die Modelle der letzten acht Autos behalten. Bis eine Detailstufe fertig ist, bleibt die bisherige sichtbar.
 - **Welten werden geparkt:** Ein Neustart derselben Strecke übernimmt die fertig berechnete Welt. Der Grafikspeicher wird bei `dispose()` trotzdem vollständig freigegeben.
 - **Kameras** sind reine Posenrechner. Der Vertrag verbietet Kamera-Schreibzugriffe, deshalb wendet das Spiel die Pose selbst an.
 - **Qualität:** vier Stufen, automatische Wahl nach Gerät, dazu ein Regler zur Laufzeit für Partikel, Gras und Detailstufen. Die Auflösung gehört dem Spiel.
@@ -94,12 +95,14 @@ Gemessen mit `dev/tools/bench.mjs` (Node, ein Kern, Qualität hoch, Kamera hinte
 - Ein Neustart derselben Strecke dauert etwa 8 ms, weil die fertige Welt geparkt wird.
 - Hero-Auto, nächste bis fernste Stufe: 138 000 / 47 700 / 12 200 / 8 400 Dreiecke. Übrige Autos 61 000 bis 76 000 in der nächsten Stufe, 2 100 bis 2 800 in der fernsten.
 - Regen kostet zwei zusätzliche Zeichenaufrufe für die Spiegelungen.
+- Weitere Detailstufen der Autos entstehen in Schritten zwischen den Bildern. Der längste Schritt liegt bei rund 50 ms (vorher 360 ms), nur etwa 40 von 1000 dauern länger als 12 ms. Mit fünf neuen Autos ist alles nach etwa 70 Bildern fertig, also noch im Countdown (3 s).
+- Autos im Arbeitsspeicher: höchstens rund 104 MB, auch wenn man beim Händler alle 25 ansieht.
 
 ## Prüfungen
 
 | Prüfung | Ergebnis |
 | --- | --- |
-| `node --test` (Spiel und Grafik) | 43 von 43 bestanden |
+| `node --test` (Spiel und Grafik) | 44 von 44 bestanden |
 | Fahrkorridor (`clear.mjs`, 15 Kurse) | frei bis 3 m Höhe, nichts ragt in die Fahrbahn |
 | Dauertest (`soak.mjs`) | keine Grafikfehler, keine Speicherreste nach `dispose()`, Zustand und Kamera unverändert |
 | Echtes Spiel im Browser (`e2e/browser.mjs` mit zwei zusätzlichen Wartezeiten, siehe unten) | bestanden: Menü, Spielstand, Kauf, zwei Berührungen gleichzeitig, Karriere, Pause, Drag, Bestzeit, Neustart, Konsole ohne Fehler |
