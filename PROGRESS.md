@@ -1,22 +1,20 @@
 # APEX · Übergabe
 
-**Veröffentlichung zurückgestellt.** Laut Nutzer die neue Fassung erst veröffentlichen, wenn Claude mit der gesamten Grafik fertig ist. Bis dahin nur auf `codex/gameplay` sichern. Kein Merge nach `main`, keine manuelle Pages-Ausführung. Bei späterer Fortsetzung zuerst den aktuellen Nutzerauftrag und den tatsächlichen Abschluss auf `claude/graphics` prüfen.
+## Freigabe und Integration
 
-## Aktueller Integrationsstand
-- GitHub Pages ist bereits aktiv. PR #1 wurde zwischenzeitlich auf `main` übernommen. Stand `5334df9` enthält die alte Grafik `0077022`. Der bestehende Workflow `.github/workflows/pages.yml` veröffentlicht nach erfolgreichem Test und Build bei Push auf `main`.
-- Auf `codex/gameplay` wurde `main` übernommen und `claude/graphics` bis `8d1c092` ohne Konflikte integriert. 25 eigenständige Modelle, sechs Hauptwelten, Waldvariante und Studio vorhanden. Die frühere Angabe zu 14 Modellen in Claudes Fortschrittsdatei ist überholt. Die Flotte ist als abgeschlossen gekennzeichnet, die vollständige Grafikabnahme ist noch offen.
-- `src/camera.js` unterstützt die als Funktion definierte Haubengeometrie der TENEBRA. Der Kamerahelfer in Claudes Stand erwartete nur Stützpunkte und brach den Rennstart ab. Wenn Claude das behebt, die Sonderbehandlung prüfen. Keine eigenen Änderungen in `src/graphics/`.
-- iPad-Anpassungen betreffen Pixelbudget, Antialiasing, Ausrichtungswechsel, größere Touch-Ziele und Daumenbewegung zwischen den Pfeilen bei gehaltenem Gas. Vite nutzt explizit `/Racing-Game/`.
-- Produktionsbuild erfolgreich mit Größenwarnung für das kombinierte Grafikpaket. 31 Node-Tests bestanden. 1.000 simulierte Starts (25 × 5 × 8), 40 längere Läufe bis Ergebnis oder freier Runde. Separate Node-Szenenprüfung über 40 Strecken-Modus-Paare und 25 Studiomodelle. Der Studio-Test musste wie im Spiel die separate Garagenkamera nutzen. Browserprüfung der Menüs und des Rennablaufs mit Kompaktgrafik in Chromium und Linux-WebKit. Alle vier TENEBRA-Ansichten in Chromium mit der neuen Detailgrafik ohne WebGL-Fehler geprüft.
-- Vor der endgültigen Freigabe den neuesten Claude-Stand holen, erneut testen, erst nach bestätigtem Abschluss per PR integrieren und den öffentlichen Build inklusive Assets anonym am echten Link prüfen. Keine Tests auf echter iPad-Hardware.
+- Claude hat die gesamte Grafik in [PR #2](https://github.com/Felixieir/Racing-Game/pull/2) und in `src/graphics/PROGRESS.md` als fertig gemeldet. Die Veröffentlichung ist vom Nutzer freigegeben.
+- Auf `codex/gameplay` sind `main` (5334df9) und `claude/graphics` (7429803) konfliktfrei integriert. Die Freigabe erfolgt über den gemeinsamen Pull Request auf `main`. Kein zusätzlicher Merge oder manueller Workflow für die Grafik nötig.
+- Die integrierte Kamera verarbeitet auch die stückweise lineare Haubenkurve des TENEBRA. Der ältere Kameraersatz entfällt. Der Streckentest prüft die erwartete Welt direkt, da die Grafik ihre interne Tabelle nicht mehr exportiert. Der Browsertest wartet auf die bedienbare Rennanzeige.
+- iPad-Anpassungen aus `4b6769d` betreffen Pixelbudget, Antialiasing, Ausrichtungswechsel, größere Touch-Ziele und Daumenbewegung zwischen den Pfeilen bei gehaltenem Gas.
+- Frische Installation und Vite-Build unter `/Racing-Game/` erfolgreich. Vite weist auf die Größe des Hauptpakets hin (rund 439 kB gzip). Linux-WebKit hat den Menü-, Speicher-, Kauf- und Renntest mit Kompaktgrafik bestanden. Vollständige Prüfergebnisse folgen vor dem Merge.
+- [GitHub Pages](https://felixieir.github.io/Racing-Game/) ist öffentlich eingerichtet. Der Workflow `.github/workflows/pages.yml` testet und baut auf `main`, danach wird `dist/` veröffentlicht. Nach dem Merge den erfolgreichen Lauf, die ausgelieferten Dateien und einen anonymen Spielstart prüfen.
 
 ## Weiterarbeiten
 
 1. `git fetch origin` ausführen und die jüngsten Commits beider Branches mit dem unten genannten Stand vergleichen. Lokale Änderungen erhalten.
 2. Mit Node 22.12+ oder 24 die Abhängigkeiten über `npm ci` installieren. `npm run dev` startet das Spiel. Details stehen in [README.md](README.md).
 3. `npm test` und `npm run build` prüfen Simulation, Profil und den Produktionsbuild. `npm run test:browser` baut nochmals und prüft das Spiel unter `/Racing-Game/`. Chromium und WebKit für Playwright müssen installiert sein.
-4. Zum isolierten Grafiktest `npm run build:graphics -- 00770227243046ab53d8c0fed08ba05f5f145ee0` ausführen. `npm run preview` startet dann den kombinierten Stand aus `dist/`. Für die neueste verfügbare Grafik die SHA durch `origin/claude/graphics` ersetzen. Der nächste normale Build überschreibt `dist/` wieder.
-5. Die private Vorschau dieser Cloud-Umgebung läuft aus der getrennten Kopie `/workspace/scratch/apex-preview` auf Port 3000 mit Neustart beim Aufwachen. Sie enthält den Grafikstand `0077022`. Diese historische private Vorschau ist nicht der veröffentlichte Stand.
+4. Der normale Build enthält die integrierte Grafik. Für den Browsertest mit dieser Grafik `APEX_QUALITY=auto node e2e/browser.mjs` verwenden. Die Voreinstellung des Tests ist Kompakt.
 
 ## Frühere Meilensteine und Architektur
 

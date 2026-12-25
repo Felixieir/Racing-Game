@@ -1,4 +1,3 @@
-import { createRaceCamera } from './camera.js'
 import * as THREE from 'three'
 import { createGraphics as fallback } from './fallback/index.js'
 
@@ -60,7 +59,7 @@ export function createView(canvas) {
     const active = quality === 'lite' ? null : art
     active?.setGraphicsQuality?.(quality)
     const motion = !reducedMotion.matches
-    rig = active && createRaceCamera(state.cars[0].vehicleId, {
+    rig = active?.createCameraRig?.({
       shake: motion ? 0.65 : 0,
       cinematicStart: motion,
       cinematicJumps: motion,

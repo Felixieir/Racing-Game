@@ -25,7 +25,10 @@ page.on('response', (response) => {
 const button = (id) => page.locator(`[data-action="${id}"]`).first()
 const click = async (id) => {
   await button(id).click()
-  await page.waitForSelector('#loading', {state:'hidden',timeout:120000})
+  await page.waitForSelector('#loading', { state: 'hidden', timeout: 120000 })
+  if (['start', 'restart', 'advance'].includes(id) || id.startsWith('event:')) {
+    await page.waitForSelector('#app.race:not([inert]) #speed', { timeout: 60000 })
+  }
 }
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('apex.profile.v1')))
 const speed = () =>
@@ -88,7 +91,6 @@ try {
   assert.equal((await saved()).owned['apex-02'].spoiler, 2)
   console.log('Purchase, cosmetics and reload OK')
   await click('start')
-  await page.waitForSelector('#speed')
   await page.evaluate(() => {
     const samples = []
     window.framesSampled = samples
@@ -158,6 +160,7 @@ try {
   assert.equal((await saved()).records['event-02'].won, true)
   assert.ok((await saved()).xp > 0)
   await click('advance')
+  await page.waitForSelector('#rank:text-is("Zeitfahren")', { timeout: 60000 })
   assert.equal(await page.locator('#rank').textContent(), 'Zeitfahren')
   await click('pause')
   await click('leave')

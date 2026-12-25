@@ -1,11 +1,10 @@
-import { createRaceCamera } from '../src/camera.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cars, tracks, quickEvent } from '../src/game/catalog.js'
 import { createRace } from '../src/game/sim.js'
-import { CAMERA_MODES } from '../src/graphics/index.js'
+import { CAMERA_MODES, createCameraRig } from '../src/graphics/index.js'
 import { DESIGNS, resolveDesign } from '../src/graphics/vehicles/designs.js'
-import { THEMES, resolveTheme } from '../src/graphics/worlds/registry.js'
+import { resolveTheme } from '../src/graphics/worlds/registry.js'
 
 const modes = ['circuit', 'sprint', 'time', 'drift', 'drag', 'free', 'elimination', 'jump']
 const skies = ['clear', 'rain', 'sunset', 'night']
@@ -17,7 +16,8 @@ test('release grid launches all 25 vehicles on every track in every mode', (t) =
   assert.deepEqual(tracks.map((track) => track.id), ['coast', 'ridge', 'metro', 'dunes', 'forest'])
   const designs = new Set(Object.values(DESIGNS))
   assert.equal(designs.size, cars.length)
-  const themes = new Set(Object.values(THEMES))
+  const scenery = { coast: 'coast', ridge: 'alpine', metro: 'neon', dunes: 'canyon', forest: 'forest' }
+  const venues = { drag: 'motorsport', jump: 'skylaunch' }
   const input = { gas: 1 }
   for (const [i, car] of cars.entries()) {
     for (const [j, track] of tracks.entries()) {
@@ -31,12 +31,13 @@ test('release grid launches all 25 vehicles on every track in every mode', (t) =
         assert.equal(state.phase, 'racing', label)
         assert.equal(player.vehicleId, car.id, label)
         assert.ok(player.distance > start && player.speed > 0, label)
-        assert.ok(designs.has(resolveDesign(player.vehicleId)), label)
-        assert.ok(themes.has(resolveTheme(state)), label)
+        assert.equal(resolveDesign(player.vehicleId).id, car.id, label)
+        assert.equal(resolveTheme(state).id, venues[mode] ?? scenery[track.id], label)
       }
     }
   }
-  t.diagnostic('Registered body designs: ' + designs.size + '. Scene themes including studio: ' + themes.size)
+  assert.equal(resolveTheme({ phase: 'menu' }).id, 'studio')
+  t.diagnostic('Registered body designs: ' + designs.size + '. Checked all race themes and studio.')
 })
 
 test('all track and mode pairs reach results or complete a free lap with valid camera poses', () => {
@@ -47,7 +48,7 @@ test('all track and mode pairs reach results or complete a free lap with valid c
       const event = quickEvent(mode, track.id, skies[(j + k) % skies.length])
       const { state, step } = createRace(event, car)
       const player = state.cars[0]
-      const rig = createRaceCamera(player.vehicleId)
+      const rig = createCameraRig()
       const input = { gas: 1, nitro: 1, handbrake: Number(mode === 'drift'), steer: 0 }
       let flew = false
       for (let frame = 0; frame < 150 * 120 && !state.result; frame++) {
