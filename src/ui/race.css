@@ -259,3 +259,13 @@
     top: 24%;
   }
 }
+.mobile .tools .tool {
+  min-width: 44px;
+  min-height: 44px;
+}
+.mobile .pedals button, .mobile .arrows button {
+  min-height: 44px;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  backdrop-filter: none;
+}

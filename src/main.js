@@ -70,7 +70,7 @@ function modal(markup) {
 }
 function graphics() {
   if (view) return true
-  const antialias = !['lite', 'low'].includes(profile.settings.quality)
+  const antialias = profile.settings.quality === 'high' || (profile.settings.quality === 'auto' && !navigator.maxTouchPoints)
   if (!canvas.getContext('webgl2', { antialias, powerPreference: 'high-performance' })) {
     modal(
       popup(

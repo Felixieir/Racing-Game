@@ -31,6 +31,17 @@ export function controls(action, active) {
     },
     { passive: false },
   )
+  // Keep the original pointer capture. A thumb can slide between steering
+  // buttons while the other hand holds a pedal or nitro.
+  addEventListener('pointermove', (e) => {
+    const prev = touch.get(e.pointerId)
+    if (!prev || !prev.closest('.arrows')) return
+    const next = document.elementFromPoint(e.clientX, e.clientY)?.closest('.arrows [data-key]')
+    if (!next || next === prev) return
+    touch.set(e.pointerId, next)
+    if (![...touch.values()].includes(prev)) prev.classList.remove('pressed')
+    next.classList.add('pressed')
+  })
   function release(e) {
     const button = touch.get(e.pointerId)
     touch.delete(e.pointerId)
