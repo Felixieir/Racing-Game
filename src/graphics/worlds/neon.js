@@ -34,6 +34,10 @@ export const neon = {
       night: 1, sunElevation: 2, sunAzimuth: 24, energy: 5, sunScale: 0, stars: 0, mie: 2.2,
       nightScale: [0.105, 0.045, 0.045], nightBase: [0.0054, 0.0024, 0.0125], cityGlow: [0.036, 0.014, 0.016], skyTint: [1, 1, 1]
     },
+    sunrise: {
+      night: 1, sunElevation: 2, sunAzimuth: -32, energy: 5, sunScale: 0, stars: 0.12, mie: 1.8,
+      nightScale: [0.075, 0.05, 0.078], nightBase: [0.0036, 0.0036, 0.0135], cityGlow: [0.028, 0.017, 0.021], skyTint: [1, 1, 1]
+    },
     night: {
       night: 1, sunElevation: 30, sunAzimuth: 60, energy: 4.2, sunScale: 0, stars: 0,
       nightScale: [0.003, 0.004, 0.006], nightBase: [0.0014, 0.0021, 0.0048], cityGlow: [0.034, 0.022, 0.019]

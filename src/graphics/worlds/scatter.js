@@ -284,11 +284,14 @@ vec3 leafLight(vec3 w, vec3 n, vec3 albedo, float ao, vec2 vis) {
   #endif
   return c;
 }
+// colour of one kind of plant, trunks and branches keep theirs
+vec3 ownColour(vec3 t, vec3 own) { return mix(vec3(1.0), own, smoothstep(0.85, 1.05, t.g / max(t.r, 0.001))); }
 float cutout(float a) { return clamp((a - 0.42) / max(fwidth(a), 0.08) + 0.5, 0.0, 1.0); }
 `
 
 /**
- * Plants from flora.js. entries: [{ name, seed }] define the kinds used by the item set.
+ * Plants from flora.js. entries: [{ name, seed, tint }] define the kinds used by the item set,
+ * tint recolours one kind, for example autumn leaves.
  * Returns { update(camera), casters } where casters is a mesh for the shadow pass.
  */
 export function createPlants(ctx, items, entries, { cells, radius = 62, tint = [1, 1, 1], shadows = null, capacity = 150 }) {
@@ -302,10 +305,10 @@ export function createPlants(ctx, items, entries, { cells, radius = 62, tint = [
   const uFade = { value: new THREE.Vector2(radius - 14, radius - 2) }
   const uTint = { value: new THREE.Vector3(...tint) }
 
-  const nearMaterial = ctx.own(
+  const nearMaterial = (own = [1, 1, 1]) => ctx.own(
     shaderMaterial(ctx, {
       head: true,
-      uniforms: { uLeaves: { value: leaves }, uFade, uTint },
+      uniforms: { uLeaves: { value: leaves }, uFade, uTint, uOwn: { value: new THREE.Vector3(...own) } },
       vertex: /* glsl */ `
 attribute vec4 iA, iB;
 attribute vec2 aAo;
@@ -337,13 +340,13 @@ varying vec2 vUv, vAo, vS;
 varying vec3 vN, vC;
 varying float vFade;
 uniform sampler2D uLeaves;
-uniform vec3 uTint;
+uniform vec3 uTint, uOwn;
 ${FOLIAGE}
 void main() {
   vec4 t = texture2D(uLeaves, vUv);
   float a = cutout(t.a);
   if (a < 0.25 || axIGN(gl_FragCoord.xy) < vFade) discard;
-  vec3 c = leafLight(vAxW, normalize(vN), t.rgb * vC * uTint, vAo.x, vS);
+  vec3 c = leafLight(vAxW, normalize(vN), t.rgb * vC * uTint * ownColour(t.rgb, uOwn), vAo.x, vS);
   gl_FragColor = vec4(axTone(axFog(c, vAxW)), a);
   #include <colorspace_fragment>
 }`,
@@ -351,6 +354,7 @@ void main() {
       alphaToCoverage: true
     })
   )
+  const plain = nearMaterial()
   const meshes = entries.map(e => {
     const m = plantMesh(e.name, e.seed)
     const g = ctx.own(new THREE.BufferGeometry())
@@ -359,7 +363,7 @@ void main() {
     g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2))
     g.setAttribute('aAo', new THREE.BufferAttribute(m.ao, 2))
     g.setIndex(new THREE.BufferAttribute(m.index, 1))
-    return { geometry: g, material: nearMaterial }
+    return { geometry: g, material: e.tint ? nearMaterial(e.tint) : plain }
   })
   const near = createNearSet(ctx, set, meshes, { radius, capacity })
   for (const m of near.meshes) ctx.root.add(m)
@@ -367,11 +371,12 @@ void main() {
   // --- far set: one camera facing card per plant ---------------------------------------------
   const quad = new Float32Array([-0.5, 0, 0.5, 0, 0.5, 1, -0.5, 1])
   const cell = new Float32Array(set.count * 4)
-  const aspect = new Float32Array(set.count)
+  const form = new Float32Array(set.count * 4) // aspect and colour of the kind
   for (let i = 0; i < set.count; i++) {
     const r = imp.rects[set.kind[i]]
     cell.set(r.slice(0, 4), i * 4)
-    aspect[i] = r[4]
+    form[i * 4] = r[4]
+    form.set(entries[set.kind[i]].tint || [1, 1, 1], i * 4 + 1)
   }
   const card = ctx.own(new THREE.InstancedBufferGeometry())
   card.setAttribute('position', new THREE.BufferAttribute(quad, 2))
@@ -379,7 +384,7 @@ void main() {
   card.setAttribute('iA', new THREE.InstancedBufferAttribute(set.a, 4))
   card.setAttribute('iB', new THREE.InstancedBufferAttribute(set.b, 4, true))
   card.setAttribute('iCell', new THREE.InstancedBufferAttribute(cell, 4))
-  card.setAttribute('iAspect', new THREE.InstancedBufferAttribute(aspect, 1))
+  card.setAttribute('iForm', new THREE.InstancedBufferAttribute(form, 4))
   card.instanceCount = set.count
   card.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6)
   const farMaterial = ctx.own(
@@ -387,10 +392,9 @@ void main() {
       head: true,
       uniforms: { uCard: { value: colour }, uShape: { value: shape }, uFade, uTint },
       vertex: /* glsl */ `
-attribute vec4 iA, iB, iCell;
-attribute float iAspect;
+attribute vec4 iA, iB, iCell, iForm;
 varying vec2 vUv, vS;
-varying vec3 vC, vR, vF;
+varying vec3 vC, vR, vF, vOwn;
 varying float vFade;
 uniform vec2 uFade;
 void main() {
@@ -400,20 +404,21 @@ void main() {
   vF = vec3(d.x / max(l, 0.01), 0.0, d.z / max(l, 0.01));
   vR = vec3(vF.z, 0.0, -vF.x);
   float flip = iB.x > 0.5 ? -1.0 : 1.0;
-  vec3 p = vR * position.x * iAspect * iA.w * (0.86 + iB.y * 0.3) + vec3(0.0, position.y * 1.02 - 0.004, 0.0) * iA.w;
+  vec3 p = vR * position.x * iForm.x * iA.w * (0.86 + iB.y * 0.3) + vec3(0.0, position.y * 1.02 - 0.004, 0.0) * iA.w;
   vec4 w = vec4(iA.xyz + p, 1.0);
   vAxW = w.xyz;
   vR *= flip;
   vUv = iCell.xy + vec2(position.x * flip + 0.5, position.y) * iCell.zw;
   vS = iB.zw;
   vC = vec3(0.78 + iB.y * 0.44, 0.84 + iB.y * 0.32, 0.86 + fract(iB.y * 7.0) * 0.25);
+  vOwn = iForm.yzw;
   gl_Position = projectionMatrix * viewMatrix * w;
   axFar();
   if (vFade <= 0.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
 }`,
       fragment: /* glsl */ `
 varying vec2 vUv, vS;
-varying vec3 vC, vR, vF;
+varying vec3 vC, vR, vF, vOwn;
 varying float vFade;
 uniform sampler2D uCard, uShape;
 uniform vec3 uTint;
@@ -425,7 +430,7 @@ void main() {
   vec3 q = texture2D(uShape, vUv).rgb;
   vec2 m = q.xy * 2.0 - 1.0;
   vec3 n = normalize(vR * m.x + vec3(0.0, m.y, 0.0) + vF * sqrt(max(0.05, 1.0 - dot(m, m))));
-  vec3 c = leafLight(vAxW, n, t.rgb * vC * uTint, q.z, vS);
+  vec3 c = leafLight(vAxW, n, t.rgb * vC * uTint * ownColour(t.rgb, vOwn), q.z, vS);
   gl_FragColor = vec4(axTone(axFog(c, vAxW)), a);
   #include <colorspace_fragment>
 }`,

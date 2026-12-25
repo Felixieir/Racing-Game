@@ -1298,13 +1298,11 @@ function concat(parts, bones) {
   }
   return out
 }
+
 /**
  * Ready to upload vehicle: LOD 0/1 give { paint, trim, glass }, coarser levels one single
  * mesh in `trim` that contains the painted surfaces as well.
  */
-/** true if this combination has been built before, so using it costs nothing. */
-export const isAssembled = (d, { rims = 0, spoiler = 0 }, lod) => store.has(`a:${d.id}:${rims}:${spoiler}:${lod}`)
-
 export function assemble(d, { rims = 0, spoiler = 0 }, lod) {
   return memo(`a:${d.id}:${rims}:${spoiler}:${lod}`, () => {
     const b = bodyData(d, lod)

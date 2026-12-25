@@ -18,14 +18,62 @@ import { signSheet } from './signs.js'
 import { createProps, face } from './props.js'
 import { barn, cableCar, chalet, chapel, milestone, summitCross } from './alpine-props.js'
 import { createLake, createWaterfall, waterMaterial } from './water.js'
+import { createLeaves, leafLitter } from './leaves.js'
+
+/** High summer mountains with open meadows. */
+const ALPS = {
+  peaks: 1, // height of the mountains around the course
+  treeline: 330,
+  snowline: 560,
+  woods: [0.4, 0.58], // range of the noise in which a meadow turns into forest
+  density: [0.95, 0.55], // trees on the mountain side and towards the lake
+  layers: [['grass', 1], ['forest', 2], ['gravel', 4], ['rock', 3], ['snow', 5]],
+  litter: 0, // forest floor below the trees next to the road
+  far: [0.02, 0.034, 0.018], // colour of distant woods
+  trees: [{ name: 'spruce', seed: 1 }, { name: 'spruce', seed: 2 }, { name: 'larch', seed: 1 }],
+  cells: ['spruce', 'larch', 'bark'],
+  kind: (r, v) => (r < 0.72 ? (v > 0.5 ? 0 : 1) : 2),
+  tall: [8.5, 21],
+  small: 1, // height of broadleaf trees compared to that
+  leaves: null
+}
+/** Dense mixed forest in autumn below lower, wooded mountains. */
+const WOODS = {
+  ...ALPS,
+  peaks: 0.4,
+  treeline: 640,
+  snowline: 1300,
+  woods: [0.27, 0.44],
+  density: [1, 0.85],
+  layers: [['grass', 1, [0x34361a, 0x4e4c26, 0x696131, 0x857642, 0xa29262]], ['forest', 2, [0x432d17, 0x6c451f, 0x965f25, 0xbd8330, 0x6e6632]], ['gravel', 4], ['rock', 3], ['snow', 5]],
+  litter: 0.95,
+  far: [0.052, 0.04, 0.012],
+  trees: [
+    { name: 'spruce', seed: 1 },
+    { name: 'spruce', seed: 2 },
+    { name: 'larch', seed: 1, tint: [3.3, 1.55, 1.2] },
+    { name: 'birch', seed: 1, tint: [2.7, 0.98, 0.75] },
+    { name: 'broad', seed: 1, tint: [2.1, 0.42, 0.6] },
+    { name: 'broad', seed: 2, tint: [2.3, 0.72, 0.6] }
+  ],
+  cells: ['spruce', 'larch', 'leaves', 'bark'],
+  /** group: noise that gathers broadleaf trees in stands */
+  kind(r, v, group) {
+    const share = 0.12 + 0.62 * smooth(0.38, 0.6, group)
+    if (r < share) return v < 0.4 ? 3 : v < 0.7 ? 4 : 5
+    return r < share + 0.16 ? 2 : v > 0.5 ? 0 : 1
+  },
+  small: 0.72,
+  leaves: [[0.42, 0.23, 0.025], [0.36, 0.11, 0.018], [0.2, 0.045, 0.016]]
+}
 
 export const alpine = {
   id: 'alpine',
   apron: [56, 150],
-  lighting: { base: { altitude: 900, groundAlbedo: [0.11, 0.14, 0.08] }, sunset: { sunElevation: 15, sunAzimuth: 52 } },
+  lighting: { base: { altitude: 900, groundAlbedo: [0.11, 0.14, 0.08] }, sunset: { sunElevation: 15, sunAzimuth: 52 }, sunrise: { sunElevation: 13, sunAzimuth: -48, fogDensity: 0.0009, fogFalloff: 0.02 } },
   /** Tells the renderer early whether headlights are needed in daylight. */
   tunnels: path => plan(path).tunnels.length > 0,
-  build({ ctx, path, lighting, shadows }) {
+  build({ ctx, path, lighting, shadows }, look = ALPS) {
     const { fall, tunnels } = plan(path)
     ctx.canopy = true
     ctx.strip = tunnels.length > 0
@@ -65,7 +113,7 @@ export const alpine = {
           if (da > Math.PI) da = Math.PI * 2 - da
           amp *= 1 - gap * 0.86 * smooth(0.8, 0.25, da)
         }
-        if (amp > 0) out += amp * (T(x / 7600 + 0.13, z / 7600 + 0.36) * 1700 + 40)
+        if (amp > 0) out += amp * (T(x / 7600 + 0.13, z / 7600 + 0.36) * 1700 + 40) * look.peaks
       }
       if (mix > 0) {
         // basin with a lake inside
@@ -101,11 +149,10 @@ export const alpine = {
       const apron = lerp(pool, fall.road - 0.6, smooth(-22, -58, b)) + Math.abs(a) * 0.05
       return lerp(apron, top, Math.max(k, ledge))
     }
-    const treeline = 330
     /** Woodland density 0..1, shared by trees, ground cover, ambient light and distant tint. */
     const canopy = (x, z, y) => {
-      const c = smooth(0.4, 0.58, noise(x / 700 + 0.13, z / 700 + 0.71) * 0.62 + noise(x / 190, z / 190) * 0.38)
-      const line = smooth(treeline + 60, treeline - 70, y + noise(x / 420, z / 420) * 120)
+      const c = smooth(look.woods[0], look.woods[1], noise(x / 700 + 0.13, z / 700 + 0.71) * 0.62 + noise(x / 190, z / 190) * 0.38)
+      const line = smooth(look.treeline + 60, look.treeline - 70, y + noise(x / 420, z / 420) * 120)
       return c * line * smooth(lake + 1, lake + 5, y)
     }
     const timing = {}
@@ -114,22 +161,18 @@ export const alpine = {
     timing.land = performance.now() - t1
     const t2 = performance.now()
     const surface = createSurface(ctx, {
-      layers: [
-        ['grass', 1],
-        ['forest', 2],
-        ['gravel', 4],
-        ['rock', 3],
-        ['snow', 5]
-      ]
+      layers: look.layers,
+      forest: look.far
     })
     const mean = surface.mean
     timing.surface = performance.now() - t2
     const paint = (x, y, z, ny, f, w) => {
       const e = f.d - half
       w[0] = noise(x / 145, z / 145) * smooth(8, 30, e)
+      if (look.litter) w[0] = Math.max(w[0], look.litter * canopy(x, z, y) * smooth(0.8, 5, e))
       w[1] = smooth(3.2, 0.6, e) * (f.exact ? 1 - land.covered(f.s, 1) : 1) + smooth(2.2, 0, y - lake) * 0.9
       w[2] = smooth(470, 720, y + noise(x / 800, z / 800) * 260) * 0.5
-      w[3] = smooth(560, 760, y + noise(x / 1000 + 0.3, z / 1000) * 420 - 210)
+      w[3] = smooth(look.snowline, look.snowline + 200, y + noise(x / 1000 + 0.3, z / 1000) * 420 - 210)
       if (fall) {
         const d = Math.hypot(x - fall.x, z - fall.z)
         if (d < 62) w[2] = Math.max(w[2], smooth(62, 30, d) * (0.55 + 0.45 * smooth(0.95, 0.75, ny)))
@@ -158,7 +201,7 @@ export const alpine = {
         land.probe(px, pz, f)
         const e = f.d - half
         if (e < 5 || f.d > reach) continue
-        const chance = c * (f.inside > 0 ? 0.55 : 0.95) * lerp(1, 0.4, smooth(90, reach, f.d)) * smooth(4, 13, e + (size - 0.5) * 6)
+        const chance = c * look.density[f.inside > 0 ? 1 : 0] * lerp(1, 0.4, smooth(90, reach, f.d)) * smooth(4, 13, e + (size - 0.5) * 6)
         if (pick > chance) continue
         const y = land.height(px, pz, f)
         if (y < lake + 0.9) continue
@@ -168,11 +211,11 @@ export const alpine = {
         if (fall && Math.hypot(px - fall.x + fall.bx * 12, pz - fall.z + fall.bz * 12) < 34) continue
         if (sites.some(s => Math.hypot(px - s.x, pz - s.z) < s.r)) continue
         land.light(px, pz, vis)
-        const kind = pick * 997 % 1 < 0.72 ? (turn > 0.5 ? 0 : 1) : 2
-        items.add(px, y - 0.15, pz, lerp(8.5, 21, Math.pow(size, 0.8)), turn * 6.28, kind, tint, vis[0], vis[1])
+        const kind = look.kind((pick * 997) % 1, turn, noise(px / 170 + 0.37, pz / 170 + 0.82))
+        items.add(px, y - 0.15, pz, lerp(look.tall[0], look.tall[1], Math.pow(size, 0.8)) * (kind > 2 ? look.small : 1), turn * 6.28, kind, tint, vis[0], vis[1])
       }
     }
-    const plants = createPlants(ctx, items, [{ name: 'spruce', seed: 1 }, { name: 'spruce', seed: 2 }, { name: 'larch', seed: 1 }], { cells: ['spruce', 'larch', 'bark'], shadows, radius: 64, tint: [1.75, 1.75, 1.7] })
+    const plants = createPlants(ctx, items, look.trees, { cells: look.cells, shadows, radius: 64, tint: [1.75, 1.75, 1.7] })
     createShade(ctx, land, plants.set)
     timing.trees = performance.now() - t3
     timing.count = plants.count
@@ -184,8 +227,8 @@ export const alpine = {
     timing.mesh = performance.now() - t0
     const lampPower = 1.7 / lighting.exposure
     if (tunnels.length) createLamps(ctx, path, { lamps: tunnels.flatMap(t => lampList(t, lampPower)), rows: tunnelRows(tunnels, lampPower) })
-    createRoad(ctx, path, {}, (x, y, z, s, lat) => land.visibility(x, y, z, s, lat, []))
-    const signs = signSheet(['apex', 'start', 'go', 'finish', 'stripes', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'serpentine', 'rocks', 'elk', 'limit80', 'noPassing', 'tunnel', 'pass', 'villages', 'scenic', 'km1', 'km2', 'km3', 'km4'])
+    createRoad(ctx, path, look.leaves ? { marks: leafLitter(ctx, half, look.leaves) } : {}, (x, y, z, s, lat) => land.visibility(x, y, z, s, lat, []))
+    const signs = signSheet(['apex', 'start', 'go', 'finish', 'stripes', 'volta', 'krato', 'helio', 'nordlys', 'meridian', 'arcus', 'bendLeft', 'bendRight', 'serpentine', 'rocks', 'elk', 'limit80', 'noPassing', 'tunnel', 'escape', 'pass', 'villages', 'scenic', 'km1', 'km2', 'km3', 'km4'])
     const kit = createKit(ctx, { light: (x, y, z, out) => land.light(x, z, out), signs: signs.raster })
     kit.signUv = signs
     const props = createProps(ctx, { path, land, kit, signs })
@@ -335,15 +378,16 @@ export const alpine = {
       }
     }
     timing.rocks = createRocks(ctx, land, surface.material, stones)
+    if (look.leaves) createLeaves(ctx, { colours: look.leaves })
     return {
       fall,
       sites,
       horizon: sky =>
         land.horizon(sky, (x, z, h, up) => {
           const rock = smooth(0.24, 0.46, 1 - up)
-          const snow = smooth(560, 760, h) * (1 - rock)
+          const snow = smooth(look.snowline, look.snowline + 200, h) * (1 - rock)
           const wood = canopy(x, z, h) * (1 - rock)
-          return [0, 1, 2].map(c => lerp(lerp(lerp(mean[0][c], [0.02, 0.034, 0.018][c], wood), mean[3][c], rock), mean[4][c], snow))
+          return [0, 1, 2].map(c => lerp(lerp(lerp(mean[0][c], look.far[c], wood), mean[3][c], rock), mean[4][c], snow))
         }),
       land,
       tris,
@@ -362,8 +406,18 @@ export const alpine = {
   }
 }
 
-/** Same generator for the lower, wooded course. */
-export const forest = { ...alpine, id: 'forest' }
+/** Same generator for the lower course through an autumn forest. */
+export const forest = {
+  ...alpine,
+  id: 'forest',
+  lighting: {
+    ...alpine.lighting,
+    base: { altitude: 500, groundAlbedo: [0.15, 0.115, 0.055] },
+    sunset: { ...alpine.lighting.sunset, fill: 4.2 },
+    clear: { fill: 2.7, sunElevation: 30, sunAzimuth: 132, sunTint: [1.05, 0.99, 0.9], exposure: 1.75, fogDensity: 0.0002 }
+  },
+  build: args => alpine.build(args, WOODS)
+}
 
 /** Starting lights follow the contract phases: all red during the countdown, then green. */
 export function startLights(kit, state) {

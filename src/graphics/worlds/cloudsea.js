@@ -142,65 +142,6 @@ void main() {
   return { ...sea, uniforms, material }
 }
 
-/** Slow veils of mist: list of { x, y, z, size, k }. Soft sprites in one draw call. */
-export function createVeils(ctx, list, { alpha = 0.5 } = {}) {
-  if (!list.length) return null
-  const { THREE } = ctx
-  const g = ctx.own(new THREE.InstancedBufferGeometry())
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
-  g.setIndex([0, 1, 2, 0, 2, 3])
-  g.setAttribute('iA', new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(v => [v.x, v.y, v.z, v.size])), 4))
-  g.setAttribute('iB', new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap((v, i) => [v.k ?? 1, (i * 0.618) % 1])), 2))
-  g.instanceCount = list.length
-  const material = ctx.own(
-    shaderMaterial(ctx, {
-      uniforms: { uAlpha: { value: alpha } },
-      transparent: true,
-      depthWrite: false,
-      vertex: /* glsl */ `
-attribute vec4 iA;
-attribute vec2 iB;
-varying vec4 vQ;
-varying vec3 vLight;
-void main() {
-  float life = fract(uAxTime * 0.021 + iB.y);
-  vec3 c = iA.xyz + vec3(18.0, 5.0, 9.0) * (life - 0.5) * 2.0;
-  vec3 f = cameraPosition - c;
-  float dist = length(f);
-  f /= dist;
-  vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), f));
-  vec3 u = cross(f, r);
-  vec3 w = c + (r * position.x * 1.7 + u * position.y * 0.62) * iA.w;
-  vAxW = w;
-  float back = pow(clamp(dot(-f, uAxSun), 0.0, 1.0), 4.0);
-  vLight = 0.92 * (uAxSunCol * 0.31831 * (0.62 + back) + mix(uAxHorizon, uAxUp, 0.5) * 0.85);
-  vQ = vec4(position.xy, iB.y, iB.x * sin(life * 3.14159) * smoothstep(iA.w * 0.5, iA.w * 1.6, dist));
-  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
-  axFar();
-}`,
-      fragment: /* glsl */ `
-varying vec4 vQ;
-varying vec3 vLight;
-uniform float uAlpha;
-void main() {
-  float r = dot(vQ.xy, vQ.xy);
-  if (r > 1.0) discard;
-  vec4 a = texture2D(uAxNoise, vQ.xy * vec2(0.11, 0.07) + vQ.z * 7.0 + uAxTime * vec2(0.002, 0.0));
-  float k = (1.0 - r) * (1.0 - r) * smoothstep(0.3, 0.75, a.r * 0.7 + a.g * 0.45);
-  gl_FragColor = vec4(axTone(axFog(vLight, vAxW)), k * vQ.w * uAlpha);
-  #include <colorspace_fragment>
-}`
-    })
-  )
-  const mesh = new THREE.Mesh(g, material)
-  mesh.name = 'veils'
-  mesh.frustumCulled = false
-  mesh.matrixAutoUpdate = false
-  mesh.renderOrder = 912
-  ctx.root.add(mesh)
-  return mesh
-}
-
 /** Colour of the northern lights by height, shared with the painted environment map. */
 const CURTAIN = [[0.05, 0.75, 0.36], [0.03, 0.42, 0.55], [0.34, 0.08, 0.5]]
 

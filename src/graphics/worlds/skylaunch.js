@@ -17,7 +17,7 @@ import { signSheet } from './signs.js'
 import { face } from './props.js'
 import { startLights } from './alpine.js'
 import { COLUMNS, contours, createCliffs, island } from './basalt.js'
-import { auroraPaint, createAurora, createCloudSea, createVeils } from './cloudsea.js'
+import { auroraPaint, createAurora, createCloudSea } from './cloudsea.js'
 import { createBeacons, createLetters, createLines, INK } from './neon-props.js'
 import { createVenue, PATTERNS } from './motorsport-props.js'
 import { createCrowd, createFlags, createParked, People, POSE, SHIRTS } from './motorsport-crowd.js'
@@ -326,7 +326,7 @@ export const skylaunch = {
     lap('props')
     createCrowd(ctx, populate(venue), { lit, wet: lighting.rain ?? 0 })
     createFlags(ctx, venue.flags, { lit, wind: 0.75 })
-    createParked(ctx, venue.parked.map(({ m, van }, i) => ({ x: m[3], y: m[7], z: m[11], turn: Math.atan2(m[2], m[0]), color: PAINTS[(i * 7) % PAINTS.length], van, sun: 1, sky: 1 })), { lit })
+    createParked(ctx, venue.parked.map(({ m, van }, i) => ({ x: m[3], y: m[7], z: m[11], turn: Math.atan2(m[2], m[0]), color: PAINTS[(i * 7) % PAINTS.length], tall: van, sun: 1, sky: 1 })), { lit })
     lap('people')
     if (lit) illuminate(venue, lighting)
     lap('lamps')
