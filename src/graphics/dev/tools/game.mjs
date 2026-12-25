@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { opt, positional } from './args.mjs'
+import { launch } from './browser.mjs'
 
 const [root, out] = positional
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -18,8 +19,7 @@ const load = createRequire(path.join(path.resolve(root), 'package.json'))
 const { build, preview } = await import(pathToFileURL(load.resolve('vite')).href.replace('index.cjs', 'dist/node/index.js'))
 if (opt.build !== '0') await build({ root, base: '/Racing-Game/', logLevel: 'error' })
 const server = await preview({ root, base: '/Racing-Game/', logLevel: 'error', preview: { host: '127.0.0.1', port: +(opt.port || 4317), strictPort: false } })
-const { chromium } = createRequire(import.meta.url)('playwright')
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await launch()
 const page = await browser.newPage({ viewport: { width: +(opt.w || 1180), height: +(opt.h || 820) }, deviceScaleFactor: +(opt.dpr || 1) })
 const errors = []
 page.on('pageerror', e => errors.push(e.message))

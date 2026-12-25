@@ -280,6 +280,14 @@ function portal(kit, path, s, dir, { stone }) {
   const masonry = { color: stone, rough: 0.92, surf: SURF.stone }
   const vis = null
   kit.add(front, masonry, o, vis)
+  // paved aprons on both sides, the terrain leaves its cells open here as well
+  const out = path.at(s - dir * 7, {})
+  const fall = Math.atan2(out.y - p.y, 7)
+  for (const sg of [-1, 1]) {
+    kit.add(box(W - half - 1.6, 1.8, 8, 0.05), { ...masonry, rough: 0.95 }, M.mul(o, M.rx(-fall), M.t(sg * (W + half + 1.6) * 0.5, -1.04, 3.9)), vis)
+    // low wing walls lean into the slope
+    kit.add(box(4.6, 6.4, 1.3, 0.05), masonry, M.mul(o, M.t(sg * (W + 1.9), 1.6, -1)), vis)
+  }
   // block behind the facade closes the cut in the terrain
   const hull = new Geo()
   const plate = (a, b, c, d, nor) => {

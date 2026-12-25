@@ -15,8 +15,9 @@ function* rows(path, step) {
 /**
  * options.barrier(s, side) returns 'rail' | 'wall' | 'wood' | 'concrete' | 'none'
  * options.covered(s) > 0 inside of tunnels, where no strip is needed
+ * options.skip(s, side) leaves out sections that border on something else, like a paved area
  */
-export function createVerge(ctx, land, { material, paint, kit, barrier, stone = [0.235, 0.222, 0.198], posts = true, step = 4, section = 96 }) {
+export function createVerge(ctx, land, { material, paint, kit, barrier, stone = [0.235, 0.222, 0.198], posts = true, step = 4, section = 96, skip = null }) {
   const { THREE } = ctx
   const { path, WALL } = land
   const { half } = path
@@ -108,7 +109,7 @@ export function createVerge(ctx, land, { material, paint, kit, barrier, stone = 
       }
       for (let i = 0; i < n - 1; i++) {
         const mid = (S[from + i] + S[from + i + 1]) / 2
-        if (land.covered(mid, 0.01) > 0.5 || land.spanned(mid, 0.01) > 0.5) continue
+        if (land.covered(mid, 0.01) > 0.5 || land.spanned(mid, 0.01) > 0.5 || skip?.(mid, sg)) continue
         for (let k = 0; k < COLS - 1; k++) {
           const a = base + i * COLS + k
           const b = a + 1

@@ -7,6 +7,7 @@ import { createJets, JET } from './jets.js'
 import { createLens } from './lens.js'
 import { createParticles, KIND } from './particles.js'
 import { createSkids } from './skids.js'
+import { createWetMirror } from './wet.js'
 
 const REACH = 170 // metres around the camera in which particles are born
 const DARK = [0, 0, 0]
@@ -24,6 +25,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
   const jets = createJets(ctx)
   const glows = createGlows(ctx, 176)
   const field = studio ? null : createField(ctx, lighting)
+  const mirror = studio || tier.water === 0 || wetness < 0.15 ? null : createWetMirror(ctx, lighting)
   const lens = studio || tier.water === 0 ? null : createLens(ctx, lighting)
   if (lighting.night || lighting.lamps) pool.uniforms.uLamp.value.set(1, 0.86, 0.68)
   const density = tier.particles / 1400
@@ -314,6 +316,7 @@ export function createEffects(ctx, { path, world, lighting, theme }) {
       field.update(cam, dt, clock, { open, cabin: !!hero && hero.distance < 1.15, plane, lamp: ctx.lampAt ? ctx.lampAt(rel.s, rel.lateral) : DARK })
     }
     const v = m ? Math.hypot(m.vx, m.vz) : 0
+    mirror?.update(cam, fleet)
     lens?.update(cam, dt, clock, { visible: vis[0], nitro: m ? m.boost * smooth(15, 45, v) : 0, speed: smooth(35, 90, v) })
   }
 

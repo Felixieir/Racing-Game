@@ -36,6 +36,8 @@ export class Field {
     return x >= this.x0 && z >= this.z0 && x <= this.x0 + (this.nx - 1) * this.step && z <= this.z0 + (this.nz - 1) * this.step
   }
 }
+/** Edge length of the finest terrain leaves in metres. */
+const FINEST = 48
 const cover = (x0, z0, x1, z1, step) => new Field(x0, z0, step, Math.ceil((x1 - x0) / step) + 2, Math.ceil((z1 - z0) / step) + 2)
 
 /**
@@ -49,6 +51,8 @@ const cover = (x0, z0, x1, z1, step) => new Field(x0, z0, step, Math.ceil((x1 - 
  *   bridges           [{ start, end }] sections where the ground below the road stays natural
  *   floor             lowest visible level (the sea) for light, silhouettes and placement
  *   margin            size of the finely sampled surroundings
+ *   tuck(s, side)     distance from the road edge up to which the terrain mesh stays hidden below
+ *                     ground meshes of the world (default 4.6, made for createVerge)
  */
 export function createLand(ctx, path, options) {
   const o = { verge: 2.6, blend: 34, margin: 460, walls: null, tunnels: [], extent: 3072, ...options }
@@ -117,6 +121,9 @@ export function createLand(ctx, path, options) {
 
   // --- tunnels ----------------------------------------------------------------------------
   const tunnels = o.tunnels
+  // meshLand leaves out the cells that step up onto the tube, the ground stays below the roof
+  // of the portal block (10 m deep) until this gap is covered
+  const mouth = 0.6 + (1.42 * FINEST) / ctx.quality.tier.cells
   /** 1 inside of a tunnel, falling to 0 outside of its portals. */
   function covered(s, soft = 5) {
     let k = 0
@@ -196,12 +203,15 @@ export function createLand(ctx, path, options) {
     let k = smooth(o.verge, o.verge + soft, e)
     if (bridges.length) k = Math.max(k, spanned(f.s))
     if (tunnels.length) {
-      const c = covered(f.s)
+      const c = covered(f.s, 0.3)
       if (c > 0) {
-        // the hill closes above the tube
+        // the hill closes above the tube, its slope starts right behind the masonry of the portal
         const top = f.road + o.tunnelCover
+        let into = Infinity
+        for (const t of tunnels) if (f.s > t.start - 12 && f.s < t.end + 12) into = Math.min(f.s - t.start, t.end - f.s)
+        const slope = top - 0.6 + Math.max(0, into - mouth) * 0.9 + Math.max(0, f.d - half - 9) * 0.9
         k = Math.max(k, c)
-        return lerp(base, Math.max(natural, top + (natural - top) * smooth(half + 4, half + 30, f.d)), k)
+        return lerp(base, Math.min(slope, Math.max(natural, top + (natural - top) * smooth(half + 4, half + 30, f.d))), k)
       }
     }
     return lerp(base, natural, k)
@@ -211,11 +221,12 @@ export function createLand(ctx, path, options) {
     const h = height(x, z, f)
     if (!f.exact) return h
     const e = f.d - half
-    if (e > 7.6) return h
+    const tuck = o.tuck ? o.tuck(f.s, f.side) : 4.6
+    if (e > tuck + 3) return h
     if (tunnels.length && covered(f.s, 0.01) > 0.5) return h
     if (bridges.length && spanned(f.s) > 0.5) return h
     const low = Math.min(f.road, h) - 0.9
-    return lerp(low, h, smooth(4.6, 7.6, e))
+    return lerp(low, h, smooth(tuck, tuck + 3, e))
   }
 
   // --- coarse rasters for light and for placing things ----------------------------------------
@@ -359,25 +370,13 @@ export function createLand(ctx, path, options) {
   return { options: o, path, probe, horizon, height, meshHeight, covered, spanned, stepAt, WALL, near, far, quick, noise, sunlit, light, visibility, center: [cx, cz] }
 }
 
-/** True where terrain cells must be left out so that a tunnel stays open. */
-function portalHole(land, f) {
-  if (!f.exact || !land.options.tunnels.length) return false
-  const { half } = land.path
-  if (f.d > half + 5.2) return false
-  for (const t of land.options.tunnels) {
-    if (f.s > t.start - 9 && f.s < t.start + 9) return true
-    if (f.s > t.end - 9 && f.s < t.end + 9) return true
-  }
-  return false
-}
-
 /**
  * Adaptive terrain mesh: quadtree cells become finer towards the course. Leaves are merged
  * into patches, one draw call each.
  * paint(x, y, z, ny, f, out) fills four layer weights 0..1.
  * skip(x, z, size) leaves out cells nobody can see, e.g. the deep sea bed.
  */
-export function* meshLand(ctx, land, { paint, material, base = 48, onPatch, skip = null }) {
+export function* meshLand(ctx, land, { paint, material, base = FINEST, patch = 4, onPatch, skip = null }) {
   const { THREE } = ctx
   const [cx, cz] = land.center
   const root = base * 2 ** Math.ceil(Math.log2((land.options.extent * 2) / base))
@@ -400,7 +399,7 @@ export function* meshLand(ctx, land, { paint, material, base = 48, onPatch, skip
       return
     }
     if (skip?.(x, z, size)) return
-    const P = Math.max(base * 4, size * 2)
+    const P = Math.max(base * patch, size * 2)
     const key = `${P}:${Math.floor((x - cx) / P)}:${Math.floor((z - cz) / P)}`
     if (!patches.has(key)) patches.set(key, [])
     patches.get(key).push([x, z, size])
@@ -409,6 +408,8 @@ export function* meshLand(ctx, land, { paint, material, base = 48, onPatch, skip
 
   const G = CELLS + 3
   const H = new Float32Array(G * G)
+  const under = new Uint8Array(G * G)
+  const away = new Float32Array(G * G)
   const w = [0, 0, 0, 0]
   const vis = [1, 1]
   const ring = CELLS + 1
@@ -429,18 +430,17 @@ export function* meshLand(ctx, land, { paint, material, base = 48, onPatch, skip
     let nv = 0
     for (const [x0, z0, size] of leaves) {
       const c = size / CELLS
-      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) H[j * G + i] = land.meshHeight(x0 + (i - 1) * c, z0 + (j - 1) * c, f)
-      const start = nv
       const holes = land.options.tunnels.length && size <= base * 2
-      const cut = holes ? new Uint8Array(CELLS * CELLS) : null
-      if (holes) {
-        for (let j = 0; j < CELLS; j++) {
-          for (let i = 0; i < CELLS; i++) {
-            land.probe(x0 + (i + 0.5) * c, z0 + (j + 0.5) * c, f)
-            cut[j * CELLS + i] = portalHole(land, f) ? 1 : 0
-          }
+      for (let j = 0; j < G; j++) {
+        for (let i = 0; i < G; i++) {
+          const q = j * G + i
+          H[q] = land.meshHeight(x0 + (i - 1) * c, z0 + (j - 1) * c, f)
+          if (!holes) continue
+          under[q] = f.exact && land.covered(f.s, 0.01) > 0.5 ? 1 : 0
+          away[q] = f.exact ? f.d : Infinity
         }
       }
+      const start = nv
       for (let j = 0; j < ring; j++) {
         for (let i = 0; i < ring; i++) {
           const q = (j + 1) * G + i + 1
@@ -455,7 +455,12 @@ export function* meshLand(ctx, land, { paint, material, base = 48, onPatch, skip
       }
       for (let j = 0; j < CELLS; j++) {
         for (let i = 0; i < CELLS; i++) {
-          if (cut && cut[j * CELLS + i]) continue
+          if (holes) {
+            // cells between the open road and the hill above it would close the mouth of a tunnel
+            const q = (j + 1) * G + i + 1
+            const n = under[q] + under[q + 1] + under[q + G] + under[q + G + 1]
+            if (n > 0 && n < 4 && Math.min(away[q], away[q + 1], away[q + G], away[q + G + 1]) < land.path.half + 1.6) continue
+          }
           const a = start + j * ring + i
           const b = a + 1
           const d = a + ring

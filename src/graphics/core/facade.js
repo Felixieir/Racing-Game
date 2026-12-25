@@ -72,11 +72,11 @@ export const FAC = { blank: 0, shop: 1, flat: 2, brick: 3, band: 4, glass: 5, de
 // from .. to (0 cool, 1 warm), gloss, room depth | panes, brightness, wall pattern, relief
 const STYLES = [
   [3.2, 3.4, 1, 0, 0, 0, 0, 0, 0, 0, 0.1, 4, 1, 1, 2, 0],
-  [4.6, 4.4, 1, 3, 0.03, 0.97, 0.07, 0.72, 0.1, 0.95, 0.5, 6, 3, 1.5, 0, 0.6],
+  [4.6, 4.4, 2, 3, 0.03, 0.97, 0.07, 0.72, 0.45, 0.85, 0.5, 6, 3, 1.35, 0, 0.6],
   [3.1, 3.2, 1, 1, 0.17, 0.83, 0.26, 0.84, 0.4, 1, 0.45, 4.2, 2, 1, 0, 0.5],
   [2.35, 3.5, 1, 1, 0.24, 0.76, 0.23, 0.8, 0.45, 1, 0.4, 4.2, 2, 0.95, 1, 0.7],
-  [1.6, 3.7, 5, 1, 0, 1, 0.3, 0.88, 0, 0.6, 0.6, 9, 1, 0.9, 2, 0.4],
-  [1.5, 3.9, 6, 1, 0, 1, 0.06, 0.97, 0, 0.62, 1, 9, 1, 0.8, 5, 0.1],
+  [1.6, 3.7, 3, 2, 0, 1, 0.3, 0.88, 0.05, 0.6, 0.6, 9, 1, 0.8, 2, 0.4],
+  [1.5, 3.9, 4, 2, 0, 1, 0.06, 0.97, 0, 0.62, 1, 9, 1, 0.66, 5, 0.1],
   [1.9, 3.7, 2, 1, 0.27, 0.73, 0.08, 0.9, 0.25, 0.95, 0.5, 6, 1, 0.95, 4, 0.8],
   [4, 4, 1, 3, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 0],
   [4, 4, 1, 3, 0, 1, 0, 1, 0, 1, 0.3, 1, 1, 1, 5, 0],
@@ -85,7 +85,6 @@ const STYLES = [
   [3.5, 2.95, 1, 1, 0, 1, 0.37, 0.95, 0.55, 0.9, 0.2, 1.5, 1, 0.8, 2, 1],
   [3.6, 5.6, 5, 3, 0.02, 0.98, 0.03, 0.8, 0.45, 0.85, 0.8, 11, 1, 1.15, 5, 0.3]
 ]
-export const bayOf = style => STYLES[style][0]
 export const floorOf = style => STYLES[style][1]
 
 const enc = v => (v <= 0 ? 0 : v >= 1 ? 255 : Math.round(Math.sqrt(v) * 255))
@@ -306,7 +305,7 @@ vec3 axGlow(vec3 w, vec3 n) {
  * level(x, z) returns the ground height.
  */
 export function createGlow(ctx, { x0, z0, span, size = 1024, lights, level, lampHeight = 9, gain = 1 }) {
-  const { THREE, u } = ctx
+  const { u } = ctx
   const map = new Float32Array(size * size * 3)
   const cell = span / size
   for (const l of lights) {
@@ -369,10 +368,19 @@ export function createGlow(ctx, { x0, z0, span, size = 1024, lights, level, lamp
       data[o + 3] = ((h - lo) / range) * 255 + 0.5
     }
   }
-  u.uAxGlow = { value: ctx.texture(data, size, size, { clamp: true, mipmaps: false }) }
-  u.uAxGlowP = { value: new THREE.Vector4(x0, z0, 1 / span, peak * gain) }
-  u.uAxGlowQ = { value: new THREE.Vector4(lo, range, lampHeight, 0) }
+  glowUniforms(ctx)
+  u.uAxGlow.value = ctx.texture(data, size, size, { clamp: true, mipmaps: false })
+  u.uAxGlowP.value.set(x0, z0, 1 / span, peak * gain)
+  u.uAxGlowQ.value.set(lo, range, lampHeight, 0)
   return { peak }
+}
+/** The light map belongs to the shared uniforms, materials may be created before it is baked. */
+export function glowUniforms(ctx) {
+  const { THREE, u } = ctx
+  u.uAxGlow ??= { value: null }
+  u.uAxGlowP ??= { value: new THREE.Vector4() }
+  u.uAxGlowQ ??= { value: new THREE.Vector4(0, 1, 9, 0) }
+  return { uAxGlow: u.uAxGlow, uAxGlowP: u.uAxGlowP, uAxGlowQ: u.uAxGlowQ }
 }
 
 // --- window shader -----------------------------------------------------------------------------
@@ -421,7 +429,8 @@ vec3 lampTint(float k) {
 vec4 cellHash(vec2 p) { return textureLod(uAxNoise, (floor(p) + 0.5) / 256.0, 0.0); }
 #ifdef INSIDE
 // what the eye meets behind the glass: a box room with lamps, shelves, desks or doors
-vec3 inside(int st, vec2 p, vec3 d, vec3 R, vec2 id, vec4 r) {
+float slab(float x, float a, float b, float w) { return clamp((x - a) / w + 0.5, 0.0, 1.0) * clamp((b - x) / w + 0.5, 0.0, 1.0); }
+vec3 inside(int st, vec2 p, vec3 d, vec3 R, vec2 id, vec4 r, float soft) {
   d = vec3(abs(d.x) < 1e-3 ? 1e-3 : d.x, abs(d.y) < 1e-3 ? 1e-3 : d.y, max(d.z, 0.02));
   vec3 q = vec3(p, 0.0);
   vec3 k = (vec3(d.x > 0.0 ? R.x : 0.0, d.y > 0.0 ? R.y : 0.0, R.z) - q) / d;
@@ -432,35 +441,60 @@ vec3 inside(int st, vec2 p, vec3 d, vec3 R, vec2 id, vec4 r) {
   vec3 c = vec3(0.62);
   vec2 s = vec2(back ? h.x : h.z, h.y);
   if (st == ${FAC.shop} || st == ${FAC.lobby}) {
+    // calm rooms in warm light: few large shapes, colour only as an accent
     bool lobby = st == ${FAC.lobby};
+    float w = 0.02 + soft * (1.0 + h.z * 0.5);
+    float use = fract(r.a * 5.3 + id.x * 0.37);
+    vec3 accent = 0.5 + 0.5 * cos(6.2832 * (r.a * 3.1 + vec3(0.0, 0.33, 0.67)));
     if (back || side) {
+      c = vec3(0.50, 0.44, 0.36) * (0.4 + 0.6 * smoothstep(0.2, 3.0, h.y));
       if (lobby) {
         // panelled wall with a glowing niche
-        c = vec3(0.62, 0.5, 0.36) * (0.55 + 0.35 * step(0.06, fract(s.x / 1.4)));
-        c += vec3(1.0, 0.75, 0.45) * exp(-abs(s.y - 2.7) * 5.0) * 0.9;
+        c = vec3(0.50, 0.38, 0.26) * (0.62 + 0.3 * slab(fract(s.x / 1.8), 0.03, 0.97, w / 1.8));
+        c += vec3(1.0, 0.75, 0.45) * exp(-abs(h.y - 3.0) * 4.0) * 0.7;
+      } else if (use < 0.42) {
+        // shelves: dark boards, goods in groups of one muted tone, light from above each row
+        float q = (h.y - 0.3) / 0.56;
+        float f = fract(q);
+        float n = cellHash(vec2(floor(s.x / 1.15), floor(q)) + id * 7.0).a;
+        float goods = slab(f, 0.06, 0.38 + 0.4 * n, w / 0.56) * step(0.0, q) * step(q, 4.0);
+        c *= mix(1.0, 0.5 + 0.7 * f, step(0.0, q) * step(q, 4.0));
+        c = mix(c, mix(vec3(0.17, 0.12, 0.08), accent * 0.3, 0.3) * (0.5 + n), goods * 0.85);
+        c *= 1.0 - 0.75 * slab(f, -0.1, 0.07, w / 0.56) * step(h.y, 2.6);
+      } else if (use < 0.76) {
+        // kitchen or bar: dark counter, tiled wall, back lit menu above
+        c *= 0.55;
+        c = mix(c, vec3(0.075, 0.05, 0.034), slab(h.y, -1.0, 1.08, w));
+        c += vec3(1.0, 0.7, 0.4) * 0.5 * slab(h.y, 1.08, 1.15, w);
+        float board = slab(h.y, 2.05, 2.75, w) * slab(abs(fract(s.x / 3.2) - 0.5), -1.0, 0.44, w / 3.2);
+        float line = slab(fract((h.y - 2.05) / 0.175), 0.3, 0.62, w / 0.175) * slab(fract(s.x / 1.07), 0.12, 0.8, w / 1.07);
+        c = mix(c, vec3(1.25, 1.08, 0.82) * (1.0 - 0.6 * line * (1.0 - smoothstep(0.04, 0.1, w))), board);
       } else {
-        vec2 cell = vec2(s.x / 0.24, s.y / 0.46);
-        vec4 n = cellHash(cell + id * 23.0);
-        vec3 goods = 0.5 + 0.5 * cos(6.2832 * (n.a * 2.0 + vec3(0.0, 0.33, 0.67)));
-        float shelf = step(0.16, fract(cell.y)) * step(0.1, fract(cell.x)) * step(s.y, 2.5);
-        c = mix(vec3(0.30), goods * (0.45 + 0.6 * n.r), shelf);
-        c += vec3(0.9) * smoothstep(0.35, 0.0, abs(s.y - 2.75));
+        // boutique: washed wall with one large panel
+        float panel = slab(abs(fract(s.x / 4.6) - 0.5) * 4.6, -1.0, 0.95, w) * slab(h.y, 0.75, 2.45, w);
+        c = mix(c * 1.15, mix(vec3(0.3), accent, 0.55) * 0.5, panel);
       }
     } else if (d.y > 0.0) {
-      vec2 g = abs(fract(h.xz / vec2(1.55, 2.0)) - 0.5);
-      c = vec3(0.45) + 1.9 * step(g.x, 0.33) * step(g.y, 0.09);
-    } else c = vec3(0.34) * (1.0 - 0.6 * deep);
-    // people and displays between the shelves
-    float z = R.z * 0.3;
+      vec2 g = abs(fract(h.xz / vec2(1.6, 2.0)) - 0.5) * vec2(1.6, 2.0);
+      c = vec3(0.17, 0.15, 0.13) + vec3(1.0, 0.88, 0.7) * 1.7 * (1.0 - smoothstep(0.12 - w, 0.17 + w, length(g)));
+    } else c = vec3(0.24, 0.2, 0.16) * (1.0 - 0.5 * deep);
+    // dark figures and display tables between the window and the room
+    float z = 0.75 + 0.6 * fract(r.a * 11.0);
     if (h.z > z) {
       vec2 m = p + d.xy / d.z * z;
-      float w = cellHash(vec2(floor(m.x / 0.9) + id.x * 7.0, id.y + 5.0)).a;
-      vec2 e = vec2((fract(m.x / 0.9) - 0.5) * 0.9 + (w - 0.8) * 0.8, m.y);
-      float body = step(abs(e.x), 0.21 - 0.05 * step(1.2, e.y)) * step(e.y, 1.48) + step(length(e - vec2(0.0, 1.64)), 0.115);
-      if (w > 0.66 && body > 0.5) c *= 0.12;
-      else if (w < 0.25 && e.y < 0.95) c = mix(c, vec3(0.5, 0.45, 0.4) * (0.4 + w * 2.0), 0.7);
+      float n = cellHash(vec2(floor(m.x / 1.55) + id.x * 7.0, id.y + 5.0)).a;
+      vec2 e = vec2((fract(m.x / 1.55) - 0.5) * 1.55 + (n - 0.5) * 0.5, m.y);
+      float v = 0.02 + soft * 1.4;
+      if (n > 0.6) {
+        float body = slab(abs(e.x), -1.0, 0.13 + 0.09 * smoothstep(1.5, 1.32, e.y) - 0.05 * smoothstep(0.9, 0.2, e.y), v) * slab(e.y, -1.0, 1.5, v);
+        body = max(body, 1.0 - smoothstep(0.1 - v, 0.12 + v, length(e - vec2(0.0, 1.64))));
+        c *= 1.0 - 0.9 * body;
+      } else if (n < 0.34 && !lobby) {
+        c *= 1.0 - 0.82 * slab(abs(e.x), -1.0, 0.62, v) * slab(e.y, -1.0, 0.84, v);
+        c = mix(c, accent * 0.32, slab(abs(e.x), -1.0, 0.4, v) * slab(e.y, 0.84, 1.06 + n * 0.5, v) * 0.7);
+      }
     }
-    c *= 1.0 - 0.3 * deep;
+    c *= 1.0 - 0.25 * deep;
   } else if (st == ${FAC.gallery}) {
     // open access corridor: doors, small windows and a lamp per flat
     float x = fract(h.x / 3.5);
@@ -540,29 +574,45 @@ void main() {
   vec4 r = textureGrad(uRooms, (mix(id + 0.5, room, small) + shift) / ${ROOMS}.0, dFdx(room) / ${ROOMS}.0, dFdy(room) / ${ROOMS}.0);
   int occ = int(A.w + 0.5);
   float lit = occ == 0 ? r.r : occ == 1 ? r.g : occ == 2 ? r.b : max(max(r.r, r.g), max(r.b, 0.1));
+  bool office = st == ${FAC.band} || st == ${FAC.glass};
+  if (office) lit = mix(lit, 0.6 * smoothstep(0.04, 0.4, lit), 0.6);
   lit *= float(vKind.w) / 127.5;
-  vec3 tint = lampTint(mix(C.x, C.y, r.a));
+  // a house buys its lamps in one colour, flats are more personal
+  vec3 tint = lampTint(mix(C.x, C.y, mix(fract(float(vKind.y) * 0.618 + 0.3), r.a, office ? 0.22 : 0.65)));
   // the odd violet, green or red room
   float odd = fract(r.a * 23.7);
-  if (small < 0.5 && odd > 0.93 && (st == ${FAC.flat} || st == ${FAC.brick} || st == ${FAC.shop})) tint = odd > 0.977 ? vec3(1.0, 0.16, 0.72) : odd > 0.953 ? vec3(0.18, 0.75, 1.0) : vec3(0.75, 0.25, 1.0);
+  if (small < 0.5 && odd > 0.93 && (st == ${FAC.flat} || st == ${FAC.brick})) tint = odd > 0.977 ? vec3(1.0, 0.16, 0.72) : odd > 0.953 ? vec3(0.18, 0.75, 1.0) : vec3(0.75, 0.25, 1.0);
 
   vec3 glow = tint * lit * D.y;
   vec2 f = fract(g);
+  if (office) {
+    // blinds and lamps differ from bay to bay, ceilings are brighter than desks
+    glow *= mix(0.78 + 0.5 * cellHash(floor(g) + shift).b, 1.0, smoothstep(0.35, 0.8, w.x));
+    glow *= mix(0.62 + 0.72 * smoothstep(B.z, B.w, f.y), 1.0, smoothstep(0.25, 0.6, w.y));
+  }
   float bars = 0.0;
   float near_ = 1.0 - smoothstep(0.05, 0.13, px);
+  float grid = 1.0 - smoothstep(0.35, 0.7, px);
   float shut = 0.0;
-  if (near_ > 0.0 && win > 0.0) {
+  if (grid > 0.0 && win > 0.0) {
     // panes and frames
     vec2 span = vec2(max(B.y - B.x, 1e-3), max(B.w - B.z, 1e-3));
     vec2 m = (f - B.xz) / span * vec2(D.x, st == ${FAC.brick} ? 2.0 : 1.0);
     vec2 mw = w / span * vec2(D.x, 1.0);
-    vec2 bar = vec2(0.045, 0.05) / (A.xy * span) * vec2(D.x, 1.0);
+    vec2 bar = (office ? vec2(0.07, 0.05) : vec2(0.045, 0.05)) / (A.xy * span) * vec2(D.x, 1.0);
     bars = max(1.0 - pulse(m.x, bar.x, 1.0 - bar.x, mw.x), 1.0 - pulse(m.y, bar.y, 1.0 - bar.y, mw.y));
     #ifdef INSIDE
+    if (near_ > 0.0) {
       vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
       vec3 d = vec3(dot(-v, T), -v.y, max(dot(v, N), 0.02));
       vec3 R = vec3(A.x * A.z, A.y, C.w);
-      vec3 scene = inside(st, fract(room) * R.xy, d, R, id + shift, r);
+      vec3 scene = inside(st, fract(room) * R.xy, d, R, id + shift, r, px);
+      if (st == ${FAC.shop}) {
+        // a few posters on the glass
+        float n = cellHash(vec2(floor(g.x * D.x), 9.0) + shift).a;
+        vec2 e = vec2(fract(g.x * D.x), f.y);
+        scene = mix(scene, mix(vec3(0.34, 0.3, 0.25), vec3(0.12, 0.1, 0.1), step(0.9, n)), step(0.8, n) * slab(e.x, 0.24, 0.78, mw.x) * slab(e.y, 0.26, 0.5, w.y));
+      }
       if (st == ${FAC.flat} || st == ${FAC.brick}) {
         // curtains and blinds
         float cu = fract(r.a * 7.3);
@@ -570,6 +620,7 @@ void main() {
         scene = mix(scene, vec3(0.62, 0.55, 0.46) * (0.75 + 0.25 * sin(vUv.x * 46.0 + sin(vUv.x * 9.0) * 2.0)), drawn * 0.85);
       }
       glow = mix(glow * 0.62, glow * scene * 1.15, near_);
+    } else glow *= 0.62;
     #else
       glow *= 0.62;
     #endif
@@ -620,11 +671,13 @@ void main() {
   if (win > 0.0) {
     vec3 n = N;
     vec2 pane = floor(vec2(g.x * D.x, g.y));
-    n.xz += (cellHash(pane + shift).rg - 0.5) * 0.035 * (1.0 - smoothstep(0.1, 0.8, px));
+    n.xz += (cellHash(pane + shift).rg - 0.5) * 0.03 * (1.0 - smoothstep(0.05, 0.3, px));
     vec3 q = reflect(-v, normalize(n));
     float nv = clamp(dot(N, v), 0.0, 1.0);
     float F = mix(0.04, 0.12, C.z) + mix(0.5, 0.85, C.z) * pow(1.0 - nv, 5.0);
-    vec3 mirror = axPanorama(vec3(q.x, max(q.y, 0.015), q.z)) * mix(0.55, 1.0, high);
+    // the painted skyline is too coarse for a mirror: the sky above it and a band of haze
+    float up_ = max(q.y, 0.0);
+    vec3 mirror = (axPanorama(normalize(vec3(q.x, up_ + 0.36, q.z))) + axAmbient(vec3(N.x, 0.0, N.z)) * 0.55 * exp(-up_ * 5.0)) * mix(0.5, 1.0, high);
     vec3 pane_ = mirror * F + vec3(0.004) * axAmbient(N);
     if (st == ${FAC.gallery} || st == ${FAC.deck}) pane_ = vec3(0.0);
     pane_ += glow * E * (1.0 - F);
@@ -633,16 +686,19 @@ void main() {
       vec2 cell = vUv / 0.8;
       vec2 e = floor(cell);
       float z = sin(e.x * 0.11 + uAxTime * 0.5 + float(vKind.y)) + sin(e.y * 0.09 - uAxTime * 0.8) + sin((e.x + e.y) * 0.05 + uAxTime * 0.33);
-      vec3 hue = 0.5 + 0.5 * cos(vec3(0.0, 2.2, 4.1) + z * 1.15 + float(vKind.y));
+      float pick = fract(float(vKind.y) * 0.37);
+      vec3 ha = pick < 0.34 ? vec3(1.0, 0.10, 0.55) : pick < 0.67 ? vec3(0.05, 0.75, 1.0) : vec3(1.0, 0.42, 0.06);
+      vec3 hb = pick < 0.34 ? vec3(0.16, 0.12, 1.0) : pick < 0.67 ? vec3(0.42, 0.10, 0.95) : vec3(0.85, 0.05, 0.42);
+      vec3 hue = mix(ha, hb, 0.5 + 0.5 * sin(z * 1.1 + vUv.y * 0.03));
       float dot_ = mix(pulse(cell.x, 0.15, 0.85, fwidth(cell.x)) * pulse(cell.y, 0.15, 0.85, fwidth(cell.y)), 0.5, smoothstep(0.3, 1.0, px));
-      pane_ = hue * hue * (0.25 + 0.5 * smoothstep(-1.0, 2.2, z)) * dot_ * E * 1.3 * float(vKind.w) / 127.5 + mirror * F * 0.5;
+      pane_ = hue * (0.10 + 0.55 * smoothstep(-0.8, 2.4, z)) * dot_ * E * float(vKind.w) / 127.5 + mirror * F * 0.5;
     }
     vec3 frame = alb * 0.5 * (axAmbient(N) * ao + lamp * 0.31831) + glow * E * 0.03;
     if (shut > 0.5) {
       float rib = abs(fract(vUv.y / 0.11) - 0.5) * 2.0;
       pane_ = vec3(0.16, 0.165, 0.17) * (0.55 + 0.5 * rib * fine) * (0.8 + grime.g * 0.4) * (axAmbient(N) * ao + lamp * 0.31831);
     }
-    c = mix(c, mix(pane_, frame, bars * near_), glass);
+    c = mix(c, mix(pane_, frame, bars * grid), glass);
   }
   #ifdef AX_HEAD
     if (dist < 90.0) {
@@ -675,6 +731,8 @@ export function facadeMaterial(ctx) {
 
 // --- strip of the street walls -----------------------------------------------------------------
 export const STRIP = { rows: 32, bend: 14 }
+/** Same light colours as lampTint in the window shader. */
+const tintOf = k => (k < 0.5 ? [lerp(0.6, 1, k * 2), lerp(0.8, 0.86, k * 2), lerp(1.06, 0.66, k * 2)] : [lerp(1, 1.05, k * 2 - 1), lerp(0.86, 0.56, k * 2 - 1), lerp(0.66, 0.2, k * 2 - 1)])
 const rowOf = y => (Math.max(y, 0) / (Math.max(y, 0) + STRIP.bend)) * STRIP.rows
 
 /**
@@ -706,12 +764,37 @@ export class Strip {
       }
     }
   }
-  /** Adds light in screen units. */
-  add(side, s0, s1, y0, y1, color, gain = 1) {
+  /**
+   * Adds a light in screen units. Tubes and screens are far brighter than a display can show, so
+   * they get a multiple of that: without it no wet street would mirror them as a streak.
+   */
+  add(side, s0, s1, y0, y1, color, gain = 1, boost = 4) {
+    gain *= boost
     this.each(side, s0, s1, y0, y1, (l, o, w) => {
       const m = this.light[l]
       for (let c = 0; c < 3; c++) m[o * 3 + c] += color[c] * gain * w
     })
+  }
+  /** Lit rooms of one wall between two course positions, sa at its left end seen from the road. */
+  windows(side, sa, sb, y0, y1, o, gain = 1) {
+    const S = STYLES[o.style]
+    const rooms = roomLights()
+    const w = Math.abs(sb - sa)
+    const bays = Math.max(1, Math.round(w / S[0]))
+    const n = Math.ceil(bays / S[2])
+    const occ = Math.min(2, S[3])
+    const seed = o.seed ?? 0
+    const lit = (o.lit ?? 1) * S[13] * 0.62 * (S[5] - S[4]) * gain
+    for (let j = 0, y = y0; y + S[1] * 0.6 < y1 && y - y0 < 64; j++, y += S[1]) {
+      for (let i = 0; i < n; i++) {
+        const q = (((j + seed * 11 + o.style * 5) & 255) * 256 + ((i + seed * 37) & 255)) * 4
+        const l = (S[3] === 3 ? Math.max(rooms.data[q], rooms.data[q + 1], rooms.data[q + 2], 26) : rooms.data[q + occ]) / 255
+        if (l < 0.05) continue
+        const a = lerp(sa, sb, (i * S[2]) / bays)
+        const b = lerp(sa, sb, Math.min(1, ((i + 1) * S[2]) / bays))
+        this.add(side, Math.min(a, b), Math.max(a, b), y + S[1] * S[6], y + S[1] * S[7], tintOf(lerp(S[8], S[9], rooms.data[q + 3] / 255)), l * lit, 1)
+      }
+    }
   }
   /** Marks a stretch as built up to a height: no sky is mirrored from there. */
   block(side, s0, s1, top) {
@@ -719,7 +802,7 @@ export class Strip {
       this.cover[l][o] = Math.min(1, this.cover[l][o] + w)
     })
   }
-  finish(ctx, { wall, gain = 1, peak = 3.2 }) {
+  finish(ctx, { wall, gain = 1, peak = 9 }) {
     const { THREE, u } = ctx
     const n = this.width * STRIP.rows
     const data = new Uint8Array(n * 4 * 2)
@@ -741,7 +824,6 @@ export class Strip {
       value: ctx.texture(data, this.width, STRIP.rows, { depth: 2, srgb: true, wrapS: this.path.closed ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping })
     }
     u.uAxFacadeP = { value: new THREE.Vector4(1 / this.path.length, wall, gain * peak, STRIP.bend) }
-    ctx.facade = true
     this.light = this.cover = null
   }
 }
@@ -764,6 +846,27 @@ uniform vec3 uMirUCol;
 uniform vec4 uMirS[MIRROR_SPOTS]; // large lights ahead: position, half width
 uniform vec4 uMirC[MIRROR_SPOTS]; // colour, half height
 float axBell(float x) { return exp(-min(x * x, 40.0)); }
+/** Light of one street wall at the hit point; taps along the height smear upright lights. */
+vec4 axWall(float side, float s, vec3 d, float t, float a, float el, float hd, out float y) {
+  y = d.y * t;
+  float bow = uAxFacadeP.w;
+  float run = a * t * 2.0 + 0.2;
+  float across = t * (a * el * 1.3 + 0.0025) / max(abs(d.z) / hd, 0.07);
+  float size = float(textureSize(uAxFacade, 0).x);
+  vec4 f = vec4(0.0);
+  float sum = 0.0;
+  for (int i = -MIRROR_TAPS; i <= MIRROR_TAPS; i++) {
+    float k = float(i) / float(MIRROR_TAPS);
+    float h = y + (k + 0.6 * k * abs(k)) * run;
+    float w = exp(-k * k * 1.9) * (h < 0.0 ? 0.35 : 1.0);
+    h = abs(h);
+    // the mip level covers the gap between two taps and the width of the lobe
+    float lod = log2(max(max(run * (0.8 + 0.8 * abs(k)) / float(MIRROR_TAPS) * bow * ${STRIP.rows}.0 / ((h + bow) * (h + bow)), across * uAxFacadeP.x * size), 1.0));
+    f += textureLod(uAxFacade, vec3(s * uAxFacadeP.x, h / (h + bow), side > 0.0 ? 1.0 : 0.0), lod) * w;
+    sum += w;
+  }
+  return f / sum;
+}
 /**
  * w position, r mirrored ray, q course coordinates, dir forward xz and curvature,
  * a half width of the lobe, led colour of the barrier line and warmth of the lamps
@@ -779,23 +882,24 @@ vec3 axMirror(vec3 w, vec3 r, vec2 q, vec3 dir, float a, vec4 led, float inner) 
   float tl = dl > 0.0 && sqrt(dl) - d.z > 1e-4 ? 2.0 * cl / (sqrt(dl) - d.z) : 1e4;
   float side = tr < tl ? 1.0 : -1.0;
   float t = min(min(tr, tl), 1200.0);
+  float hd = max(length(d.xz), 1e-4);
+  float el = d.y / hd;
+  float y;
   float s = q.x + d.x * t / max(1.0 + dir.z * 0.5 * (q.y + side * W), 0.45);
-  float y = d.y * t;
-  float bow = uAxFacadeP.w;
-  float texel = (y + bow) * (y + bow) / (bow * ${STRIP.rows}.0);
-  float lod = log2(max(a * t * 1.7 / texel, 1.0));
-  vec3 at = vec3(s * uAxFacadeP.x, y / (y + bow), side > 0.0 ? 1.0 : 0.0);
-  vec4 f = textureLod(uAxFacade, at, lod);
-  #ifndef MIRROR_LITE
-    f = mix(f, textureLod(uAxFacade, at, lod + 1.8), 0.45);
-  #endif
+  vec4 f = axWall(side, s, d, t, a, el, hd, y);
+  // where the ray just grazes the inner wall of a bend the outer one shines through softly
+  float graze = (side > 0.0 ? dr : dl) / max(d.z * d.z, 1e-5);
+  if (graze < 0.35) {
+    float t2 = min(max(tr, tl), 1200.0), y2;
+    if (t2 > 1100.0) t2 = side > 0.0 ? tl : tr;
+    float s2 = q.x + d.x * min(t2, 400.0) / max(1.0 + dir.z * 0.5 * (q.y - side * W), 0.45);
+    f = mix(axWall(-side, s2, d, min(t2, 400.0), a, el, hd, y2), f, smoothstep(0.0, 0.35, graze));
+  }
   float air = exp(-uAxFog.x * 1.5 * t) * smoothstep(420.0, 160.0, t);
   vec3 far_ = axPanorama(vec3(r.x, max(r.y, 0.02) + a * 0.35, r.z));
   vec3 c = f.rgb * uAxFacadeP.z * air / uAxGrade.x + far_ * (1.0 - f.a * mix(1.0, air, 0.6));
   // lamps hang in two rows above the street
-  float hd = length(d.xz);
-  vec2 az = d.xz / max(hd, 1e-4);
-  float el = d.y / max(hd, 1e-4);
+  vec2 az = d.xz / hd;
   vec3 lampCol = mix(vec3(0.80, 0.93, 1.1), vec3(1.05, 0.72, 0.38), led.a);
   float lamps = 0.0;
   float k0 = floor((q.x + clamp(az.x * uMirL.y / el, -150.0, 150.0)) / uMirL.x);
@@ -937,6 +1041,34 @@ export function paintSkyline(towers, eye, { columns = 1024, step = Math.PI / 512
       }
     }
   }
-  Object.assign(lookup, { rgb, cover, rows, columns, from, step })
+  /** Mirrors are never sharp enough for single windows: each tower turns into soft columns of light. */
+  lookup.soften = (up = 5, wide = 1) => {
+    const part = new Float32Array(rgb.length)
+    for (const [r, dj, di, from_, to_] of [[up, 1, 0, rgb, part], [wide, 0, 1, part, rgb]]) {
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < columns; i++) {
+          const o = j * columns + i
+          if (!cover[o]) continue
+          let n = 0
+          let [x, y, z] = [0, 0, 0]
+          for (let k = -r; k <= r; k++) {
+            const jj = j + k * dj
+            if (jj < 0 || jj >= rows) continue
+            const e = jj * columns + ((i + k * di + columns) % columns)
+            if (!cover[e]) continue
+            const w = r + 1 - Math.abs(k)
+            n += w
+            x += from_[e * 3] * w
+            y += from_[e * 3 + 1] * w
+            z += from_[e * 3 + 2] * w
+          }
+          to_[o * 3] = x / n
+          to_[o * 3 + 1] = y / n
+          to_[o * 3 + 2] = z / n
+        }
+      }
+    }
+    return lookup
+  }
   return lookup
 }

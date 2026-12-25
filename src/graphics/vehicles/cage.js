@@ -196,14 +196,16 @@ export function prepare(d) {
     wide: c(d.wide),
     sill: c(d.sill),
     valley: c(d.valley ?? 0),
-    waist: c(d.waist ?? 0)
+    waist: c(d.waist ?? 0),
+    line: d.line ? c(d.line) : null
   }
   /** Height of the bonnet or deck surface at lateral fraction a of the crest width. */
   s.deck = (z, a) => {
     const yc = s.center(z)
     const ys = s.crest(z)
     const t = smooth(0.12, 0.92, a)
-    return lerp(yc, ys, t) - s.valley(z) * Math.exp(-(((a - 0.62) / 0.2) ** 2))
+    // `deck(z, a)`: free height offset of bonnet and deck, a = 0 centre .. 1 shoulder
+    return lerp(yc, ys, t) - s.valley(z) * Math.exp(-(((a - 0.62) / 0.2) ** 2)) + (d.deck ? d.deck(z, a) : 0)
   }
   s.deckAt = (x, z) => s.deck(z, sat(Math.abs(x) / s.crestX(z)))
   return s
@@ -239,6 +241,13 @@ export function lowerCage(s) {
   ]
   const K = stations.length + 1
   const profile = d.profile || [-0.04, -0.018, -0.02, 0, -0.022]
+  // `line`: height curve of a feature line that row `crease.row` follows instead of a fixed share
+  const mark = d.crease?.row
+  const height = (z, j) => {
+    const [y0, y1] = [s.sill(z), s.crest(z)]
+    if (!s.line) return lerp(y0, y1, rows[j])
+    return j <= mark ? lerp(y0, s.line(z), rows[j] / rows[mark]) : lerp(s.line(z), y1, (rows[j] - rows[mark]) / (1 - rows[mark]))
+  }
   const face = (end, i, j) => {
     const a = ACROSS[i]
     const [cy, cz] = end.center[j]
@@ -259,17 +268,27 @@ export function lowerCage(s) {
       const zz = z + bf + br
       return [a * cx, s.deck(zz, a), zz]
     }
-    const y0 = s.sill(z)
-    const y1 = s.crest(z)
-    const x = s.wide(z) + profile[j] - s.waist(z) * [0, 0.35, 1, 0.55, 0.15][j]
-    return [x, lerp(y0, y1, rows[j]), z]
+    // profile may also be a function (z, row) => offset
+    const x = s.wide(z) + (typeof profile === 'function' ? profile(z, j) : profile[j]) - s.waist(z) * [0, 0.35, 1, 0.55, 0.15][j]
+    return [x, height(z, j), z]
   }
+  // further creases: { row } along the flank, { col } along bonnet and deck, { end: 'nose' | 'tail' }
+  // for the upright corner edge, { face: 'nose' | 'tail', row } across that end; sharp: number or
+  // curve over z
+  const along = [zf, ...stations, zr]
+  const extra = (d.creases || []).map(e => ({ ...e, at: c(e.sharp) }))
+  // `shoulderCrease`: one number or a curve over z
+  const ridge = Array.isArray(d.shoulderCrease) ? c(d.shoulderCrease) : () => d.shoulderCrease ?? 0
   const sharp = (a, b) => {
     // crisp tail lip and optional nose edge
     if (a[1] === J && b[1] === J && a[2] === K && b[2] === K) return tail.lip ?? 1.6
     if (a[1] === J && b[1] === J && a[2] === 0 && b[2] === 0) return nose.lip ?? 0
-    if (a[0] === I && b[0] === I && a[1] === J && b[1] === J) return d.shoulderCrease ?? 0
+    if (a[0] === I && b[0] === I && a[1] === J && b[1] === J) return ridge((along[a[2]] + along[b[2]]) / 2)
     if (d.crease && a[0] === I && b[0] === I && a[1] === d.crease.row && b[1] === d.crease.row) return d.crease.sharp
+    for (const e of extra) {
+      const hit = e.face ? a[1] === e.row && b[1] === e.row && a[2] === b[2] && a[2] === (e.face === 'nose' ? 0 : K) : e.end ? a[0] === I && b[0] === I && a[2] === b[2] && a[2] === (e.end === 'nose' ? 0 : K) : e.col !== undefined ? a[1] === J && b[1] === J && a[0] === e.col && b[0] === e.col : a[0] === I && b[0] === I && a[1] === e.row && b[1] === e.row
+      if (hit) return e.at((along[a[2]] + along[b[2]]) / 2)
+    }
     return 0
   }
   return boxCage(I, J, K, place, sharp)

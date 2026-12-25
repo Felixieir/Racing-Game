@@ -18,13 +18,20 @@ Für alle, die an `src/graphics/` weiterbauen. Der Stand der Arbeit steht in `PR
 | `index.js` | Fabrik `createGraphics(THREE, scene)` laut Vertrag |
 | `core/` | Kontext, Qualität, Mathe, Geometrie (`geo.js`), Texturen (`texgen.js`), Schrift und Raster (`font.js`), Shaderbausteine (`shaderlib.js`), Schatten, Lampen, Erosion |
 | `sky/` | Atmosphäre, Wolken, Lichtvoreinstellungen je Wetter |
-| `track/` | `path.js` (Streckenabfragen), `road.js` (Fahrbahn) |
+| `track/` | `path.js` (Streckenabfragen), `road.js` (Fahrbahn), `blueprints.js` (Streckenvorschläge für das Spiel) |
 | `worlds/` | Welten und gemeinsame Bausteine |
 | `vehicles/` | Karosseriesystem, Räder, Innenraum, Materialien, Flotte |
-| `fx/`, `cameras/` | Effekte, Kameraposen |
+| `fx/` | Partikel, Reifenspuren, Flammen, Lichthöfe, Regen, Linseneffekte; Einstieg `effects.js` |
+| `cameras/` | reine Posenrechner (`rig.js`, `viewpoints.js`), schreiben nie auf eine Kamera |
 | `dev/` | Testseiten, Werkzeuge, Tests (wird nie vom Spiel geladen) |
 
 `core/view.js` verbindet alles: Beim ersten `update` werden Strecke, Welt und Licht aufgelöst, dann `theme.build(...)`, Umgebungskarte, Flotte und Effekte.
+
+**Welten werden geparkt und wiederverwendet.** `dispose()` gibt den gesamten Grafikspeicher frei, behält aber die fertig berechnete Welt der letzten Strecke. Ein Neustart derselben Strecke baut deshalb nichts neu auf. Daraus folgt für jede Welt:
+
+- Kein Sitzungszustand in `build()`: nichts aus `state.cars` merken, in `update(frame)` immer `frame.state` lesen. `frame.time` beginnt bei jedem Neustart wieder bei 0.
+- Typisierte Arrays von Geometrien und Texturen nach dem Hochladen nicht verwerfen, Three.js lädt sie beim nächsten Rennen erneut hoch.
+- `ctx.scene` nicht in Variablen festhalten. Fahrzeuge und Effekte leben in `ctx.fork('session')` und werden wirklich gelöscht.
 
 ### Wichtige Eigenheiten
 
@@ -36,7 +43,8 @@ Für alle, die an `src/graphics/` weiterbauen. Der Stand der Arbeit steht in `PR
 - Zufall nur über `makeRng('name')`, nie `Math.random()`: gleiche Strecke ergibt gleiche Welt.
 - Teure, streckenunabhängige Daten über `cached(schlüssel, fn)` aus `core/texgen.js` wiederverwenden.
 - Alles, was GPU-Speicher belegt, über `ctx.own(...)` oder `ctx.texture(...)` anlegen, alles Sichtbare unter `ctx.root` hängen. Dann räumt `dispose()` vollständig auf.
-- Arbeit, die nicht im ersten Bild sichtbar ist, als Generator über `ctx.job(gen(), priorität)` verteilen.
+- Arbeit, die nicht im ersten Bild sichtbar ist, als Generator über `ctx.job(gen(), priorität)` verteilen (`yield` etwa alle 3 ms).
+- **Spiegelung der Fahrbahn im Auto** (`core/mirror.js`): Lack, Scheiben und Spiegel rechnen Asphalt, Randlinien und den eigenen Schatten analytisch. Aktiv, wenn `ctx.roadMirror` gesetzt ist (Qualität ab „medium“, nicht im Studio). Die Helligkeit des Asphalts steht als `roadAlbedo` in der Lichtvoreinstellung.
 
 ## 3. Eine Welt bauen
 
@@ -50,7 +58,13 @@ export const coast = {
   build({ ctx, path, state, lighting, sky, shadows, theme }) {
     // … alles aufbauen …
     return {
-      surface: { dirt: 0.004, dirtMax: 0.6, roughness: 0.25, dust: [0.45, 0.38, 0.28] }, // Verschmutzung, Fahrbahnunruhe, Staubfarbe neben der Straße
+      surface: {                                 // Angaben für Effekte und Schmutz
+        dirt: 0.004, dirtMax: 0.6,               // Verschmutzung je Sekunde und Obergrenze
+        roughness: 0.25,                         // Unruhe der Fahrbahn (Federn, Kamera)
+        dust: [0.45, 0.38, 0.28],                // Staubfarbe neben der Straße
+        loose: 0,                                // 0 Asphalt … 1 loser Boden: Staub statt Reifenrauch
+        track: [0.012, 0.012, 0.013]             // Farbe der Reifenspuren
+      },
       visibility: (x, y, z) => [sonne, himmel],  // 0..1 am Punkt, z. B. dunkel im Tunnel
       ground: (x, z) => höhe,
       horizon: sky => fn,                        // optional: Relief für die Umgebungsspiegelung
@@ -87,6 +101,8 @@ export const coast = {
 | `waterMaterial`, `createLake`, `createWaterfall` | See, Meer (`waves > 0`), Wasserfall |
 | `createLamps`, `findTunnel`, `createTunnel` | Lampenlicht auf Fahrbahn und Lack, Tunnel |
 | `mountainTile` (`core/erosion.js`) | erodiertes Gebirge als Kachel |
+| `createHalos` (`fx/glows.js`) | Lichthöfe um Lampen und Schilder, gesammelt in einem Zeichenaufruf |
+| `ctx.lampAt(s, seitlich)` | Lampenlicht an einer Stelle der Strecke, für Rauch, Gischt und eigene Shader |
 
 Gemeinsame Bausteine dürfen **ergänzt** werden (neue Option mit unverändertem Standard, neues `SURF`-Muster). Bestehendes Verhalten nicht ändern, andere Welten hängen daran.
 
@@ -121,10 +137,15 @@ Alles aus dem Hauptordner des Projekts starten. Bilder immer selbst ansehen und 
 node src/graphics/dev/tools/shoot.mjs bild.png "play.html?track=ridge&views=s=30|s=270|s=900|s=1300" --w=1920 --h=1080
 node src/graphics/dev/tools/shoot.mjs auto.png "car.html?sheet&car=apex-07" --w=1920 --h=1080
 node src/graphics/dev/tools/bench.mjs --track=ridge --passes=1
+node src/graphics/dev/tools/soak.mjs --sets=ridge:clear,ridge:rain:countdown --steps=12
 node --test
 ```
 
-- `play.html`: vollständige Kette wie im Spiel. Parameter: `track` (coast, ridge, metro, dunes, forest, ridge-sprint, dunes-jump, coast-drag, preview), `theme`, `weather` (clear, sunset, night, rain), `s`, `lateral`, `phase`, `mode`, `cars`, `car`, `color`, `rims`, `spoiler`, `speed`, `steer`, `brake`, `drift`, `damage`, `boost`, `orbit`, `pitch`, `dist`, `height`, `fov`, `eye=x,y,z,tx,ty,tz`, `quality`, `steps`, `run`. `views=a|b|c` rendert mehrere Ansichten einer Szene in ein Blatt.
+- `npm run dev` und dann `/src/graphics/dev/`: **Labor** zum Selbstfahren mit einfacher Physik, Autopilot, Gegnern und Bedienfeld (Strecke, Wetter, Qualität, Auto, Farbe, Schaden, Kamera). Tasten: Pfeile oder WASD, Leertaste Handbremse, Umschalt Nitro, C Kamera, B Rückblick, R Neustart, H Bedienfeld. Auf dem iPad gibt es Bildschirmtasten.
+- `soak.mjs`: fährt viele Sitzungen über die öffentliche Schnittstelle und prüft Grafikfehler, Speicherreste nach `dispose()`, unveränderten Zustand und unveränderte Kamera. Format `strecke:wetter:phase`.
+
+- `play.html`: vollständige Kette wie im Spiel. Parameter: `track` (coast, ridge, metro, dunes, forest, ridge-sprint, dunes-jump, coast-drag, alpenpass, apex-ring, red-canyon, preview), `theme`, `weather` (clear, sunset, night, rain), `s`, `lateral`, `phase`, `mode`, `cars`, `car`, `color`, `rims`, `spoiler`, `speed`, `steer`, `brake`, `drift`, `damage`, `boost`, `orbit`, `pitch`, `dist`, `height`, `fov`, `eye=x,y,z,tx,ty,tz`, `quality`, `steps`, `run`. `views=a|b|c` rendert mehrere Ansichten einer Szene in ein Blatt.
+- `play.html&run` bewegt die Autos wirklich vorwärts (nötig für Rauch, Gischt, Spuren). Dazu `steps` (Bilder vor der Aufnahme), `slide` (Schwimmwinkel), `hit` (Kollision), `land` (Landung), `side` und `cam=chase|near|hood|cockpit|rear|garage` mit `focus=front|rear|wheel|side|interior` für die Kameras aus `cameras/rig.js`.
 - `car.html`: Fahrzeug allein. `sheet` zeigt sechs Ansichten, sonst `yaw`, `pitch`, `dist`, `fov`, `tx/ty/tz`; außerdem `lod`, `cockpit`, `weather`, `brake`, `steer`, `rims`, `spoiler`, `color`, `dirt`, `damage`.
 - Die Rechner hier haben keine Grafikkarte (Softwarerendering): Bildzeiten sagen nichts über echte Geräte. Aussagekräftig sind Zeichenaufrufe, Dreiecke, Speicher und Aufbauzeit.
 - Mehrere Ansichten in einem Aufruf sind viel schneller als mehrere Aufrufe. Höchstens zwei Seiten gleichzeitig rendern (`--parallel=2`).
