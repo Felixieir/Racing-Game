@@ -12,7 +12,7 @@ import { createDust, ROAD_SAND } from './canyon-dust.js'
 import { createTumbleweeds, plantDesert } from './canyon-flora.js'
 import { bridgeSite, desert, legRing, plan, SUN_CLEAR, wallRing } from './canyon-plan.js'
 import { billboard, FACES, fence, pumpJack, station, stationLamps, telegraph, trussBridge, windPump } from './canyon-props.js'
-import { createRock, createSolids, createStone, fragment, outline, RIMS, SPOTS, spotSetup } from './canyon-rock.js'
+import { createRock, createSolids, createStone, fragment, outline, RIMS, settle, SPOTS, spotSetup } from './canyon-rock.js'
 import { createKit, GLOW } from './kit.js'
 import { createLand, meshLand } from './land.js'
 import { createProps } from './props.js'
@@ -112,6 +112,14 @@ export const canyon = {
       const { rim, seed } = b
       const steps = RIMS.filter(t => t <= rim + 0.1)
       const pick = makeRng('rim' + seed)() * 10
+      // the rim steps down to lower ledges in places. Both faces of a wall share its line
+      const level = v => steps[Math.max(0, steps.length - 1 - (v > 0.66 ? 1 : 0) - (v > 0.86 ? 1 : 0) - (v > 1.3 ? 1 : 0))]
+      const line = b.side
+        ? settle(Array.from({ length: Math.ceil((b.to - b.from + 80) / 3) }, (_, k) => {
+            const s = b.from - 40 + k * 3
+            return level(n(s * 0.012 + pick, seed * 0.37) + b.lower({ s }))
+          }), 3, 26, false)
+        : settle(b.ring.map((q, i) => level(n(Math.round(i / 11) * 0.056 * (b.ring.length / 200 + 0.6) + pick, seed * 0.37))), (Math.PI * 2 * b.r) / b.ring.length, Math.max(9, b.r * 0.8), true)
       const body = rock.mass(b.ring, {
         seed,
         step: 1.35 * fine,
@@ -119,12 +127,7 @@ export const canyon = {
         pillar: b.pillar ?? 14,
         lumps: b.lumps ?? 1.3,
         bench: b.bench || (() => 0.3),
-        top: (q, i) => {
-          // the rim steps down to lower ledges in places, never in narrow slits
-          const c = Math.round(i / 11) * 11
-          const v = n(c * 0.0051 * (b.ring.length / 200 + 0.6) + pick, seed * 0.37) + (b.lower?.(q) ?? 0)
-          return steps[Math.max(0, steps.length - 1 - (v > 0.66 ? 1 : 0) - (v > 0.86 ? 1 : 0) - (v > 1.3 ? 1 : 0))]
-        },
+        top: (q, i) => (b.side ? line[clamp(Math.round((q.s - b.from + 40) / 3), 0, line.length - 1)] : line[i]),
         apron: q => floor(q.x, q.z) - site.datum + 1.2 + 6 * n(q.x / 37, q.z / 37 + seed) ** 2
       })
       if (b.side) faces.push({ wall: b, ring: b.ring, ...body })
@@ -133,6 +136,7 @@ export const canyon = {
     for (const b of far) {
       const base = floor(b.ring[0].x, b.ring[0].z) - site.datum
       const lower = RIMS[Math.max(0, RIMS.indexOf(b.rim) - 1)]
+      const line = settle(b.ring.map((q, i) => (n(i * 0.031 + b.seed * 0.7, 0.4) > 0.68 ? lower : b.rim)), (Math.PI * 2 * b.r) / b.ring.length, b.r * 0.9, true)
       rock.mass(b.ring, {
         seed: b.seed,
         step: 7 * fine,
@@ -144,7 +148,7 @@ export const canyon = {
         dome: 5,
         key: 'far' + (b.x > path.center.x ? 1 : 0) + (b.z > path.center.z ? 1 : 0),
         span: 1e4,
-        top: (q, i) => (n(i * 0.031 + b.seed * 0.7, 0.4) > 0.68 ? lower : b.rim),
+        top: (q, i) => line[i],
         apron: (q, i) => base + (b.rim - base) * lerp(0.26, 0.5, n(i * 0.013 + b.seed, 0.9))
       })
     }
@@ -167,7 +171,7 @@ export const canyon = {
     }
     const flatLand = { ...land, height: floor, meshHeight: sand(land.meshHeight), light }
     let tris = 0
-    for (const count of meshLand(ctx, flatLand, { paint, material: stone.ground, onPatch: m => ctx.root.add(m) })) tris = count
+    for (const count of meshLand(ctx, flatLand, { paint, material: stone.ground, patch: 8, onPatch: m => ctx.root.add(m) })) tris = count
     lap('mesh')
     const visibility = (x, y, z, s, lat, out = [1, 1]) => {
       land.light(x, z, out)
@@ -178,7 +182,7 @@ export const canyon = {
       }
       return out
     }
-    createRoad(ctx, path, { verge: { wall: 0.6, trees: 5, share: 0.3, color: [0.16, 0.09, 0.06] }, albedo: [0.205, 0.193, 0.18], tint: 0.35, center: 'double', centerColor: [0.6, 0.34, 0.035], lanes: path.width >= 14 ? 4 : 2, dash: [3, 9], patches: 0.8, wear: 0.7, dirt: stone.mean[0], dirtAmount: 0.75, marks: { glsl: ROAD_SAND, uniforms: {} } }, (x, y, z, s, lat) => visibility(x, y, z, s, lat, [1, 1]))
+    createRoad(ctx, path, { section: 200, verge: { wall: 0.6, trees: 5, share: 0.3, color: [0.16, 0.09, 0.06] }, albedo: [0.205, 0.193, 0.18], tint: 0.35, center: 'double', centerColor: [0.6, 0.34, 0.035], lanes: path.width >= 14 ? 4 : 2, dash: [3, 9], patches: 0.8, wear: 0.7, dirt: stone.mean[0], dirtAmount: 0.75, marks: { glsl: ROAD_SAND, uniforms: {} } }, (x, y, z, s, lat) => visibility(x, y, z, s, lat, [1, 1]))
     lap('road')
 
     // --- man-made things ------------------------------------------------------------------------
@@ -192,6 +196,7 @@ export const canyon = {
       material: stone.ground,
       paint,
       kit,
+      section: 240,
       barrier: (s, side) => (path.bend(s, 40) * side > 0.0052 ? 'rail' : 'none')
     })
     lap('verge')
@@ -226,6 +231,7 @@ export const canyon = {
       ground: (x, z) => floor(x, z),
       surface: { dirt: 0.012, dirtMax: 0.5, dust: [0.5, 0.27, 0.16], loose: 0.2, track: [0.3, 0.15, 0.09] },
       update(frame) {
+        rock.update(frame.camera)
         plants.update(frame.camera)
         roll(frame)
         for (const move of movers) move(frame.time)

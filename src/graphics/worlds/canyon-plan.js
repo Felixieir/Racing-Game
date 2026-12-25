@@ -137,7 +137,7 @@ function layout(path) {
       // broken remains of the same fin continue on both sides
       for (const side of [-1, 1]) {
         const len = side < 0 ? 30 : 20
-        const e = (side < 0 ? arch.left : arch.right) + len + (side < 0 ? -3 : 5)
+        const e = (side < 0 ? arch.left : arch.right) + len + (side < 0 ? -9 : 5)
         const x = p.x + p.rx * side * e
         const z = p.z + p.rz * side * e
         if (path.project(x, z, q).distance > half + 20) site.buttes.push({ x, z, r: side < 0 ? 11 : 9, stretch: len / 10, turn: Math.atan2(p.rz, p.rx) + 0.06, rim: rimFor(p.y, side < 0 ? 36 : 21), seed: 21 + side, rough: 0.3, swell: 1.9, pillar: 9 })

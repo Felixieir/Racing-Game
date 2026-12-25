@@ -91,6 +91,38 @@ function joint(a, width, seed, out) {
 }
 
 // --- outlines ------------------------------------------------------------------------------
+/**
+ * Lets the level of a rim change in long steps only: short towers and narrow notches would
+ * look like shards. levels in steps of spacing metres, least = shortest run in metres.
+ */
+export function settle(levels, spacing, least, closed) {
+  const n = levels.length
+  for (let pass = 0; pass < 80; pass++) {
+    let first = 0
+    if (closed) while (first < n && levels[first] === levels[(first + n - 1) % n]) first++
+    if (first === n) break
+    const runs = []
+    for (let k = 0; k < n; k++) {
+      const t = levels[(first + k) % n]
+      if (!runs.length || runs[runs.length - 1].t !== t) runs.push({ t, at: first + k, size: 0 })
+      runs[runs.length - 1].size++
+    }
+    const m = runs.length
+    let k = -1
+    runs.forEach((r, i) => {
+      if (r.size * spacing < least && (k < 0 || r.size < runs[k].size)) k = i
+    })
+    if (k < 0 || m < 2) break
+    const beside = []
+    if (closed || k > 0) beside.push(runs[(k + m - 1) % m].t)
+    if (closed || k < m - 1) beside.push(runs[(k + 1) % m].t)
+    const { t, at, size } = runs[k]
+    const next = t > Math.max(...beside) ? Math.max(...beside) : Math.min(...beside)
+    for (let i = 0; i < size; i++) levels[(at + i) % n] = next
+  }
+  return levels
+}
+
 /** Completes an outline: normals pointing out, constant winding. m = crest point of a vertex. */
 export function closeRing(points) {
   let area = 0
@@ -248,6 +280,7 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
   const { half } = path
   const geology = column()
   const chunks = new Map()
+  const steps = []
   const pr = {}
   let triangles = 0
 
@@ -288,6 +321,7 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
       const width = to - from + 1
       const map = new Int32Array(width * m).fill(-1)
       const index = []
+      const coarse = []
       const use = []
       const id = (k, j) => {
         const q = k * m + j
@@ -310,6 +344,21 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
         }
       }
       if (!index.length) continue
+      // the same vertices in double steps for the view from afar
+      for (let k = 0; k < width - 1; k += 2) {
+        const k2 = Math.min(k + 2, width - 1)
+        for (let j = 0; j + 1 < m; j += 2) {
+          const j2 = Math.min(j + 2, m - 1)
+          let any = false
+          for (let c = k; c < k2 && !any; c++) for (let r = j; r < j2 && !any; r++) any = seen((from + c) % n, (from + c + 1) % n, r)
+          if (!any) continue
+          const a = id(k, j)
+          const b = id(k2, j)
+          const c = id(k, j2)
+          const d = id(k2, j2)
+          coarse.push(a, b, d, a, d, c)
+        }
+      }
       const count = use.length
       const position = new Float32Array(count * 3)
       const normal = new Int16Array(count * 4)
@@ -338,7 +387,7 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
       }
       const name = key || Math.floor(sx / count / 150) + ':' + Math.floor(sz / count / 150)
       if (!chunks.has(name)) chunks.set(name, [])
-      chunks.get(name).push({ position, normal, weight, light, index, count })
+      chunks.get(name).push({ position, normal, weight, light, index, coarse, count })
       triangles += index.length / 3
     }
   }
@@ -355,6 +404,14 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
     const arc = new Float32Array(n)
     for (let i = 1; i < n; i++) arc[i] = arc[i - 1] + Math.hypot(ring[i].x - ring[i - 1].x, ring[i].z - ring[i - 1].z)
     const rim = ring.map((q, i) => top(q, i))
+    // distance along the outline to the next step of the rim
+    const cut = new Float32Array(n).fill(1e3)
+    for (let k = 0; k < n * 4; k++) {
+      const i = k < n * 2 ? k % n : n - 1 - (k % n)
+      const l = k < n * 2 ? (i + n - 1) % n : (i + 1) % n
+      if (rim[i] !== rim[l]) cut[i] = cut[l] = 0
+      else cut[i] = Math.min(cut[i], cut[l] + Math.hypot(ring[i].x - ring[l].x, ring[i].z - ring[l].z))
+    }
     const deb = ring.map((q, i) => apron(q, i))
     const ground = ring.map(q => floor(q.x, q.z))
     const fold = ring.map(q => datum - dip(q.x, q.z))
@@ -375,7 +432,8 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
       const a = arc[i]
       let room = 1e3
       if (path.project(q.x, q.z, pr).distance < half + 60) room = pr.distance - half - 2.3
-      const terrace = bench(q, i)
+      // no terraces beside a step: its front stays broad instead of pointed
+      const terrace = bench(q, i) * lerp(0.12, 1, smooth(4, 60, cut[i]))
       const zero = run[clamp(Math.floor((Math.min(deb[i], rim[i] - 4) - BASE) * 10), 0, N - 1)]
       const depth = ledge * (0.55 + 0.95 * noise(a / 61 + seed * 0.37, seed * 0.11))
       const broad = (noise(a / 190 + seed * 0.21, 0.37 + seed * 0.13) - 0.5) * 3.4 * swell + (noise(a / 71 + seed * 0.53, 0.77) - 0.5) * 1.5 * swell
@@ -424,11 +482,16 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
       const dx = q.mx - ex
       const dz = q.mz - ez
       const far = Math.hypot(dx, dz) || 1
+      // the front of a step is broken, not cut
+      const l = cut[i] ? 0 : 1
+      const [tx, tz] = [ring[(i + 1) % n].x - ring[(i + n - 1) % n].x, ring[(i + 1) % n].z - ring[(i + n - 1) % n].z]
+      const tl = l / (Math.hypot(tx, tz) || 1)
       for (let c = 0; c < caps; c++) {
         const d = c === caps - 1 ? 1 : Math.min([0.5, 2.6, 0.32 * far, 0.68 * far][c], far * [0.2, 0.4, 0.6, 0.8][c]) / far
         const v = i * m + wall + c
-        const x = ex + dx * d
-        const z = ez + dz * d
+        const shift = tl ? (noise((ex + dx * d) / 13 + seed * 0.3, (ez + dz * d) / 13 + rim[i] * 0.05) - 0.5) * Math.min(13, d * far * 0.9) * (c === caps - 1 ? 0 : 1) : 0
+        const x = ex + dx * d + tx * tl * shift
+        const z = ez + dz * d + tz * tl * shift
         P[v * 3] = x
         P[v * 3 + 2] = z
         const swellTop = c ? dome * (d * (2 - d)) * (0.5 + noise(x / 83 + 0.3, z / 83)) + (noise(x / 29, z / 29) - 0.5) * Math.min(2.2, far * 0.1) : 0
@@ -607,17 +670,28 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
     get triangles() {
       return triangles
     },
+    /** Rock far from the camera is drawn with a quarter of its triangles. */
+    update(camera) {
+      const c = camera.position
+      for (const { geometry, fine, coarse } of steps) {
+        const { center, radius } = geometry.boundingSphere
+        const far = Math.hypot(center.x - c.x, center.y - c.y, center.z - c.z) - radius > 190
+        geometry.setDrawRange(far ? fine : 0, far ? coarse : fine)
+      }
+    },
     /** Uploads everything; casters receive the chunks for the shadow pass. */
     finish(material, shadows) {
       const meshes = []
       for (const [key, parts] of chunks) {
         const nv = parts.reduce((s, p) => s + p.count, 0)
         const ni = parts.reduce((s, p) => s + p.index.length, 0)
+        const nc = parts.reduce((s, p) => s + p.coarse.length, 0)
         const position = new Float32Array(nv * 3)
         const normal = new Int16Array(nv * 4)
         const weight = new Uint8Array(nv * 4)
         const light = new Uint8Array(nv * 4)
-        const index = nv < 65536 ? new Uint16Array(ni) : new Uint32Array(ni)
+        const index = nv < 65536 ? new Uint16Array(ni + nc) : new Uint32Array(ni + nc)
+        let r = ni
         let v = 0
         let q = 0
         for (const p of parts) {
@@ -626,6 +700,8 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
           weight.set(p.weight, v * 4)
           light.set(p.light, v * 4)
           for (let i = 0; i < p.index.length; i++) index[q + i] = p.index[i] + v
+          for (let i = 0; i < p.coarse.length; i++) index[r + i] = p.coarse[i] + v
+          r += p.coarse.length
           v += p.count
           q += p.index.length
         }
@@ -636,6 +712,8 @@ export function createRock(ctx, { path, floor, datum, shade, noise }) {
         g.setAttribute('aVis', new THREE.BufferAttribute(light, 4, true))
         g.setIndex(new THREE.BufferAttribute(index, 1))
         g.computeBoundingSphere()
+        g.setDrawRange(0, ni)
+        steps.push({ geometry: g, fine: ni, coarse: nc })
         const mesh = new THREE.Mesh(g, material)
         mesh.name = 'sandstone'
         mesh.matrixAutoUpdate = false
