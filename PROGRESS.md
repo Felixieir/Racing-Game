@@ -6,8 +6,15 @@
 - Auf `codex/gameplay` sind `main` (5334df9) und `claude/graphics` (7429803) konfliktfrei integriert. Die Freigabe erfolgt über den gemeinsamen Pull Request auf `main`. Kein zusätzlicher Merge oder manueller Workflow für die Grafik nötig.
 - Die integrierte Kamera verarbeitet auch die stückweise lineare Haubenkurve des TENEBRA. Der ältere Kameraersatz entfällt. Der Streckentest prüft die erwartete Welt direkt, da die Grafik ihre interne Tabelle nicht mehr exportiert. Der Browsertest wartet auf die bedienbare Rennanzeige.
 - iPad-Anpassungen aus `4b6769d` betreffen Pixelbudget, Antialiasing, Ausrichtungswechsel, größere Touch-Ziele und Daumenbewegung zwischen den Pfeilen bei gehaltenem Gas.
-- Frische Installation und Vite-Build unter `/Racing-Game/` erfolgreich. Vite weist auf die Größe des Hauptpakets hin (rund 439 kB gzip). Linux-WebKit hat den Menü-, Speicher-, Kauf- und Renntest mit Kompaktgrafik bestanden. Vollständige Prüfergebnisse folgen vor dem Merge.
+- Frische Installation und Vite-Build unter `/Racing-Game/` erfolgreich. Vite weist auf die Größe des Hauptpakets hin (rund 439 kB gzip).
 - [GitHub Pages](https://felixieir.github.io/Racing-Game/) ist öffentlich eingerichtet. Der Workflow `.github/workflows/pages.yml` testet und baut auf `main`, danach wird `dist/` veröffentlicht. Nach dem Merge den erfolgreichen Lauf, die ausgelieferten Dateien und einen anonymen Spielstart prüfen.
+
+## Freigabetests für `a08a96b`
+
+- `npm test` mit 46 bestandenen Tests. Simuliert wurden 1.000 Starts (25 Fahrzeuge × 5 Strecken × 8 Modi), 40 Fahrten bis zum Ergebnis oder zur freien Runde und die Karriere über 50 Events.
+- Separate Prüfung der 3D-Szenen in Node mit 40 Strecken-Modus-Paaren und 25 Fahrzeugen im Studio. 425 Szenenaktualisierungen ohne Fehler bei Kameramatrizen, Transformationen, Geometrie und Freigabe der beobachteten Ressourcen.
+- Chromium und Linux-WebKit mit Kompaktgrafik haben die Menüs, fünf Bildschirmgrößen, Export und Import, Kauf, Tuning, Neuladen, Pause, Drag-Rennen, Neustart und Karrieresieg samt Folgeevent geprüft. Keine gemeldeten Browserfehler. Chromium hat zusätzlich den Wechsel der Lenkrichtung bei gehaltenem Gas mit zwei Touch-Kontakten und alle vier TENEBRA-Kameras mit Detailgrafik geprüft.
+- Die Cloud verwendet Software-WebGL. Tests auf einem physischen iPad oder in Safari auf iPadOS und belastbare Messwerte zur Bildrate stehen aus.
 
 ## Weiterarbeiten
 
