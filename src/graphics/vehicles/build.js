@@ -3,7 +3,7 @@
 import { catmull, clamp, curve, lerp, polygonDistance, sat, smooth, TAU } from '../core/math.js'
 import { append, bounds, box, circle, compact, computeNormals, ellipsoid, extrude, flip, Geo, grid, inset, lathe, M, roundedRect, split, transform, tube, V, wall } from '../core/geo.js'
 import { Bucket } from '../core/bucket.js'
-import { cabinCage, lowerCage, prepare, smoothCage, thin } from './cage.js'
+import { cabinCage, lowerCage, prepare, smoothSteps, thin } from './cage.js'
 import { band, bezel, boundary, discRegion, lineField, nearest, obliqueRegion, recess, refine, rightHalf, roundPoly, sculpt, seam, slice, symmetric, viewRegion } from './features.js'
 import { buildInterior, steeringWheel } from './interior.js'
 import { bridge, drape, edgeAt, emblem, flare, lettering, patch, roofEdge, roofSpoiler, scoop, skinOf, strokes, widthOf } from './parts.js'
@@ -152,9 +152,9 @@ function* buildBody(d, lod) {
   const small = lean && lod ? 2 : lod
   const s = prepare(d)
   const { F, R } = s
-  const lowerFull = smoothCage(lowerCage(s), level)
+  const lowerFull = yield* smoothSteps(lowerCage(s), level)
   yield
-  const cabinFull = smoothCage(cabinCage(s), level)
+  const cabinFull = yield* smoothSteps(cabinCage(s), level)
   // cabin.sculpt(h) => (x, y, z, nx, ny, nz, s, v) => [dx, dy, dz]: free form of the greenhouse, e.g. a double bubble
   if (d.cabin.sculpt) {
     const fn = d.cabin.sculpt({ F, R, s, smooth, sat, lerp, curve })
@@ -501,7 +501,9 @@ function* buildBody(d, lod) {
       const line = mask ? (...a) => (mask(a[0], a[1], a[2], a[5], a[6], a[7]) ? fn(...a) : keep(fn(...a))) : fn
       line.reach = fn.reach
       if (lean) {
-        both(trim, seam(sharpen(body, line, fine ? 1.8 : 3.4), line, g.width ?? 0.0055, fine ? 0.004 : 0), STYLE.gap)
+        const dense = sharpen(body, line, fine ? 1.8 : 3.4)
+        yield
+        both(trim, seam(dense, line, g.width ?? 0.0055, fine ? 0.004 : 0), STYLE.gap)
         continue
       }
       const q = band(body, line, (g.width ?? 0.0045) / 2)
@@ -552,7 +554,7 @@ function* buildBody(d, lod) {
   for (const q of d.decals || []) {
     if (q.on === 'cabin' || lod > (q.lods ?? 3)) continue
     yield
-    const r = paintArea(body, q, sharpen, cutter, lod)
+    const r = yield* paintArea(body, q, sharpen, cutter, lod)
     body = r.rest
     both(trim, r.area, styleOf(q.style, STYLE.gloss))
   }
@@ -565,6 +567,7 @@ function* buildBody(d, lod) {
     for (const [i, a] of axles.entries()) {
       const o = { ...d.flares, ...(i ? d.flares.rear : d.flares.front) }
       if (o.skip) continue
+      yield
       const g = flare(lowerFull, { z: a.z, y: a.w.r, r: a.Ra }, { ...o, lip: o.lip ?? a.w.x + 0.014, seg: [30, 16, 9, 7][lod], lod })
       if (o.style) both(trim, g, styleOf(o.style))
       else both(paint, g, STYLE.paint)
@@ -573,6 +576,7 @@ function* buildBody(d, lod) {
   // --- air scoops: { on: 'cabin', z, length, x, width, height, style, mouthStyle ... }, see `scoop` in parts.js
   for (const q of d.scoops || []) {
     if (lod > 2) continue
+    yield
     const { shell, mouth } = scoop(q.on === 'cabin' ? cabinFull : lowerFull, q, lod)
     const put = q.x ? (b, g, st) => both(b, g, st) : (b, g, st) => b.add(g, st)
     put(q.style ? trim : paint, shell, q.style ? styleOf(q.style) : STYLE.paint)
@@ -592,6 +596,7 @@ function* buildBody(d, lod) {
     const [x, y, z] = q.at
     const surface = q.on === 'cabin' ? cabinFull : lowerFull
     for (const [view, at] of q.view === 'side' ? [['right', q.at], ['left', [-x, y, z]]] : [[q.view, q.at]]) {
+      yield
       trim.add(drape(flat, surface, { view, at, turn: q.turn, lift: q.lift }), styleOf(q.style, STYLE.chrome))
     }
   }
@@ -604,10 +609,12 @@ function* buildBody(d, lod) {
     const { out = 0.035, thick = 0.012, y = 0.115, from = -9, to = F - 0.42, style = 'carbon' } = d.splitter
     both(trim, planar(skirt(edge, z => z > from && z < to, out, thick, y, 0.22, lean && step), 0, 2), styleOf(style, STYLE.carbon))
   }
+  yield
   if (d.blade && lod < 3) {
     const { out = 0.022, thick = 0.014, y = 0.135, from = F + 0.44, to = R - 0.45, style = 'carbon' } = d.blade
     both(trim, planar(skirt(edge, (z, x) => z > from && z < to && x > 0.3, out, thick, y, 0.1, lean && step), 0, 2), styleOf(style, STYLE.carbon))
   }
+  yield
   if (rear.diffuser && lod < 3) {
     const q = rear.diffuser
     const zr = d.length + lb.lo[2] * sz
@@ -631,6 +638,7 @@ function* buildBody(d, lod) {
   }
 
   // --- underbody ------------------------------------------------------------------------
+  yield
   if (lod < 3) {
     const z0 = lb.lo[2] * sz + 0.12
     const z1 = lb.hi[2] * sz - 0.16
@@ -813,6 +821,7 @@ function* buildBody(d, lod) {
       single: it.single
     }
     const r = buildInterior(trim, driver, m, it, lod)
+    yield
     steering = r.steering
     eye = r.eye
     for (const [g, st, mat] of steeringWheel(it, lod)) steer.add(g, st, mat || null)
@@ -825,6 +834,7 @@ function* buildBody(d, lod) {
       skin.idx[i + 1] = t
     }
     const trimmed = (x, y, z, u, v) => -windowField(d, u, v)
+    yield
     const solid = cutter(sharpen(skin, trimmed, 2), trimmed).inside
     both(trim, solid, { color: it.headliner || [0.12, 0.12, 0.125], rough: 0.95, metal: 0, pattern: PAT.fabric })
   }
@@ -866,19 +876,22 @@ function mergeStyled(dst, src, m = null, mirrored = true) {
  * Cuts a decal out of a painted surface. Either stripes: [x0, x1] along the car, numbers or
  * functions of z (`above`: lower end), or a region { view, poly, round, center } / { disc, dir }; `where` as filter.
  */
-function paintArea(g, q, sharpen, cutter, lod = 0) {
+function* paintArea(g, q, sharpen, cutter, lod = 0) {
   if (q.stripe) {
     const [a, b] = q.stripe.map(v => (typeof v === 'function' ? v : () => v))
     const ok = (x, y, z, nx, ny, nz) => (q.where ? q.where(x, y, z, nx, ny, nz) : true)
     const o = cutter(g, (x, y, z, u, v, nx, ny, nz) => (ok(x, y, z, nx, ny, nz) ? Math.max(x - b(z), (q.above ?? -1) - y) : 1))
     if (!o.inside.ni) return { area: o.inside, rest: o.outside }
+    yield
     const i = cutter(o.inside, (x, y, z) => a(z) - x)
     return { area: i.inside, rest: append(o.outside, i.outside) }
   }
   const fn = q.disc ? discRegion(q.disc, q.dir) : viewRegion(q.view, q.center ? symmetric(q.poly) : q.poly, q.round ?? 0.004, q.where)
   // `grain`: metres, one number or one per level
   fn.grain = Array.isArray(q.grain) ? q.grain[lod] : (q.grain ?? 0.07) * [1, 1.5, 4, 6][lod]
-  const { inside, outside } = cutter(sharpen(g, fn), fn)
+  const dense = sharpen(g, fn)
+  yield
+  const { inside, outside } = cutter(dense, fn)
   return { area: inside, rest: outside }
 }
 
@@ -1131,7 +1144,7 @@ function* buildGlasshouse(d, lod, cabin, { paint, trim, glass }, both, styleOf, 
   }
   for (const q of d.decals || []) {
     if ((q.on !== 'cabin' && q.on !== 'all') || lod > (q.lods ?? 3)) continue
-    const r = paintArea(shell, q, sharpen, cutter, lod)
+    const r = yield* paintArea(shell, q, sharpen, cutter, lod)
     shell = r.rest
     both(trim, r.area, styleOf(q.style, STYLE.gloss))
   }

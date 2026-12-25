@@ -147,7 +147,7 @@ export default {
   splitter: { out: 0.045, thick: 0.018, y: 0.124, style: 'rubber' },
   blade: { out: 0.02, thick: 0.028, y: 0.138, style: 'rubber' },
   // louvres over the rear window
-  extra: ({ trim, both, lod, cabin, skinOf, grid, tube, STYLE, lerp }) => {
+  *extra({ trim, both, lod, cabin, skinOf, grid, tube, STYLE, lerp }) {
     if (lod > 1) return
     const n = lod ? 4 : 8
     const skin = skinOf(cabin, -0.6, 0.6, 1.1, 1.75)
@@ -159,6 +159,7 @@ export default {
     }
     const half = t => lerp(0.535, 0.455, t)
     for (let i = 0; i < 5; i++) {
+      yield
       const y = lerp(1.066, 1.236, i / 4)
       const w = half((y - 1.03) / 0.24)
       const line = Array.from({ length: n + 1 }, (_, k) => { const x = lerp(-w, w, k / n); return [x, depth(x, y)] })

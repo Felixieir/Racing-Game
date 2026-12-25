@@ -141,12 +141,14 @@ export default {
     { style: 'bolt', finish: 'gold' }
   ],
   interior: { floor: 0.19, seatZ: 0.76, dashZ: 0.1, zRear: 1.36, accent: [0.42, 0.33, 0.02], accentLight: [0.7, 0.55, 0.02] },
-  extra: h => {
+  *extra(h) {
     const { trim, both, lod, STYLE, LAMP, V, surf } = h
     if (lod > 1) return
     // five leaning strokes per side
     const mouth = cast(surf, VIEW.front.dir, MOUTH.map(p => VIEW.front.at(...p)))
+    yield
     const tail = cast(surf, VIEW.rear.dir, PANEL.map(p => VIEW.rear.at(...p)))
+    yield
     const side = cast(surf, VIEW.side.dir, [[2, 0.25, -0.93], [2, 0.65, -0.4]])
     const stroke = (hit, a, b, sink, o, style) => {
       const [p, q] = [hit(a), hit(b)]
@@ -154,6 +156,7 @@ export default {
       both(trim, bar(V.mad(p.p, n, -sink), V.mad(q.p, n, -sink), n, o, lod), style)
     }
     for (let i = 0; i < 5; i++) {
+      yield
       const x = 0.055 + i * 0.112
       stroke(mouth, [x, 0.17, -3], [x + 0.095, 0.4, -3], 0.022, { w: 0.02, h: 0.012, foot: 0.02 }, STYLE.gloss)
       // running light and brake light share a stroke that grows towards the outside
@@ -165,6 +168,7 @@ export default {
       stroke(side, [2, 0.27, -0.9 + 0.18 * k], [2, 0.625, -0.915 + 0.47 * k], 0.022, { w: 0.016, h: 0.01, foot: 0.02 }, STYLE.gloss)
     }
     stroke(tail, [0.232, 0.722, 3], [0.282, 0.786, 3], 0.014, { w: 0.014, h: 0.004 }, LAMP.reverse)
+    yield
     // twin pipes ahead of the rear wheel
     const { tube } = h
     for (const z of [0.6, 0.73]) {

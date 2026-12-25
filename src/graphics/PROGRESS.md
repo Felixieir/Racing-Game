@@ -95,7 +95,7 @@ Gemessen mit `dev/tools/bench.mjs` (Node, ein Kern, Qualität hoch, Kamera hinte
 - Ein Neustart derselben Strecke dauert etwa 8 ms, weil die fertige Welt geparkt wird.
 - Hero-Auto, nächste bis fernste Stufe: 138 000 / 47 700 / 12 200 / 8 400 Dreiecke. Übrige Autos 61 000 bis 76 000 in der nächsten Stufe, 2 100 bis 2 800 in der fernsten.
 - Regen kostet zwei zusätzliche Zeichenaufrufe für die Spiegelungen.
-- Weitere Detailstufen der Autos entstehen in Schritten zwischen den Bildern. Der längste Schritt liegt bei rund 50 ms (vorher 360 ms), nur etwa 40 von 1000 dauern länger als 12 ms. Mit fünf neuen Autos ist alles nach etwa 70 Bildern fertig, also noch im Countdown (3 s).
+- Weitere Detailstufen der Autos entstehen in Schritten zwischen den Bildern. Die allermeisten bleiben unter 12 ms, die längsten dauern beim ersten Rennen rund 60 ms (vorher 360 ms). Mit fünf neuen Autos ist alles nach etwa 75 Bildern fertig, also noch im Countdown (3 s).
 - Autos im Arbeitsspeicher: höchstens rund 104 MB, auch wenn man beim Händler alle 25 ansieht.
 
 ## Prüfungen
