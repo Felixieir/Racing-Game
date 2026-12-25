@@ -60,7 +60,8 @@ export function boulder(seed, { level = 2, flat = 0.72, cuts = 9, rough = 0.06 }
 
 /**
  * list: [{ x, y, z, size, turn, tilt, seed, flat, weights }]. Height y is the ground, the
- * stone sinks in by `sink` of its size.
+ * stone sinks in by `sink` of its size. geo replaces the boulder by an own shape that stands
+ * on y = 0.
  */
 export function createRocks(ctx, land, material, list, { cell = 170, sink = 0.28, kinds = 7 } = {}) {
   const { THREE } = ctx
@@ -79,7 +80,7 @@ export function createRocks(ctx, land, material, list, { cell = 170, sink = 0.28
   const vis = [1, 1]
   let triangles = 0
   for (const rocks of chunks.values()) {
-    const parts = rocks.map(r => [r, shape((r.seed ?? 0) % kinds, r.size > 2.2 ? 2 : 1, r.flat ?? 0.72)])
+    const parts = rocks.map(r => [r, r.geo || shape((r.seed ?? 0) % kinds, r.size > 2.2 ? 2 : 1, r.flat ?? 0.72)])
     let nv = 0
     let ni = 0
     for (const [, g] of parts) {
@@ -112,7 +113,7 @@ export function createRocks(ctx, land, material, list, { cell = 170, sink = 0.28
         const n = rot(g.nor, i * 3)
         const v = o + i
         position[v * 3] = r.x + p[0] * r.size
-        position[v * 3 + 1] = r.y + (p[1] + (r.flat ?? 0.72) * (1 - 2 * sink)) * r.size
+        position[v * 3 + 1] = r.y + (p[1] + (r.geo ? 0 : (r.flat ?? 0.72) * (1 - 2 * sink))) * r.size
         position[v * 3 + 2] = r.z + p[2] * r.size
         normal[v * 4] = n[0] * 32767
         normal[v * 4 + 1] = n[1] * 32767

@@ -1,6 +1,5 @@
 export default {
-  // Relative asset URLs also work at https://<owner>.github.io/Racing-Game/.
-  base: './',
+  base: '/Racing-Game/',
   build: {
     target: 'safari16',
     rollupOptions: {

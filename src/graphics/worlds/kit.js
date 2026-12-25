@@ -1,7 +1,6 @@
 // Static props of a world: every part goes into a spatial chunk and shares one material with
 // procedural surface patterns, so hundreds of objects cost only a handful of draw calls.
 import { Geo, append } from '../core/geo.js'
-import { GLYPH_GLSL } from '../core/font.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 
 export const SURF = {
@@ -92,7 +91,11 @@ class Chunk {
   }
 }
 
-export function createKit(ctx, { light, signs = null, cell = 128, lampColor = [1, 0.8, 0.55] } = {}) {
+/**
+ * extend adds patterns and lights of one world to its copy of the shader:
+ * { uniforms, defines, pars, surf: else-if branches with ids from 32, extra: irradiance expression }
+ */
+export function createKit(ctx, { light, signs = null, cell = 128, lampColor = [1, 0.8, 0.55], extend = null } = {}) {
   const { THREE } = ctx
   const chunks = new Map()
   const vis = [1, 1]
@@ -186,16 +189,16 @@ export function createKit(ctx, { light, signs = null, cell = 128, lampColor = [1
   kit.glow = uGlow.value
   kit.startLights = uStart.value
   const signTexture = signs ? ctx.texture(signs.flipped(), signs.width, signs.height, { srgb: true, clamp: true, aniso: Math.min(8, ctx.quality.tier.aniso) }) : null
-  kit.uniforms = { uSigns: { value: signTexture }, uGlow, uStart, uLampCol: { value: new THREE.Vector3(...lampColor) } }
+  kit.uniforms = { uSigns: { value: signTexture }, uGlow, uStart, uLampCol: { value: new THREE.Vector3(...lampColor) }, ...extend?.uniforms }
   kit.material = ctx.own(
     shaderMaterial(ctx, {
       surface: true,
       shadow: true,
       head: true,
       uniforms: kit.uniforms,
-      defines: { ...(signTexture ? { SIGNS: 1 } : {}), ...(ctx.quality.tier.shadowTaps > 1 ? { FINE: 1 } : {}) },
+      defines: { ...(signTexture ? { SIGNS: 1 } : {}), ...(ctx.quality.tier.shadowTaps > 1 ? { FINE: 1 } : {}), ...extend?.defines },
       vertex: KIT_VERT,
-      fragment: KIT_FRAG
+      fragment: extend ? extended(extend) : KIT_FRAG
     })
   )
   return kit
@@ -403,7 +406,7 @@ void main() {
     albedo *= 0.55 + f.r * 0.6 + (g.r - 0.5) * 0.5;
     bump = vec3(f.r - 0.5 + (g.r - 0.5) * 0.8, f.g - 0.5 + (g.g - 0.5) * 0.8, 0.0) * 1.5;
     ao = 0.6 + 0.4 * smoothstep(0.3, 0.6, g.r);
-  } else albedo *= 0.88 + grime.r * 0.2;
+  } /* more patterns */ else albedo *= 0.88 + grime.r * 0.2;
   if (surf == ${SURF.lamp}) {
     glowCol = vCol.rgb * vCol.rgb * uGlow[glow] * vCol.a * 8.0;
     albedo *= 0.25;
@@ -419,8 +422,13 @@ void main() {
   albedo *= 1.0 - wet * 0.32 * (1.0 - metal);
   rough = mix(rough, rough * 0.55, wet);
   float spec = mix(0.04, dot(albedo, vec3(0.333)) * 0.9 + 0.08, metal);
-  vec3 c = axShade(vAxW, n, albedo * (1.0 - metal * 0.75), clamp(rough, 0.05, 1.0), spec, vec2(vVis.x, vVis.y * ao), vec3(0.0));
+  vec3 c = axShade(vAxW, n, albedo * (1.0 - metal * 0.75), clamp(rough, 0.05, 1.0), spec, vec2(vVis.x, vVis.y * ao), vec3(0.0) /* extra */);
   c += glowCol / uAxGrade.x;
   gl_FragColor = vec4(axTone(axFog(c, vAxW)), alpha);
   #include <colorspace_fragment>
 }`
+
+const extended = ({ pars = '', surf = '', extra = '' }) =>
+  KIT_FRAG.replace('void main() {', () => pars + '\nvoid main() {')
+    .replace('/* more patterns */', () => surf)
+    .replace('vec3(0.0) /* extra */', () => extra || 'vec3(0.0)')

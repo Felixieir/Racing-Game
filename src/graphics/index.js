@@ -16,3 +16,4 @@ export function createGraphics(THREE, scene) {
 
 export { getGraphicsQuality, setGraphicsQuality } from './core/quality.js'
 export { CAMERA_MODES, createCameraRig } from './cameras/rig.js'
+export { TRACK_BLUEPRINTS } from './track/blueprints.js'

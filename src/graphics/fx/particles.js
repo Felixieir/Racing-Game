@@ -80,8 +80,9 @@ void main() {
     float l = length(vel);
     vec3 ax = l > 0.05 ? vel / l : vec3(0.0, 1.0, 0.0);
     vec3 side = normalize(cross(ax, f) + vec3(1e-4, 0.0, 0.0));
-    float width = max(size, dist * 0.0011);
-    alpha *= min(1.0, size / width * 1.6);
+    // at least about two pixels wide, thinner lines would break up into dots
+    float width = max(size, dist * 0.0032);
+    alpha *= min(1.0, size / width * 2.2);
     w = p + ax * c.y * max(l * 0.02, width) * 0.5 + side * c.x * width * 0.5;
     vQ = vec4(c, c);
   }
@@ -95,7 +96,7 @@ void main() {
     vDark = vec4(axTone(axFog(aC.rgb * (amb * 0.66 + sun * 0.2), w)), (w.y - ground) / max(size * 0.22, 0.12));
   } else if (k.w == 1.0) {
     // hot metal cools from white over orange to a dull red
-    vec3 hot = aS.z > 5.5 ? aC.rgb : aC.rgb * mix(vec3(1.0, 0.6, 0.2), vec3(0.8, 0.12, 0.01), smoothstep(0.0, 0.7, t));
+    vec3 hot = aS.z > 5.5 ? aC.rgb : aC.rgb * mix(mix(vec3(1.0, 0.7, 0.34), vec3(1.0, 0.36, 0.05), smoothstep(0.0, 0.16, t)), vec3(0.7, 0.09, 0.006), smoothstep(0.2, 0.8, t));
     vLit = vec4(axTone(hot * axFogT(w) / uAxGrade.x), alpha * (1.0 - t * t));
   } else {
     vec3 amb = axAmbient(vec3(0.0, 1.0, 0.0)) * aL.y + uAxSunCol * 0.25 * aL.x + uLamp * aL.z * 0.31831 + fxHead(w) * 0.25;
@@ -129,8 +130,11 @@ void main() {
     float l = 0.5 + 0.4 * dot(vec3(vQ.zw, sqrt(1.0 - r2)), vSunL) + (n.g - 0.5) * 0.6;
     c = mix(vDark.rgb, c, clamp(l, 0.0, 1.0));
   } else if (vX.z < 1.5) {
-    a = exp(-vQ.x * vQ.x * 4.5) * (1.0 - vQ.y * vQ.y) * vLit.a;
-    cover = 0.0;
+    // bright head, the tail fades and reddens
+    float y = vQ.y * 0.5 + 0.5;
+    a = exp(-vQ.x * vQ.x * 4.5) * y * (1.0 - y * y * y * y) * 1.7 * vLit.a;
+    c *= mix(vec3(1.0, 0.5, 0.3), vec3(1.0), y);
+    cover = 0.45;
   } else if (vX.z < 2.5) {
     // splinters: triangles of different proportions
     float y = vQ.y * 0.5 + 0.5;

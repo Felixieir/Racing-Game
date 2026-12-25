@@ -1,22 +1,21 @@
 // Drives the public interface through many sessions and checks the contract at run time:
 // no GL errors, no leaks after dispose, no writes to camera or state, late frames ignored.
 //   node src/graphics/dev/tools/soak.mjs [--sets=ridge:clear,coast:night:countdown] [--quality=medium] [--steps=40]
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createServer } from 'vite'
 import { opt } from './args.mjs'
+import { launch } from './browser.mjs'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const f = { sets: 'ridge:clear,ridge:rain,forest:sunset,preview:clear', quality: 'low', steps: 30, w: 480, h: 270, ...opt }
 const server = await createServer({ root: repo, configFile: path.join(repo, 'vite.config.js'), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
 await server.listen()
-const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] })
+const browser = await launch()
 const page = await browser.newPage({ viewport: { width: +f.w, height: +f.h } })
 const problems = []
 page.on('pageerror', e => problems.push(e.stack || e.message))
-page.on('console', m => m.type() === 'error' && !m.text().includes('favicon') && problems.push(m.text().slice(0, 600)))
+page.on('console', m => m.type() === 'error' && problems.push(m.text().slice(0, 600)))
 await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/src/graphics/dev/index.html?hold&auto=1&track=preview&cars=0&quality=${f.quality}`)
 await page.waitForFunction(() => window.__ready, null, { timeout: 60000 })
 const report = await page.evaluate(

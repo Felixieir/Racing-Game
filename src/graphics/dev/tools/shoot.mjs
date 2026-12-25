@@ -1,12 +1,11 @@
 // Screenshot helper: node src/graphics/dev/tools/shoot.mjs out.png "page.html?query" [out2.png "..."] [--w=1280 --h=720]
 // Starts Vite in process, renders all pages in parallel tabs, waits for window.__ready and
 // fails fast on page errors.
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createServer } from 'vite'
+import { launch } from './browser.mjs'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../../../..')
 const args = process.argv.slice(2)
@@ -26,7 +25,7 @@ const parallel = +flag('parallel', 3)
 const server = await createServer({ root: repo, configFile: path.join(repo, 'vite.config.js'), logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } })
 await server.listen()
 const port = server.httpServer.address().port
-const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] })
+const browser = await launch()
 let failed = false
 const seen = new Set()
 async function shoot({ out, url }) {

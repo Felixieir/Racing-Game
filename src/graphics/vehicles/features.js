@@ -1,6 +1,6 @@
 // Modelling helpers that cut functional details into a smooth body surface.
-import { clamp, polygonDistance, sat, smooth } from '../core/math.js'
-import { append, computeNormals, flip, Geo, inset, split, V, wall } from '../core/geo.js'
+import { clamp, polygonDistance } from '../core/math.js'
+import { append, computeNormals, Geo, split, V, wall } from '../core/geo.js'
 
 /** Rounds the corners of a polygon with quadratic arcs. */
 export function roundPoly(poly, r, seg = 4) {
@@ -62,7 +62,7 @@ export function obliqueRegion(points, dir, round = 0.02, slack = 0.12) {
  * lid: [height, tilt] cuts the top off like an eyelid }. arc() returns guide points in
  * degrees, 0 = outwards, 90 = up.
  */
-export function discRegion({ at, r, ry = r, n = 2, turn = 0, lid = null }, dir, slack = 0.13) {
+export function discRegion({ at, r, ry = r, n = 2, turn = 0, lid = null, hole = 0 }, dir, slack = 0.13) {
   const w = V.norm(dir)
   let e1 = V.norm(V.cross([0, 1, 0], w))
   const up = V.cross(w, e1)
@@ -76,7 +76,9 @@ export function discRegion({ at, r, ry = r, n = 2, turn = 0, lid = null }, dir, 
     const a = V.dot(p, x1)
     const b = V.dot(p, y1)
     const k = n === 2 ? Math.hypot(a / r, b / ry) : (Math.abs(a / r) ** n + Math.abs(b / ry) ** n) ** (1 / n)
-    const d = k > 1e-4 ? Math.hypot(a, b) * (1 - 1 / k) : -Math.min(r, ry)
+    let d = k > 1e-4 ? Math.hypot(a, b) * (1 - 1 / k) : -Math.min(r, ry)
+    // `hole`: share of the radius that stays bodywork, leaves a ring
+    if (hole) d = Math.max(d, k > 1e-4 ? Math.hypot(a, b) * (hole / k - 1) : hole * Math.min(r, ry))
     return top ? Math.max(d, a * top[0] + b * top[1] - top[2]) : d
   }
   fn.reach = (x, y, z) => {
@@ -84,8 +86,39 @@ export function discRegion({ at, r, ry = r, n = 2, turn = 0, lid = null }, dir, 
     return Math.hypot(V.dot(p, x1), V.dot(p, y1)) - Math.max(r, ry)
   }
   fn.local = (a, b) => V.add(at, V.add(V.mul(x1, a), V.mul(y1, b)))
-  fn.arc = (share, from = 0, to = 360) => {
-    const count = Math.max(3, Math.round(Math.abs(to - from) / 15))
+  // smooth depth of the lens below `at`: c0 + c1 a + c2 b + c3 (a² + b²) fitted to the patch,
+  // so that rings stay plane curves however coarse or bulged the patch is
+  fn.fit = lid => {
+    const m = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0])
+    const row = [1, 0, 0, 0]
+    for (let i = 0; i < lid.nv; i++) {
+      const p = V.sub([lid.pos[i * 3], lid.pos[i * 3 + 1], lid.pos[i * 3 + 2]], at)
+      row[1] = V.dot(p, x1)
+      row[2] = V.dot(p, y1)
+      row[3] = row[1] ** 2 + row[2] ** 2
+      const h = V.dot(p, w)
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) m[r][c] += row[r] * row[c]
+        m[r][4] += row[r] * h
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      m[k][k] += 1e-9
+      for (let r = 0; r < 4; r++) {
+        if (r === k) continue
+        const f = m[r][k] / m[k][k]
+        for (let c = k; c < 5; c++) m[r][c] -= f * m[k][c]
+      }
+    }
+    const [c0, c1, c2, c3] = m.map((r, i) => r[4] / r[i])
+    return (q, depth) => {
+      const p = V.sub(q, at)
+      const [a, b] = [V.dot(p, x1), V.dot(p, y1)]
+      return V.mad(fn.local(a, b), w, c0 + c1 * a + c2 * b + c3 * (a * a + b * b) + depth)
+    }
+  }
+  fn.arc = (share, from = 0, to = 360, step = 15) => {
+    const count = Math.max(3, Math.round(Math.abs(to - from) / step))
     const full = Math.abs(to - from) >= 360
     return Array.from({ length: full ? count : count + 1 }, (_, i) => {
       const t = ((from + ((to - from) * i) / count) * Math.PI) / 180
@@ -152,7 +185,9 @@ export function refine(g, fn, tol, min = tol * 14) {
     const k = i * 3
     return fn(g.pos[k], g.pos[k + 1], g.pos[k + 2], g.uv[i * 2], g.uv[i * 2 + 1], g.nor[k], g.nor[k + 1], g.nor[k + 2])
   }
-  const { reach } = fn
+  const { reach, thin } = fn
+  // `fn.thin`: width of a narrow shape, faces that it crosses divide down to that size
+  if (thin) min = Math.min(min, thin)
   for (let i = 0; i < g.nv; i++) {
     const far = reach ? reach(g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]) : 0
     f[i] = far > 0.2 ? far : eval1(i)
@@ -171,7 +206,8 @@ export function refine(g, fn, tol, min = tol * 14) {
   for (let i = 0; i < g.ni; i += 3) {
     const [a, b, c] = [g.idx[i], g.idx[i + 1], g.idx[i + 2]]
     const near = least(abs(f[a]), abs(f[b]), abs(f[c]))
-    if (near * near < 4 * max(len2(a, b), len2(b, c), len2(c, a))) list.push(i)
+    // wide enough for the neighbours of every face that may divide, otherwise cracks open along shared edges
+    if (near * near < 9 * max(len2(a, b), len2(b, c), len2(c, a))) list.push(i)
   }
   const cuts = new Map()
   const key = (a, b) => (a < b ? a * 1048576 + b : b * 1048576 + a)
@@ -187,9 +223,15 @@ export function refine(g, fn, tol, min = tol * 14) {
       if (near * near > long * 0.36) continue
       const [sa, sb, sc] = [fa < 0, fb < 0, fc < 0]
       let off
-      if (sa === sb && sb === sc) {
+      // `fn.grain`: size of the smallest detail, larger faces near the outline always divide
+      if (fn.grain && long > fn.grain * fn.grain && near * near < long * 0.3) off = 1
+      else if (sa === sb && sb === sc) {
         // outline dips into the face without reaching a corner
         off = probe(a, b, c, 1 / 3, 1 / 3, 1 / 3) < 0 !== sa || probe(a, b, c, 0.5, 0.5, 0) < 0 !== sa || probe(a, b, c, 0, 0.5, 0.5) < 0 !== sa || probe(a, b, c, 0.5, 0, 0.5) < 0 !== sa ? 1 : 0
+        if (thin && !off && !sa) {
+          const [p, q, r] = [fa / (fa + fb), fb / (fb + fc), fc / (fc + fa)]
+          if (probe(a, b, c, 1 - p, p, 0) < 0 || probe(a, b, c, 0, 1 - q, q) < 0 || probe(a, b, c, r, 0, 1 - r) < 0) off = 1
+        }
       } else {
         // centre of the straight cut compared with the true outline
         const ab = sa !== sb ? fa / (fa - fb) : -1
@@ -727,7 +769,7 @@ export function boundary(g, filter = null) {
 export function sculpt(g, fn) {
   for (let i = 0; i < g.nv; i++) {
     const k = i * 3
-    const d = fn(g.pos[k], g.pos[k + 1], g.pos[k + 2], g.nor[k], g.nor[k + 1], g.nor[k + 2])
+    const d = fn(g.pos[k], g.pos[k + 1], g.pos[k + 2], g.nor[k], g.nor[k + 1], g.nor[k + 2], g.uv[i * 2], g.uv[i * 2 + 1])
     if (!d) continue
     g.pos[k] += d[0]
     g.pos[k + 1] += d[1]
@@ -735,4 +777,3 @@ export function sculpt(g, fn) {
   }
   return computeNormals(g)
 }
-export { flip, inset, sat, smooth }

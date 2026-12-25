@@ -23,7 +23,13 @@ page.on('response', (response) => {
   if (response.status() >= 400) errors.push(response.url())
 })
 const button = (id) => page.locator(`[data-action="${id}"]`).first()
-const click = (id) => button(id).click()
+const click = async (id) => {
+  await button(id).click()
+  await page.waitForSelector('#loading', { state: 'hidden', timeout: 120000 })
+  if (['start', 'restart', 'advance'].includes(id) || id.startsWith('event:')) {
+    await page.waitForSelector('#app.race:not([inert]) #speed', { timeout: 60000 })
+  }
+}
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('apex.profile.v1')))
 const speed = () =>
   page.waitForFunction(() => Number(document.querySelector('#speed')?.textContent) > 10, null, {
@@ -57,7 +63,7 @@ try {
   await click('close')
   assert.match(await page.locator('.meta').innerText(), /Neonhafen.*3 Runden.*Nacht/is)
   await click('settings')
-  await page.selectOption('#quality', 'low')
+  await page.selectOption('#quality', process.env.APEX_QUALITY || 'lite')
   await page.selectOption('#difficulty', 'easy')
   const download = page.waitForEvent('download')
   await click('export')
@@ -85,7 +91,6 @@ try {
   assert.equal((await saved()).owned['apex-02'].spoiler, 2)
   console.log('Purchase, cosmetics and reload OK')
   await click('start')
-  await page.waitForSelector('#speed')
   await page.evaluate(() => {
     const samples = []
     window.framesSampled = samples
@@ -106,6 +111,9 @@ try {
     const touch = (type, touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints })
     await touch('touchStart', points)
     await page.waitForFunction(() => document.querySelectorAll('.pressed').length === 2)
+    const left = await page.locator('[data-key="KeyA"]').boundingBox()
+    await touch('touchMove', [points[0], {id: 1, x: left.x+left.width/2, y: left.y+left.height/2}])
+    await page.waitForFunction(() => document.querySelector('[data-key="KeyA"].pressed') && document.querySelector('[data-key="KeyW"].pressed'))
     await touch('touchEnd', [])
     await page.waitForFunction(() => document.querySelectorAll('.pressed').length === 0)
     await touch('touchStart', [points[0]])
@@ -118,7 +126,7 @@ try {
     await page.keyboard.up('w')
   }
   console.log(
-    'Race rAF sample, 844×390 low:',
+    'Race rAF sample, 844×390:',
     await page.evaluate(() => {
       const times = window.framesSampled
       return {
@@ -152,6 +160,7 @@ try {
   assert.equal((await saved()).records['event-02'].won, true)
   assert.ok((await saved()).xp > 0)
   await click('advance')
+  await page.waitForSelector('#rank:text-is("Zeitfahren")', { timeout: 60000 })
   assert.equal(await page.locator('#rank').textContent(), 'Zeitfahren')
   await click('pause')
   await click('leave')

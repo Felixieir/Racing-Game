@@ -1,16 +1,29 @@
 # APEX · Übergabe
 
-**Aktueller Fokus ist eine durchgehend spielbare Version.** Die letzte Änderung am Spielcode auf `codex/gameplay` ist `15dac81`. Die Basis `main` war leer und enthält seit `f3005d9` das gemeinsame Grundgerüst und [CONTRACT.md](CONTRACT.md). Claude betreut `src/graphics/` auf `claude/graphics`. Auf dem Gameplay-Branch gibt es keine Änderungen in diesem Ordner.
+## Freigabe und Integration
+
+- Claude hat die gesamte Grafik in [PR #2](https://github.com/Felixieir/Racing-Game/pull/2) und in `src/graphics/PROGRESS.md` als fertig gemeldet. Die Veröffentlichung ist vom Nutzer freigegeben.
+- Auf `codex/gameplay` sind `main` (5334df9) und `claude/graphics` (7429803) konfliktfrei integriert. Die Freigabe erfolgt über den gemeinsamen Pull Request auf `main`. Kein zusätzlicher Merge oder manueller Workflow für die Grafik nötig.
+- Die integrierte Kamera verarbeitet auch die stückweise lineare Haubenkurve des TENEBRA. Der ältere Kameraersatz entfällt. Der Streckentest prüft die erwartete Welt direkt, da die Grafik ihre interne Tabelle nicht mehr exportiert. Der Browsertest wartet auf die bedienbare Rennanzeige.
+- iPad-Anpassungen aus `4b6769d` betreffen Pixelbudget, Antialiasing, Ausrichtungswechsel, größere Touch-Ziele und Daumenbewegung zwischen den Pfeilen bei gehaltenem Gas.
+- Frische Installation und Vite-Build unter `/Racing-Game/` erfolgreich. Vite weist auf die Größe des Hauptpakets hin (rund 439 kB gzip).
+- [GitHub Pages](https://felixieir.github.io/Racing-Game/) ist öffentlich eingerichtet. Der Workflow `.github/workflows/pages.yml` testet und baut auf `main`, danach wird `dist/` veröffentlicht. Nach dem Merge den erfolgreichen Lauf, die ausgelieferten Dateien und einen anonymen Spielstart prüfen.
+
+## Freigabetests für `a08a96b`
+
+- `npm test` mit 46 bestandenen Tests. Simuliert wurden 1.000 Starts (25 Fahrzeuge × 5 Strecken × 8 Modi), 40 Fahrten bis zum Ergebnis oder zur freien Runde und die Karriere über 50 Events.
+- Separate Prüfung der 3D-Szenen in Node mit 40 Strecken-Modus-Paaren und 25 Fahrzeugen im Studio. 425 Szenenaktualisierungen ohne Fehler bei Kameramatrizen, Transformationen, Geometrie und Freigabe der beobachteten Ressourcen.
+- Chromium und Linux-WebKit mit Kompaktgrafik haben die Menüs, fünf Bildschirmgrößen, Export und Import, Kauf, Tuning, Neuladen, Pause, Drag-Rennen, Neustart und Karrieresieg samt Folgeevent geprüft. Keine gemeldeten Browserfehler. Chromium hat zusätzlich den Wechsel der Lenkrichtung bei gehaltenem Gas mit zwei Touch-Kontakten und alle vier TENEBRA-Kameras mit Detailgrafik geprüft.
+- Die Cloud verwendet Software-WebGL. Tests auf einem physischen iPad oder in Safari auf iPadOS und belastbare Messwerte zur Bildrate stehen aus.
 
 ## Weiterarbeiten
 
 1. `git fetch origin` ausführen und die jüngsten Commits beider Branches mit dem unten genannten Stand vergleichen. Lokale Änderungen erhalten.
 2. Mit Node 22.12+ oder 24 die Abhängigkeiten über `npm ci` installieren. `npm run dev` startet das Spiel. Details stehen in [README.md](README.md).
 3. `npm test` und `npm run build` prüfen Simulation, Profil und den Produktionsbuild. `npm run test:browser` baut nochmals und prüft das Spiel unter `/Racing-Game/`. Chromium und WebKit für Playwright müssen installiert sein.
-4. Zum isolierten Grafiktest `npm run build:graphics -- 00770227243046ab53d8c0fed08ba05f5f145ee0` ausführen. `npm run preview` startet dann den kombinierten Stand aus `dist/`. Für die neueste verfügbare Grafik die SHA durch `origin/claude/graphics` ersetzen. Der nächste normale Build überschreibt `dist/` wieder.
-5. Die private Vorschau dieser Cloud-Umgebung läuft aus der getrennten Kopie `/workspace/scratch/apex-preview` auf Port 3000 mit Neustart beim Aufwachen. Sie enthält den Grafikstand `0077022`. GitHub Pages ist über relative Pfade vorbereitet. Es gab keine öffentliche Bereitstellung.
+4. Der normale Build enthält die integrierte Grafik. Für den Browsertest mit dieser Grafik `APEX_QUALITY=auto node e2e/browser.mjs` verwenden. Die Voreinstellung des Tests ist Kompakt.
 
-## Stand und Architektur
+## Frühere Meilensteine und Architektur
 
 | Commit | Ergebnis |
 | --- | --- |
@@ -28,7 +41,7 @@
 - Lokale Profile liegen unter `apex.profile.v1`. Das Spiel speichert nach Ergebnis, Kauf, Tuning oder Einstellungsänderung. Schnelle Rennen werten Rekorde, Karriere-Events zusätzlich Credits und XP.
 - Der Browser aktiviert Web Audio über die erste Nutzerinteraktion. Motor, Effekte und Musik sind synthetisiert.
 
-## Nachweise
+## Frühere Nachweise
 
 - Frische Installation aus Git-Stand `15dac81`, 23 bestandene Node-Tests und erfolgreicher Vite-Build. Ein Test gewinnt alle 50 Karriere-Events auf Normal mit geskripteten Eingaben und kauft Fahrzeuge aus den Belohnungen.
 - Chromium mit Ersatzgrafik hat Navigation in fünf Größen, zwei gleichzeitige Kontakte, Gas, Händlerkauf, Spoiler, Neuladen, Export/Import, Kamera, Pause, vollständiges Drag-Rennen, Bestzeit, Neustart, Karrieresieg, Auszahlung und Folgerennen geprüft. Keine JS- oder Konsolenfehler im erfolgreichen Lauf. Linux-WebKit hat den Durchlauf mit Tastatur auf `0784060` bestanden.
@@ -36,8 +49,8 @@
 - Kombinierter Produktionsbuild aus `15dac81` und `0077022` in Chromium. Das Karriere-Event „Startsignal“ auf Einfach und Grafikstufe Niedrig endete nach 10,864 s Spielzeit auf Platz 1. Im localStorage standen danach 200 XP und 8.200 CR statt der anfänglichen 5.000 CR. Keine gemeldeten Konsolen- oder WebGL-Fehler.
 - Der Audiotest prüfte Start, Unterbrechung, Fortsetzung, Offline-Mix und Stummschaltung. Ein Hörtest auf Zielgeräten fehlt.
 
-## Offen und bekannte Grenzen
+## Geräte und frühere Grenzen
 
 - Kein Geräteversuch auf iPadOS, iPhone, Desktop-Safari oder mit einem physischen Controller. Vor weiteren Erweiterungen dort Fahrgefühl, Mehrfingereingaben, Ton und Bildrate prüfen. Das Gamepad wurde bislang mit simulierten Eingaben getestet.
 - In der Cloud lief Software-WebGL bei parallelen Prüfungen teilweise mit 3–4 Bildern/s. Unter 10 Bildern/s läuft die Simulation durch die Zeitbegrenzung langsamer. Diese Messungen erlauben keine Aussage über die Leistung auf realer Mobilhardware.
-- Die Ersatzgrafik nutzt gemeinsame Karosseriebauteile. Bei Claude sind noch mehrere Welten und viele individuelle Fahrzeugdesigns offen. Erst nach Abschluss seiner parallelen Arbeit den finalen Grafikstand integrieren. Vor dem Zusammenführen alle Modi und Streckenthemen mit den fertigen Assets erneut prüfen.
+- Die Ersatzgrafik nutzt gemeinsame Karosseriebauteile. Der neue integrierte Detailstand ist oben beschrieben.

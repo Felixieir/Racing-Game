@@ -1,10 +1,9 @@
 // All cars of the current frame: creation and removal, levels of detail, shadow casters,
 // contact shadows, headlight beams and the anchor points that effects attach to.
-import { clamp, damp, finite, sat, smooth } from '../core/math.js'
+import { clamp, finite, sat, smooth } from '../core/math.js'
 import { shaderMaterial } from '../core/shaderlib.js'
-import { assemble } from './build.js'
+import { assembleSteps, keepModels } from './build.js'
 import { createCar, createGarage } from './car.js'
-import { resolveDesign } from './designs.js'
 
 const MAX = 24
 
@@ -103,12 +102,11 @@ void main() {
     }
     car.dispose()
   }
-  /** Builds the coarser and finer levels ahead of time in small steps. */
-  function* warm(vehicleId, variant, levels) {
-    for (const lod of levels) {
-      assemble(resolveDesign(vehicleId), variant, lod)
-      yield
-    }
+  /** Builds all levels from the finest one on ahead of time in small steps. */
+  function* warm(car, finest) {
+    const { design, variant } = car
+    for (let lod = finest; lod < 4; lod++) yield* assembleSteps(design, variant, lod)
+    car.preparing = false
   }
 
   /** true while the camera sits in the cabin of the car. */
@@ -136,13 +134,14 @@ void main() {
       for (const s of list) {
         if (!s || s.id === undefined) continue
         const known = cars.get(s.id)
+        if (!known) keepModels(list.length + 2)
         const car = known || add(s.id)
         const player = s.id === state.playerId
         if (player) fleet.player = car
         const changed = car.setModel(s.vehicleId, s.rims, s.spoiler)
         if (changed) {
-          const heroLods = player ? [0, 1, 2, 3] : [2, 1, 3]
-          ctx.job(warm(s.vehicleId, car.variant, heroLods.slice(1)), 1)
+          car.preparing = true
+          ctx.job(warm(car, car.pickLod(0, player)), 1)
           if (car.caster) car.caster.geometry = garage.get(car.design, car.variant, 2).trim
         }
         car.state = s
@@ -152,7 +151,9 @@ void main() {
         const pz = finite(s.position?.z)
         const distance = Math.hypot(px - cam.x, py - cam.y, pz - cam.z)
         car.distance = distance
-        car.setLod(car.pickLod(distance, player))
+        const lod = car.pickLod(distance, player)
+        // the current level stays until the next one is complete
+        if (car.lod < 0 || !car.preparing || garage.ready(car.design, car.variant, lod)) car.setLod(lod)
         // light reaching the car, smoothed so that tunnel portals fade
         const [sun, sky] = world.visibility ? world.visibility(px, py + 0.7, pz) : [1, 1]
         const k = dt > 0 && known ? 1 - Math.exp(-dt * 9) : 1
@@ -235,8 +236,10 @@ void main() {
         const a = car.anchors.head[0] || [0.6, 0.65, -car.design.length / 2]
         v.set(0, a[1], a[2] - 0.05).applyMatrix4(car.chassis.matrixWorld)
         // low beam points slightly downwards
-        d.set(0, -0.035, -1).transformDirection(car.chassis.matrixWorld)
-        const power = lightScale * 900 * car.lamps * (0.35 + 0.65 * Math.min(1, lighting.headlights + 0.2))
+        d.set(0, -0.013, -1).transformDirection(car.chassis.matrixWorld)
+        // lamps keep their strength, a bright surrounding outshines them unless a tunnel shades it
+        const open = clamp((lighting.exposure / 5) ** 1.3, 0.1, 1)
+        const power = lightScale * 2400 * car.lamps * (open + (0.5 - Math.min(open, 0.5)) * clamp(1 - car.sky * 1.6, 0, 1))
         P[i].set(v.x, v.y, v.z, power)
         D[i].set(d.x, d.y, d.z, Math.abs(a[0]))
       }
@@ -248,4 +251,3 @@ void main() {
   }
   return fleet
 }
-export { damp }

@@ -57,6 +57,14 @@ function pose() {
   const s0 = num('s', 30)
   state.cars = [car('player', q.get('car') || 'apex-01', s0, num('lateral', 1.5), '#' + (q.get('color') || 'e52535'))]
   for (let i = 0; i < num('cars', 0); i++) state.cars.push(car('ai' + (i + 1), 'apex-' + String(((i * 5 + 1) % 25) + 1).padStart(2, '0'), s0 + 12 + i * 9, i % 2 ? 3.2 : -2.6, colors[i % 4]))
+  // field: the starting grid of the game, front row at -5 m on circuits and at 24 m on sprints
+  if (q.has('field')) {
+    const line = +q.get('field') || (track.closed ? -5 : 24)
+    ;[[line - 7, 2], [line, -2], [line, 2], [line - 7, -2], [line - 14, 2]].forEach(([s, x], i) => {
+      const id = i ? 'ai' + i : 'player'
+      state.cars[i] = { ...car(id, i ? 'apex-' + String(i * 5 + 1).padStart(2, '0') : q.get('car') || 'apex-01', track.closed ? s + track.length : s, x, i ? colors[i - 1] : '#' + (q.get('color') || 'e52535')), speed: 0 }
+    })
+  }
   hero = state.cars[0]
   if (menu) Object.assign(hero, { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, speed: 0, rpm: 900 })
   camera.fov = num('fov', 60)
@@ -134,6 +142,12 @@ views.forEach((v, n) => {
         state.collisions.push({ id: 'player', other: q.get('hit'), position: { x: p.x + Math.cos(hero.yaw) * sd, y: p.y, z: p.z - Math.sin(hero.yaw) * sd }, intensity: num('force', 0.6) })
       }
       if (q.has('shift')) Object.assign(hero, i > steps - num('shift', 3) ? { rpm: 4300, gear: 5 } : { rpm: 7300, gear: 4 })
+      // air=n: in the air n metres above the road, comes down for the last frames with down=n
+      if (q.has('air')) {
+        hero.airborne = i < steps - num('down', 0)
+        if (hero.airborne) hero.position.y += num('air', 10)
+        hero.pitch = hero.airborne ? num('nose', -0.06) : 0
+      }
       if (q.has('land')) {
         const t = (steps - num('land', 12) - i) / 60
         hero.airborne = t > 0

@@ -58,7 +58,7 @@ export function normalize(f, lo = 0, hi = 1) {
   for (let i = 0; i < f.length; i++) f[i] = lo + (f[i] - a) * k
   return f
 }
-export function field(size, fn) {
+function field(size, fn) {
   const out = new Float32Array(size * size)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[y * size + x] = fn(x / size, y / size, y * size + x)
   return out
@@ -68,16 +68,33 @@ export function field(size, fn) {
  * tabulated once, optional warp fields displace the lookup (in lattice cells).
  */
 export function eachWorley(size, px, py, seed, fn, warpX = null, warpY = null, amount = 0) {
-  const n = px * py
-  const ox = new Float32Array(n)
-  const oy = new Float32Array(n)
-  const id = new Float32Array(n)
+  // points with a border of one cell: no lookup has to wrap
+  const W = px + 2
+  const gx = new Float64Array(W * (py + 2))
+  const gy = new Float64Array(W * (py + 2))
+  const id = new Float32Array(W * (py + 2))
   for (let y = 0; y < py; y++) {
     for (let x = 0; x < px; x++) {
-      const i = y * px + x
-      ox[i] = hash3(x, y, seed)
-      oy[i] = hash3(x, y, seed + 57)
+      const i = (y + 1) * W + x + 1
+      gx[i] = Math.fround(hash3(x, y, seed))
+      gy[i] = Math.fround(hash3(x, y, seed + 57))
       id[i] = hash3(x, y, seed + 131)
+    }
+  }
+  for (let y = py + 1; y >= 0; y--) {
+    for (let x = px + 1; x >= 0; x--) {
+      const i = y * W + x
+      const q = (((y + py - 1) % py) + 1) * W + ((x + px - 1) % px) + 1
+      if (q === i) continue
+      gx[i] = gx[q]
+      gy[i] = gy[q]
+      id[i] = id[q]
+    }
+  }
+  for (let y = 0; y < py + 2; y++) {
+    for (let x = 0; x < W; x++) {
+      gx[y * W + x] += x - 1
+      gy[y * W + x] += y - 1
     }
   }
   for (let y = 0, i = 0; y < size; y++) {
@@ -87,33 +104,32 @@ export function eachWorley(size, px, py, seed, fn, warpX = null, warpY = null, a
       if (warpX) {
         u += (warpX[i] - 0.5) * amount * px
         v += (warpY[i] - 0.5) * amount * py
+        if (u < 0 || u >= px) u -= Math.floor(u / px) * px
+        if (v < 0 || v >= py) v -= Math.floor(v / py) * py
       }
-      const cx = Math.floor(u)
-      const cy = Math.floor(v)
       let f1 = 9
       let f2 = 9
       let best = 0
-      for (let j = -1; j <= 1; j++) {
-        const wy = (((cy + j) % py) + py) % py
-        const dy0 = cy + j - v
-        for (let k = -1; k <= 1; k++) {
-          const wx = (((cx + k) % px) + px) % px
-          const q = wy * px + wx
-          const dx = cx + k + ox[q] - u
-          const dy = dy0 + oy[q]
+      let q = Math.min(v | 0, py - 1) * W + Math.min(u | 0, px - 1)
+      for (let row = 0; row < 3; row++, q += W - 3) {
+        for (let k = 0; k < 3; k++, q++) {
+          const dx = gx[q] - u
+          const dy = gy[q] - v
           const d = dx * dx + dy * dy
-          if (d < f1) {
-            f2 = f1
-            f1 = d
-            best = q
-          } else if (d < f2) f2 = d
+          if (d < f2) {
+            if (d < f1) {
+              f2 = f1
+              f1 = d
+              best = q
+            } else f2 = d
+          }
         }
       }
       fn(i, Math.sqrt(f1), Math.sqrt(f2), id[best])
     }
   }
 }
-export function tileWorley(size, period, seed, fn) {
+function tileWorley(size, period, seed, fn) {
   const out = new Float32Array(size * size)
   eachWorley(size, period, period, seed, (i, a, b, c) => (out[i] = fn(a, b, c)))
   return out
@@ -231,6 +247,39 @@ export const waterTexture = () =>
     const [nx, ny] = normals(height, size, 5)
     const foam = normalize(tileWorley(size, 12, 14, (f1, f2) => smooth(0.02, 0.3, f2 - f1)))
     return { size, data: pack(size, signed(nx), signed(ny), foam, height) }
+  })
+
+/** Replaces the values of a field by their rank, so that all values 0..1 are equally frequent. */
+function rank(f) {
+  const count = new Uint32Array(4097)
+  normalize(f)
+  for (let i = 0; i < f.length; i++) count[Math.floor(f[i] * 4095) + 1]++
+  for (let i = 1; i < count.length; i++) count[i] += count[i - 1]
+  for (let i = 0; i < f.length; i++) {
+    const k = Math.floor(f[i] * 4095)
+    f[i] = lerp(count[k], count[k + 1], f[i] * 4095 - k) / f.length
+  }
+  return f
+}
+/**
+ * Foam on water: a net of strands around open holes, r coarse, g fine. A threshold of 1 - c
+ * leaves the share c of the surface white.
+ */
+export const laceTexture = () =>
+  cached('lace', () => {
+    const size = 256
+    const wx = tileFbm(size, 5, 4, 0.55, 171)
+    const wy = tileFbm(size, 5, 4, 0.55, 172)
+    const net = (period, seed) => {
+      const patch = tileFbm(size, 4, 5, 0.55, seed + 9)
+      const out = new Float32Array(size * size)
+      eachWorley(size, period, period, seed, (i, f1, f2) => (out[i] = 1 - (f2 - f1) * 1.5), wx, wy, 0.3)
+      eachWorley(size, period * 2 + 3, period * 2 + 3, seed + 1, (i, f1, f2) => {
+        out[i] = Math.max(out[i], 0.82 - (f2 - f1)) + (patch[i] - 0.5) * 0.9
+      }, wx, wy, 0.3)
+      return rank(out)
+    }
+    return { size, data: pack(size, net(7, 31), net(10, 47), new Float32Array(size * size), new Float32Array(size * size).fill(1)) }
   })
 
 // --- terrain layers ----------------------------------------------------------
@@ -372,6 +421,44 @@ const layerBuilders = {
     const height = field(L, (u, v, i) => 0.5 + 0.32 * Math.sin((v * 16 + (warp[i] - 0.5) * 5) * 6.28318) + (fine[i] - 0.5) * 0.5)
     normalize(height)
     return finish(height, 2.2, 0.93, i => ramp(P, 0.25 + height[i] * 0.4 + (fine[i] - 0.5) * 0.8))
+  },
+  /** Trodden beach sand: soft dents, fine grain and a few shell fragments. */
+  beach(seed = 9, palette = [0xb59c76, 0xcdb68e, 0xdfcba5, 0xeedfc0]) {
+    const P = palette.map(hex)
+    const broad = normalize(tileFbm(L, 3, 4, 0.5, seed))
+    const dents = normalize(tileFbm(L, 11, 3, 0.45, seed + 3))
+    const grain = field(L, (u, v, i) => hash3(i, seed, 5))
+    const shell = new Float32Array(L * L)
+    eachWorley(L, 38, 38, seed + 5, (i, f1, f2, id) => (shell[i] = id > 0.95 ? smooth(0.2, 0.1, f1) : 0))
+    const height = broad.map((v, i) => v * 0.5 + dents[i] * 0.42 + grain[i] * 0.05 + shell[i] * 0.06)
+    return finish(height, 2.6, 0.92, i => ramp(P, 0.34 + broad[i] * 0.14 + dents[i] * 0.18 + (grain[i] - 0.5) * 0.3 + shell[i] * 0.3))
+  },
+  /** Dry soil with scattered small stones, for the edges of roads. */
+  grit(seed = 10, palette = [0x85704f, 0xa38b67, 0xbda582, 0xd6c4a2]) {
+    const P = palette.map(hex)
+    const soil = normalize(tileFbm(L, 5, 6, 0.6, seed))
+    const grain = field(L, (u, v, i) => hash3(i, seed, 5))
+    const stone = new Float32Array(L * L)
+    const tone = new Float32Array(L * L)
+    for (const [period, rare, amp] of [
+      [26, 0.86, 1],
+      [47, 0.72, 0.7],
+      [82, 0.55, 0.45]
+    ]) {
+      eachWorley(L, period, period, seed + period, (i, f1, f2, id) => {
+        const h = id > rare ? amp * Math.sqrt(Math.max(0, 1 - (f1 / 0.42) ** 2)) : 0
+        if (h > stone[i]) {
+          stone[i] = h
+          tone[i] = (id - rare) / (1 - rare)
+        }
+      })
+    }
+    const height = soil.map((v, i) => v * 0.3 + grain[i] * 0.05 + stone[i] * 0.6)
+    normalize(height)
+    return finish(height, 3.4, 0.92, i => {
+      const k = smooth(0, 0.3, stone[i])
+      return ramp(P, lerp(0.16 + soil[i] * 0.5 + (grain[i] - 0.5) * 0.24, 0.3 + tone[i] * 0.7, k))
+    })
   },
   strata(seed = 7, palette = [0x6e2f1c, 0x94452a, 0xb8613a, 0xd08a5c, 0xe0ab80]) {
     const P = palette.map(hex)

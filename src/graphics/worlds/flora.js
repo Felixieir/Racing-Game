@@ -1,6 +1,6 @@
 // Procedural vegetation: a painted foliage atlas, plant meshes made of folded branch cards
 // and software rendered impostors that carry colour, normals and occlusion.
-import { catmull, clamp, lerp, makeRng, sat, smooth, TAU } from '../core/math.js'
+import { clamp, lerp, makeRng, sat, smooth, TAU } from '../core/math.js'
 import { cached, normalize, tileFbm } from '../core/texgen.js'
 
 // --- painting ------------------------------------------------------------------------------
@@ -253,7 +253,7 @@ const PAINT = {
       const a = rand() * TAU
       const r = Math.sqrt(rand()) * S * 0.42
       const t = i / 420
-      const c = rand() < 0.42 ? mixc([0.12, 0.19, 0.07], [0.36, 0.44, 0.2], rand()) : mixc([0.38, 0.05, 0.2], [0.82, 0.25, 0.48], sat(t * 0.6 + rand() * 0.4))
+      const c = rand() < 0.5 ? mixc([0.12, 0.19, 0.07], [0.36, 0.44, 0.2], rand()) : mixc([0.36, 0.08, 0.24], [0.74, 0.33, 0.55], sat(t * 0.6 + rand() * 0.4))
       s.leaf(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r, a + (rand() - 0.5) * 2.6, 9 + rand() * 7, 9 + rand() * 4, c)
     }
   },
@@ -299,7 +299,7 @@ function bleed(sheet) {
 }
 
 /** Mip chain whose alpha coverage stays constant, so foliage keeps its density far away. */
-export function coverageMips(width, height, rgba, cell) {
+function coverageMips(width, height, rgba, cell) {
   const levels = [{ data: rgba, width, height }]
   const target = new Map()
   const coverage = (data, w, x0, y0, s, k) => {
@@ -663,7 +663,49 @@ export const PLANTS = {
   },
   /** Wind shaped umbrella pine. */
   pine: { cells: ['needle', 'bark'], aspect: 1, build: rand => PLANTS.broad.build(rand, { cell: 'needle', crown: 0.4, base: 0.71, clusters: 40, flat: 0.42, trunk: 0.021 }) },
-  bougainvillea: { cells: ['blossom', 'bark'], aspect: 1, build: rand => PLANTS.broad.build(rand, { cell: 'blossom', crown: 0.42, base: 0.44, clusters: 30, flat: 0.95, trunk: 0.012 }) },
+  /** Sprawling bush of uneven lobes with a few long shoots. */
+  bougainvillea: {
+    cells: ['blossom'],
+    aspect: 1,
+    build(rand) {
+      const p = new Plant()
+      const card = (c, n, s, ao) => {
+        const h = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+        let x = [h[1] * n[2] - h[2] * n[1], h[2] * n[0] - h[0] * n[2], h[0] * n[1] - h[1] * n[0]]
+        const l = Math.hypot(...x)
+        x = x.map(q => q / l)
+        const y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]]
+        p.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, w]) => {
+          const q = [0, 1, 2].map(j => c[j] + (x[j] * u + y[j] * w) * s)
+          return p.v(q, [q[0], q[1] + 0.15, q[2]], uvOf('blossom', u * 0.5 + 0.5, w * 0.5 + 0.5), ao * lerp(0.4, 1, sat(q[1] * 2.2)), q[1] * 0.6)
+        }))
+      }
+      const turn = rand() * TAU
+      for (let b = 0; b < 4; b++) {
+        const a = turn + b * 2.1 + rand() * 0.7
+        const r = b ? 0.17 + rand() * 0.1 : 0.03
+        const size = b ? 0.17 + rand() * 0.07 : 0.25
+        const at = [Math.cos(a) * r, size * 0.8, Math.sin(a) * r]
+        for (let i = 0; i < 11; i++) {
+          const v = 1 - (1.5 * (i + 0.5)) / 11
+          const t = i * 2.39996 + rand()
+          const rr = Math.sqrt(Math.max(0, 1 - v * v))
+          const d = [Math.cos(t) * rr, v, Math.sin(t) * rr]
+          const n = [d[0] + (rand() - 0.5) * 1.2, d[1] + 0.3, d[2] + (rand() - 0.5) * 1.2]
+          const l = Math.hypot(...n)
+          const k = size * (0.55 + rand() * 0.45)
+          card([at[0] + d[0] * k, Math.max(0.03, at[1] + d[1] * k), at[2] + d[2] * k], n.map(q => q / l), size * (0.42 + rand() * 0.2), 0.6 + rand() * 0.4)
+        }
+      }
+      // shoots stick out of the outline
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.39996 + rand()
+        const r = 0.2 + rand() * 0.2
+        card([Math.cos(a) * r, 0.34 + rand() * 0.24 - r * 0.4, Math.sin(a) * r], [Math.cos(a + 1.5), 0.3, Math.sin(a + 1.5)].map(q => q / 1.044), 0.075 + rand() * 0.04, 1)
+      }
+      return p
+    }
+  },
   cypress: { cells: ['needle', 'bark'], aspect: 0.5, build: rand => PLANTS.spruce.build(rand, { cell: 'needle', slim: 0.085, whorls: 15, base: 0.03, width: 0.95, core: 1.5 }) },
   /** Rosette of thick blades. */
   agave: {
@@ -837,4 +879,4 @@ function raster(mesh, atlas, colour, shape, W, ox, w, h, aspect) {
   fillEmpty(shape, colour, W, ox, w, h)
   fillEmpty(colour, colour, W, ox, w, h)
 }
-export { catmull }
+export { frond, PAINT, Plant, uvOf }

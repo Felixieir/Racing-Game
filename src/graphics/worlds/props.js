@@ -118,6 +118,25 @@ export function createProps(ctx, { path, land, kit, signs }) {
       }
       return o
     },
+    /** Closes the road for good: concrete blocks and striped boards. back: seen from behind the start. */
+    closure(s, back = false) {
+      const m = api.frame(s, 0, back ? Math.PI : 0, path.at(s, p).y)
+      const profile = [[-0.3, -0.25], [0.3, -0.25], [0.3, 0.08], [0.16, 0.3], [0.1, 0.86], [-0.1, 0.86], [-0.16, 0.3], [-0.3, 0.08]]
+      const unit = extrude(profile, 2.36, 0.02)
+      const n = Math.ceil((half * 2 + 3) / 2.4)
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * 2.4
+        kit.add(unit, { color: i % 2 ? [0.55, 0.55, 0.53] : [0.5, 0.045, 0.03], rough: 0.85, surf: SURF.concrete }, M.mul(m, M.t(x, 0, 0), M.ry(Math.PI / 2 + (i % 3 - 1) * 0.015)))
+      }
+      for (const x of [-0.62, 0, 0.62]) api.board(M.mul(m, M.t(x * half, 0, 1.1), M.ry(-x * 0.12)), 'stripes', 3.6, 0.45, { lift: 0.95, glow: GLOW.always })
+    },
+    /** Finish gantry of an open course and the ends of its road. */
+    ends(title = 'finish') {
+      if (path.closed) return
+      if (title) api.gantry(path.finish, { title, sub: 'krato', lights: false })
+      if (path.from > 0) api.closure(1.5, true)
+      if (path.to < path.length) api.closure(path.length - 1.5)
+    },
     /**
      * Contract obstacles are solid vertical cylinders. style: 'tyres' | 'concrete' | 'barrel'.
      * The visible shape fills the collision radius exactly.

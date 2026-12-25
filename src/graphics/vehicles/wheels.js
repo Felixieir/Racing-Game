@@ -1,8 +1,10 @@
 // Tyres, rims, brake discs and calipers. Axis of rotation is x, +x is the outer face.
 import { clamp, lerp, smooth, TAU } from '../core/math.js'
-import { append, box, computeNormals, ellipsoid, Geo, lathe, M, transform, tube, V } from '../core/geo.js'
+import { append, box, computeNormals, ellipsoid, Geo, lathe, M, tube, V } from '../core/geo.js'
 import { Bucket } from '../core/bucket.js'
 import { PAT } from './materials.js'
+import { sportRims } from './parts-sport.js'
+import { superRims } from './parts-super.js'
 
 const C = {
   rubber: { color: [0.014, 0.014, 0.015], rough: 0.92, metal: 0 },
@@ -20,7 +22,6 @@ const C = {
   ceramic: { color: [0.16, 0.15, 0.145], rough: 0.36, metal: 0.65, pattern: PAT.disc },
   hat: { color: [0.05, 0.05, 0.055], rough: 0.5, metal: 0.6 }
 }
-export const FINISH = C
 
 // spokes without bevels, set while coarse levels of `lean` wheels are built
 let plain = false
@@ -56,6 +57,51 @@ const around = (g, n, phase = 0) => {
   for (let i = 0; i < n; i++) append(out, g, M.rx(phase + (i / n) * TAU))
   return out
 }
+
+/**
+ * Pressed rim disc with n openings between the radii r1 and r2. x(r): face of the disc,
+ * rc: radius of the opening centres, hole(angle): size of an opening, 0 = outwards.
+ */
+function pierced({ n, r1, r2, rc, x, hole, depth = 0.02 }, q) {
+  const half = (Math.PI / n) * rc
+  const side = q > 2 ? 4 : 2
+  const [u0, u1] = [r1 - rc, r2 - rc]
+  const rim = []
+  for (const [a, b] of [[[u1, -half], [u1, half]], [[u1, half], [u0, half]], [[u0, half], [u0, -half]], [[u0, -half], [u1, -half]]]) {
+    for (let i = 0; i < side; i++) rim.push([lerp(a[0], b[0], i / side), lerp(a[1], b[1], i / side)])
+  }
+  const edge = rim.map(([u, v]) => {
+    const t = Math.atan2(v, u)
+    const l = hole(t)
+    return [Math.cos(t) * l, Math.sin(t) * l]
+  })
+  const wide = (p, k) => [p[0] * k, p[1] * k]
+  const rings = [edge.map(p => [...p, depth]), edge.map(p => [...p, 0.004]), edge.map(p => [...wide(p, 1.05), 0]), rim.map(p => [...p, 0])]
+  const g = new Geo()
+  for (let k = plain ? 1 : 0; k < 3; k++) {
+    if (plain && k === 1) continue
+    const base = g.nv
+    const m = rim.length
+    for (let i = 0; i <= m; i++) {
+      for (const [u, v, sink] of [rings[plain && k === 2 ? 1 : k][i % m], rings[k + 1][i % m]]) {
+        const [r, a] = [rc + u, v / rc]
+        g.v(x(r) - sink, Math.cos(a) * r, Math.sin(a) * r, 0, 0, 0, i / m, k / 3)
+      }
+    }
+    for (let i = 0; i < m; i++) g.quad(base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2)
+  }
+  computeNormals(g)
+  // the face takes its normals from the profile, so that sectors join without a star pattern
+  for (let i = g.nv - (rim.length + 1) * 2; i < g.nv; i++) {
+    const [, y, z] = [0, 1, 2].map(k => g.pos[i * 3 + k])
+    const r = Math.hypot(y, z)
+    const n = V.norm([1, ((x(r - 0.002) - x(r + 0.002)) / 0.004) * (y / r), ((x(r - 0.002) - x(r + 0.002)) / 0.004) * (z / r)])
+    g.nor.set(n, i * 3)
+  }
+  return g
+}
+/** Radius of a rounded polygon from edges [angle, distance]; p = roundness, high is sharp. */
+const facets = (edges, p) => t => edges.reduce((s, [a, d]) => s + Math.max(0, Math.cos(t - a) / d) ** p, 0) ** (-1 / p)
 
 /**
  * Rim face designs. R is the rim radius, f the outer face x of the rim lip, hub the
@@ -151,9 +197,70 @@ const RIMS = {
       h: lerp(0.034, 0.02, t)
     }))
     return [[around(one, 10), 'main']]
+  },
+  // friendly retro disc: ring of round holes and a domed hub cap in the accent finish
+  dial: (R, f, hub, q) => {
+    const x = r => lerp(hub + 0.012, f - 0.012, smooth(0.07, R * 0.6, r)) - 0.012 * smooth(R * 0.8, R * 0.97, r)
+    const n = 9
+    const ring = pierced({ n, r1: R * 0.47, r2: R * 0.86, rc: R * 0.665, x, hole: () => R * 0.142 }, q)
+    const line = (a, b, m) => Array.from({ length: m + 1 }, (_, i) => { const r = lerp(a, b, i / m); return [x(r), r] })
+    const m = plain ? 1 : 3
+    const seg = plain ? 18 : 36
+    const disc = append(lathe(line(R * 0.98, R * 0.86, m > 1 ? 2 : 1), seg), lathe(line(R * 0.47, 0.05, m), seg))
+    const cap = lathe([[hub + 0.006, 0.088], [hub + 0.022, 0.084], [hub + 0.036, 0.064], [hub + 0.044, 0.034], [hub + 0.046, 0]], seg)
+    return [[append(around(ring, n), disc), 'main'], [cap, 'accent']]
+  },
+  // rally wheel: flat face with rounded windows
+  rally: (R, f, hub, q) => {
+    const x = r => lerp(hub, f - 0.008, smooth(0.045, R * 0.5, r))
+    const n = 8
+    const hole = facets([[0, R * 0.19], [Math.PI, R * 0.2], [1.36, R * 0.19], [-1.36, R * 0.19]], 9)
+    const ring = pierced({ n, r1: R * 0.36, r2: R * 0.93, rc: R * 0.66, x, hole, depth: 0.026 }, q)
+    const seg = plain ? 16 : 32
+    const disc = append(lathe([[f - 0.012, R * 0.985], [f - 0.008, R * 0.93]], seg), lathe([[x(R * 0.36), R * 0.36], [x(R * 0.26), R * 0.26], [x(0.05), 0.05]], seg))
+    return [[append(around(ring, n), disc), 'main']]
+  },
+  // honeycomb: six large hexagonal openings leave broad angular spokes
+  hexa: (R, f, hub, q) => {
+    const x = r => lerp(hub, f - 0.006, clamp((r - 0.07) / (R * 0.55 - 0.07), 0, 1))
+    const n = 6
+    const hole = facets([0, 1, 2, 3, 4, 5].map(i => [(i / 6) * TAU, R * 0.235]), 22)
+    const ring = pierced({ n, r1: R * 0.31, r2: R * 0.94, rc: R * 0.635, x, hole, depth: 0.03 }, q)
+    const seg = plain ? 12 : 30
+    const disc = append(lathe([[f - 0.012, R * 0.985], [f - 0.006, R * 0.94]], seg), lathe([[x(R * 0.31), R * 0.31], [x(0.05), 0.05]], seg))
+    return [[append(around(ring, n), disc), 'main']]
+  },
+  // five paws with three claws each
+  claw: (R, f, hub, q) => {
+    const one = k =>
+      beam(q, t => ({
+        r: lerp(0.05, R * 0.975, t),
+        a: k * lerp(0.13, 0.235, t) + 0.2 * t * t,
+        w: lerp(0.0135, k ? 0.0075 : 0.0125, t) + 0.004 * smooth(0.88, 1, t),
+        x: lerp(hub, f - 0.005 - Math.abs(k) * 0.008, Math.pow(t, 0.7)),
+        h: lerp(0.034, 0.02, t)
+      }))
+    return [[around(one(0), 5), 'main'], [around(append(one(1), one(-1)), 5), 'accent']]
+  },
+  // lightning: broad spokes with a double kink
+  bolt: (R, f, hub, q) => {
+    const kink = [0, 0.05, 0.13, -0.045, -0.02, 0.03, 0.08]
+    const one = beam(q > 2 ? 6 : 3, t => {
+      const i = Math.min(5, Math.floor(t * 6 + 1e-6))
+      return {
+        r: lerp(0.05, R * 0.965, t),
+        a: lerp(kink[i], kink[i + 1], t * 6 - i),
+        w: lerp(0.026, 0.021, smooth(0, 0.6, t)) + 0.006 * smooth(0.85, 1, t),
+        x: lerp(hub, f - 0.008, Math.pow(t, 0.7)),
+        h: 0.03
+      }
+    })
+    return [[around(one, 6), 'main']]
   }
 }
+Object.assign(RIMS, sportRims({ beam, around, pierced, coarse: () => plain }), superRims({ around, coarse: () => plain }))
 export const RIM_STYLES = Object.keys(RIMS)
+export const RIM_FINISHES = Object.keys(C)
 
 /**
  * spec: { r, w, rim (radius of the rim), style, finish, accent, disc, ceramic, center }
@@ -164,7 +271,7 @@ export function buildWheel(spec, lod = 0) {
   const b = new Bucket()
   const { r, w, lean } = spec
   const R = spec.rim ?? r * 0.735
-  const seg = (lean ? [56, 26, 14, 10] : [64, 36, 20])[lod] ?? 14
+  const seg = (lean ? [54, 24, 14, 10] : [64, 36, 20])[lod] ?? 14
   const h = w / 2
   const f = h - 0.012
   const side = (1 - R / r) * r
@@ -312,4 +419,3 @@ export function buildCaliper(spec, lod = 0) {
   }
   return b
 }
-export { transform, V }

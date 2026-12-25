@@ -1,5 +1,7 @@
 # APEX
 
+[APEX im Browser spielen](https://felixieir.github.io/Racing-Game/)
+
 APEX ist ein 3D-Arcade-Rennspiel für WebGL 2 mit Three.js r180, ES-Modulen und Vite. Es gibt fünf Schauplätze, acht Spielmodi, 25 abstimmbare Fahrzeugprofile und fünf Meisterschaften mit je zehn Events.
 
 ## Lokal spielen
@@ -11,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Die von Vite ausgegebene Adresse im Browser öffnen. Auf der Startseite einen Modus wählen, über **Anpassen** Strecke, Bedingungen, Rundenzahl und Fahrzeug einstellen und das Rennen starten. Für iPad oder Smartphone im selben Netz funktioniert auch `npm run dev -- --host 0.0.0.0`. Manche Controller-Funktionen brauchen HTTPS oder localhost.
+Die von Vite ausgegebene Adresse unter `/Racing-Game/` im Browser öffnen. Auf der Startseite einen Modus wählen, über **Anpassen** Strecke, Bedingungen, Rundenzahl und Fahrzeug einstellen und das Rennen starten. Für iPad oder Smartphone im selben Netz funktioniert auch `npm run dev -- --host 0.0.0.0`. Manche Controller-Funktionen brauchen HTTPS oder localhost.
 
 ## Steuerung
 
@@ -37,7 +39,7 @@ Der Spielstand liegt pro Browser und Website unter `apex.profile.v1` in localSto
 
 ## Grafik und Zusammenarbeit
 
-Der gemeinsame [Vertrag](CONTRACT.md) trennt Spiel und Grafik. Claude betreut ausschließlich `src/graphics/`. Der Einstiegspunkt `src/view.js` bindet dessen Fabrik automatisch ein, wenn `src/graphics/index.js` beim Build vorhanden ist. Ohne das Modul verwendet das Spiel `src/fallback/`. Der Modus **Kompakt** erzwingt diese Darstellung auch im kombinierten Build. Fahrzeugprofile können je nach Stand der Grafik gemeinsame Modelle nutzen.
+Der gemeinsame [Vertrag](CONTRACT.md) trennt Spiel und Grafik. Claude betreut `src/graphics/`. Der Einstiegspunkt `src/view.js` bindet dessen Fabrik automatisch ein, wenn `src/graphics/index.js` beim Build vorhanden ist. Die integrierte Grafik enthält 25 eigene Fahrzeugmodelle. **Kompakt** verwendet die einfachere Darstellung aus `src/fallback/`.
 
 Zum isolierten Testen vor dem Zusammenführen sind Git und tar erforderlich. Die folgenden Befehle lesen den Grafikstand aus Git und bauen eine temporäre Kopie. Beide Branches bleiben unverändert.
 
@@ -61,7 +63,7 @@ BROWSER=webkit node e2e/browser.mjs
 
 Die Browserprüfung startet einen eigenen lokalen Server unter dem Pfad `/Racing-Game/`. Mit `CHROMIUM=/pfad/zur/chromium` lässt sich ein vorhandener Browser wählen. Linux-WebKit liefert einen zusätzlichen Kompatibilitätstest. Eine Prüfung auf iPadOS und mit physischen Controllern bleibt erforderlich.
 
-Der statische Inhalt von `dist/` lässt sich unter einem GitHub-Pages-Projektpfad ausliefern. Vite erzeugt relative URLs. Ein Webserver ist erforderlich. Das Öffnen von index.html als lokale Datei genügt nicht.
+Der statische Inhalt von `dist/` lässt sich unter einem GitHub-Pages-Projektpfad ausliefern. Vite verwendet den Basispfad `/Racing-Game/`. Ein Webserver ist erforderlich. Das Öffnen von index.html als lokale Datei genügt nicht.
 
 ## Architektur
 

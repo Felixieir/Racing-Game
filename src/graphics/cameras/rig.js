@@ -15,8 +15,8 @@ import { viewpoints } from './viewpoints.js'
 
 /** Modes a player can choose, in a sensible order for a camera button. */
 export const CAMERA_MODES = ['chase', 'near', 'hood', 'cockpit']
-/** Further modes: 'rear' while a look back button is held, 'garage' for menus, 'results'. */
-export const CAMERA_SHOTS = ['rear', 'start', 'jump', 'garage', 'results']
+// further modes of a pose: 'rear' while a look back button is held, 'start', 'jump', 'garage' in
+// menus and 'results'
 
 const CHASE = {
   chase: { back: 6.3, up: 2.35, ahead: 7.5, look: 0.98, fov: 57 },

@@ -1,6 +1,6 @@
 // Sign faces of all worlds, drawn with the software canvas into one shared texture sheet.
 // All brands are fictional and belong to the APEX universe.
-import { Raster } from '../core/font.js'
+import { Raster, textWidth } from '../core/font.js'
 
 const RED = [214, 32, 38]
 const INK = [18, 20, 24]
@@ -11,57 +11,82 @@ const AMBER = [250, 176, 24]
 
 const mountain = (r, x, y, w, h, c) => r.poly([[x, y + h], [x + w * 0.34, y + h * 0.18], [x + w * 0.5, y + h * 0.52], [x + w * 0.66, y], [x + w, y + h]], c)
 
+/**
+ * Lettering of several styles in one line that always fits: parts [[text, colour, options]]
+ * start at x and are scaled down together if they need more than `room` pixels.
+ */
+export function words(r, x, y, room, size, parts, gap = 0.55) {
+  const width = ([text, , o = {}]) => textWidth(text, o.tracking ?? 1.5) + 0.12
+  const lean = Math.max(0, ...parts.map(p => p[2]?.slant ?? 0))
+  const total = parts.reduce((sum, p) => sum + width(p), gap * (parts.length - 1)) + lean
+  const px = Math.min(size, room / total)
+  for (const p of parts) {
+    r.text(p[0], x, y, px, p[1], p[2])
+    x += (width(p) + gap) * px
+  }
+}
+
 /** name: [width, height, draw(raster, x, y, w, h)] in pixels. */
 const FACES = {
   apex: [512, 128, (r, x, y, w, h) => {
     r.rect(x, y, w, h, INK)
     r.poly([[x + 28, y + 96], [x + 66, y + 28], [x + 86, y + 28], [x + 124, y + 96], [x + 104, y + 96], [x + 76, y + 48], [x + 48, y + 96]], RED)
-    r.text('APEX', x + 152, y + 94, 62, WHITE, { weight: 0.62, slant: 0.18, tracking: 2 })
-    r.text('RACING', x + 372, y + 94, 24, RED, { weight: 0.55, tracking: 2, slant: 0.18 })
+    r.text('APEX', x + 144, y + 94, 60, WHITE, { weight: 0.62, slant: 0.18, tracking: 1.4 })
+    r.text('RACING', x + 380, y + 94, 24, RED, { weight: 0.55, tracking: 1.6, slant: 0.18, fit: 112 })
   }],
   start: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, RED)
     r.text('START  FINISH', x + w / 2 - 4, y + 64, 36, WHITE, { align: 0.5, weight: 0.62, tracking: 2.2, slant: 0.15, fit: w - 60 })
   }],
-  checker: [256, 64, (r, x, y, w, h) => {
+  go: [512, 96, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, RED)
+    r.text('START', x + w / 2 - 4, y + 66, 42, WHITE, { align: 0.5, weight: 0.62, tracking: 4, slant: 0.15 })
+  }],
+  finish: [512, 128, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, INK)
+    for (const x0 of [x + 10, x + w - 74]) for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) r.rect(x0 + i * 16, y + 16 + j * 16, 16, 16, (i + j) % 2 ? INK : WHITE)
+    r.text('FINISH', x + w / 2 - 4, y + 90, 62, WHITE, { align: 0.5, weight: 0.66, tracking: 3, slant: 0.15, fit: w - 190 })
+  }],
+  stripes: [256, 32, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, WHITE)
+    for (let i = -1; i < 5; i++) r.poly([[Math.max(x, x + i * 56 + 32), y + h], [Math.max(x, x + i * 56 + 60), y + h], [Math.min(x + w, x + i * 56 + 92), y], [Math.min(x + w, x + i * 56 + 64), y]], RED)
+  }],
+  checker: [256, 64, (r, x, y) => {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 16; i++) r.rect(x + i * 16, y + j * 16, 16, 16, (i + j) % 2 ? INK : WHITE)
   }],
   // sponsors
   volta: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, [250, 206, 22])
     r.poly([[x + 54, y + 12], [x + 28, y + 52], [x + 46, y + 52], [x + 36, y + 84], [x + 70, y + 40], [x + 50, y + 40], [x + 64, y + 12]], INK)
-    r.text('VOLTA ENERGY', x + 92, y + 66, 38, INK, { weight: 0.6, tracking: 2 })
+    words(r, x + 92, y + 66, w - 116, 38, [['VOLTA ENERGY', INK, { weight: 0.6, tracking: 2 }]])
   }],
   meridian: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, [16, 44, 92])
     r.ring(x + 50, y + 48, 30, 5, WHITE)
     r.line([[x + 50, y + 18], [x + 50, y + 78]], 4, WHITE)
     r.line([[x + 22, y + 48], [x + 78, y + 48]], 4, WHITE)
-    r.text('MERIDIAN', x + 102, y + 66, 38, WHITE, { weight: 0.52, tracking: 3 })
-    r.text('TIME', x + 398, y + 66, 38, [120, 180, 240], { weight: 0.42, tracking: 3 })
+    words(r, x + 102, y + 65, w - 126, 38, [['MERIDIAN', WHITE, { weight: 0.52, tracking: 2.4 }], ['TIME', [120, 180, 240], { weight: 0.42, tracking: 2.4 }]])
   }],
   krato: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, WHITE)
     r.rect(x, y + h - 14, w, 14, [220, 60, 20])
-    r.text('KRATO', x + 28, y + 66, 46, [220, 60, 20], { weight: 0.75, tracking: 2, slant: 0.2 })
-    r.text('TYRES', x + 298, y + 66, 46, INK, { weight: 0.6, tracking: 2, slant: 0.2 })
+    words(r, x + 26, y + 66, w - 52, 46, [['KRATO', [220, 60, 20], { weight: 0.75, tracking: 2, slant: 0.2 }], ['TYRES', INK, { weight: 0.6, tracking: 2, slant: 0.2 }]])
   }],
   nordlys: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, [10, 88, 84])
     for (let i = 0; i < 4; i++) r.line([[x + 20 + i * 14, y + 80], [x + 34 + i * 14, y + 16]], 6, [90 + i * 40, 240, 200])
-    r.text('NORDLYS AUDIO', x + 100, y + 64, 34, WHITE, { weight: 0.5, tracking: 2.4 })
+    words(r, x + 100, y + 64, w - 124, 34, [['NORDLYS AUDIO', WHITE, { weight: 0.5, tracking: 2.4 }]])
   }],
   helio: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, [238, 92, 24])
     r.disc(x + 50, y + 48, 24, WHITE)
     r.disc(x + 58, y + 44, 20, [238, 92, 24])
-    r.text('HELIO OIL', x + 96, y + 68, 42, WHITE, { weight: 0.66, tracking: 2 })
+    words(r, x + 96, y + 68, w - 120, 42, [['HELIO OIL', WHITE, { weight: 0.66, tracking: 2 }]])
   }],
   arcus: [512, 96, (r, x, y, w, h) => {
     r.rect(x, y, w, h, [24, 24, 28])
     r.shape(x, y, x + 96, y + h, [90, 200, 255], (px, py) => Math.max(Math.abs(Math.hypot(px - x - 50, py - y - 74) - 38) - 6, py - y - 74))
-    r.text('ARCUS', x + 108, y + 66, 42, WHITE, { weight: 0.5, tracking: 5 })
-    r.text('OPTICS', x + 320, y + 66, 42, [90, 200, 255], { weight: 0.36, tracking: 3 })
+    words(r, x + 108, y + 65, w - 132, 42, [['ARCUS', WHITE, { weight: 0.5, tracking: 4 }], ['OPTICS', [90, 200, 255], { weight: 0.36, tracking: 3 }]])
   }],
   // road signs
   bendLeft: [96, 96, (r, x, y) => chevron(r, x, y, -1)],
@@ -89,6 +114,16 @@ const FACES = {
     r.disc(x + 48, y + 48, 35, WHITE)
     r.rect(x + 22, y + 44, 22, 14, RED, 5)
     r.rect(x + 52, y + 44, 22, 14, INK, 5)
+  }],
+  escape: [128, 64, (r, x, y, w, h) => {
+    r.rect(x, y, w, h, [8, 122, 62])
+    r.disc(x + 43, y + 13, 5.5, WHITE)
+    r.line([[x + 41, y + 23], [x + 36, y + 37]], 8, WHITE)
+    r.line([[x + 38, y + 38], [x + 47, y + 44], [x + 43, y + 57]], 5, WHITE)
+    r.line([[x + 36, y + 38], [x + 29, y + 46], [x + 17, y + 47]], 5, WHITE)
+    r.line([[x + 43, y + 23], [x + 52, y + 29], [x + 60, y + 24]], 4, WHITE)
+    r.line([[x + 40, y + 23], [x + 29, y + 25], [x + 25, y + 33]], 4, WHITE)
+    r.poly([[x + 74, y + 27], [x + 96, y + 27], [x + 96, y + 15], [x + 118, y + 32], [x + 96, y + 49], [x + 96, y + 37], [x + 74, y + 37]], WHITE)
   }],
   tunnel: [128, 128, (r, x, y) => {
     r.rect(x + 2, y + 2, 124, 124, WHITE, 10)
@@ -201,4 +236,4 @@ export function signSheet(names, extra = {}, size = 1024) {
   sheets.set(key, sheet)
   return sheet
 }
-export { INK, WHITE, RED, BLUE, GREEN, AMBER }
+export { INK, WHITE, BLUE, AMBER }

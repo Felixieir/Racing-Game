@@ -19,7 +19,7 @@ function chapman(X, h, c) {
 const ozoneMass = mu => 1 / Math.sqrt(Math.max(1 - (1 - mu * mu) * (R / (R + 25000)) ** 2, 1e-4))
 
 /** Colour of light arriving from direction cosine mu at the given altitude. */
-export function transmittance(altitude, mu, mie) {
+function transmittance(altitude, mu, mie) {
   const dr = HR * chapman(R / HR, altitude / HR, mu)
   const dm = HM * chapman(R / HM, altitude / HM, mu)
   const dz = OZONE * ozoneMass(mu)
@@ -28,7 +28,7 @@ export function transmittance(altitude, mu, mie) {
 }
 
 /** Radiance of the clear sky in direction d for sun direction s (unit sun irradiance). */
-export function scatter(d, s, altitude, mie, steps = 20) {
+function scatter(d, s, altitude, mie, steps = 20) {
   const mu = Math.max(d[1], 0.002)
   const cosSun = d[0] * s[0] + d[1] * s[1] + d[2] * s[2]
   const r0 = R + altitude
@@ -149,7 +149,6 @@ export function buildSky(p) {
   // cosine weighted irradiance of the upper hemisphere
   const up = [0, 0, 0]
   const horizon = [0, 0, 0]
-  let w = 0
   for (let j = half; j < SKY_H; j++) {
     const y0 = skyRowY(j / SKY_H)
     const y1 = skyRowY((j + 1) / SKY_H)
@@ -161,7 +160,6 @@ export function buildSky(p) {
         up[c] += map[o + c] * y * k
         if (j === half + 6) horizon[c] += map[o + c] / SKY_W
       }
-      w += k
     }
   }
   const sunCos = Math.max(0, s[1])

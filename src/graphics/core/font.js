@@ -60,7 +60,7 @@ for (const [umlaut, base, w] of [['Ä', 'A', 4], ['Ö', 'O', 4], ['Ü', 'U', 4]]
 }
 const WIDTH = {}
 for (const k in S) WIDTH[k] = Math.max(...S[k].map(l => Math.max(...l.filter((_, i) => i % 2 === 0))))
-export const GLYPHS = Object.keys(S).sort((a, b) => a.codePointAt(0) - b.codePointAt(0))
+const GLYPHS = Object.keys(S).sort((a, b) => a.codePointAt(0) - b.codePointAt(0))
 export const glyphIndex = ch => Math.max(0, GLYPHS.indexOf(ch))
 export const glyphWidth = ch => (ch === ' ' ? 2 : WIDTH[ch] ?? 4)
 
@@ -149,13 +149,30 @@ export class Raster {
     for (let q = 0; q < 3; q++) this.data[o + q] += (c[q] - this.data[o + q]) * a
     this.data[o + 3] += (255 - this.data[o + 3]) * a
   }
-  /** Generic coverage fill, fn returns a signed distance in pixels (negative inside). */
-  shape(x0, y0, x1, y1, c, fn) {
+  /**
+   * Generic coverage fill, fn returns a signed distance in pixels (negative inside). steep: how
+   * fast it may change per pixel (1 for true distances), lets whole blocks be decided at once.
+   */
+  shape(x0, y0, x1, y1, c, fn, steep = 0) {
     const ax = Math.max(0, Math.floor(x0))
     const ay = Math.max(0, Math.floor(y0))
     const bx = Math.min(this.width - 1, Math.ceil(x1))
     const by = Math.min(this.height - 1, Math.ceil(y1))
-    for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) this.blend(x, y, typeof c === 'function' ? c(x, y) : c, sat(0.5 - fn(x + 0.5, y + 0.5)))
+    const B = steep > 0 ? 8 : 1e9
+    for (let v = ay; v <= by; v += B) {
+      const w = Math.min(by, v + B - 1)
+      for (let u = ax; u <= bx; u += B) {
+        const e = Math.min(bx, u + B - 1)
+        let full = false
+        if (steep > 0) {
+          const d = fn((u + e + 1) / 2, (v + w + 1) / 2)
+          const r = (Math.hypot(e - u, w - v) / 2) * steep + 0.5
+          if (d > r) continue
+          full = d < -r
+        }
+        for (let y = v; y <= w; y++) for (let x = u; x <= e; x++) this.blend(x, y, typeof c === 'function' ? c(x, y) : c, full ? 1 : sat(0.5 - fn(x + 0.5, y + 0.5)))
+      }
+    }
     return this
   }
   /** y grows downwards; all drawing calls use image coordinates with the origin top left. */
@@ -166,7 +183,7 @@ export class Raster {
       const dx = Math.abs(px - cx) - w / 2 + r
       const dy = Math.abs(py - cy) - h / 2 + r
       return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r
-    })
+    }, 1)
   }
   frame(x, y, w, h, c, thick, r = 0) {
     const cx = x + w / 2
@@ -176,13 +193,13 @@ export class Raster {
       const dy = Math.abs(py - cy) - h / 2 + r
       const d = Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r
       return Math.abs(d + thick / 2) - thick / 2
-    })
+    }, 1)
   }
   disc(x, y, r, c) {
-    return this.shape(x - r - 1, y - r - 1, x + r + 1, y + r + 1, c, (px, py) => Math.hypot(px - x, py - y) - r)
+    return this.shape(x - r - 1, y - r - 1, x + r + 1, y + r + 1, c, (px, py) => Math.hypot(px - x, py - y) - r, 1)
   }
   ring(x, y, r, thick, c) {
-    return this.shape(x - r - 1, y - r - 1, x + r + 1, y + r + 1, c, (px, py) => Math.abs(Math.hypot(px - x, py - y) - r + thick / 2) - thick / 2)
+    return this.shape(x - r - 1, y - r - 1, x + r + 1, y + r + 1, c, (px, py) => Math.abs(Math.hypot(px - x, py - y) - r + thick / 2) - thick / 2, 1)
   }
   line(pts, thick, c) {
     const xs = pts.map(p => p[0])
@@ -197,7 +214,7 @@ export class Raster {
         best = Math.min(best, Math.hypot(px - pts[i][0] - ex * t, py - pts[i][1] - ey * t))
       }
       return best - thick / 2
-    })
+    }, 1)
   }
   poly(pts, c) {
     const xs = pts.map(p => p[0])
@@ -215,7 +232,7 @@ export class Raster {
         if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside
       }
       return inside ? -best : best
-    })
+    }, 1)
   }
   /** x, y is the baseline anchor, size the cap height in pixels. align: 0 left, 0.5 centre, 1 right. */
   text(text, x, y, size, c, { weight = 0.46, tracking = 1.5, align = 0, slant = 0, fit = 0 } = {}) {
@@ -228,7 +245,7 @@ export class Raster {
         this.shape(pen - 2 * u, y - 8 * u, pen + (w + 2) * u + slant * size, y + 1.6 * u, c, (px, py) => {
           const gy = (y - py) / u
           return (glyphDistance(ch, (px - pen) / u - slant * gy, gy) - weight) * u
-        })
+        }, 1 + Math.abs(slant))
       }
       pen += (w + tracking) * u
     }

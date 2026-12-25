@@ -1,6 +1,6 @@
 // Water surfaces: calm lakes and the ocean share one shader (depth tinted absorption,
 // reflections from the surroundings panorama, sun glitter, shore foam), plus waterfalls.
-import { waterTexture } from '../core/texgen.js'
+import { laceTexture, waterTexture } from '../core/texgen.js'
 import { shaderMaterial } from '../core/shaderlib.js'
 
 export function waterMaterial(ctx, { shallow = [0.09, 0.2, 0.19], deep = [0.006, 0.035, 0.045], clarity = 0.55, waves = 0, foam = 0.5, scale = 1 } = {}) {
@@ -297,6 +297,14 @@ void main() {
  * seam. above: metres over the still water. Returns wetness of the sand, water film and foam.
  */
 export const WASH = /* glsl */ `
+uniform sampler2D uLace;
+// foam that covers the given share of the surface: closed, a net, loose strands
+float axLace(vec2 p, float cover) {
+  vec2 e = fwidth(p);
+  float soft = mix(0.13, 0.5, clamp((e.x + e.y) * 1.6, 0.0, 1.0));
+  float v = texture2D(uLace, p * 0.071).r + (texture2D(uLace, p * 0.227 + 0.31).g - 0.5) * 0.36;
+  return clamp(0.5 + (v - 1.0 + cover) / (2.0 * soft), 0.0, 1.0) * smoothstep(0.0, 0.12, cover);
+}
 float axBeat(vec2 p, float t) { return t * 0.128 + textureLod(uAxNoise, p * 0.0031, 0.0).r * 1.7; }
 vec3 axWash(vec2 p, float above, float t) {
   float ph = fract(axBeat(p, t));
@@ -304,15 +312,24 @@ vec3 axWash(vec2 p, float above, float t) {
   // quick rush up the sand, slow retreat
   float run = ph < 0.27 ? sin(ph * 5.8178) : 0.5 + 0.5 * cos((ph - 0.27) * 4.3036);
   float film = 0.05 + run * (0.16 + 0.42 * m.r) - above;
-  float lace = texture2D(uAxNoise, p * 0.13 + ph * 0.02).b * 0.6 + texture2D(uAxNoise, p * 0.37 - ph * 0.03).b * 0.4;
-  lace = 1.0 - lace;
   float rush = smoothstep(0.36, 0.16, ph);
-  float front = smoothstep(0.0, 0.008, film) * smoothstep(0.03 + 0.07 * rush + 0.05 * m.g, 0.0, film);
-  float tail = smoothstep(0.42, 0.62, lace + 0.24 * rush - film * 1.1) * smoothstep(0.95, 0.4, ph);
-  float foam = step(0.0, film) * max(front * mix(0.4, 1.0, rush), tail * 0.8);
+  // a closed line leads, the sheet behind it tears into a net and dissolves on the way back
+  float front = smoothstep(0.03 + 0.06 * rush + 0.04 * m.g, 0.0, film);
+  float sheet = (0.2 + 0.42 * rush) * smoothstep(1.0, 0.45, ph) * exp(-max(film, 0.0) * 2.2);
+  float foam = smoothstep(0.0, 0.01, film) * axLace(p + ph * 0.5, max(front * mix(0.45, 1.15, rush), sheet)) * mix(0.75, 1.0, rush);
   return vec3(smoothstep(0.72 + 0.2 * m.g, 0.34, above), smoothstep(0.0, 0.05, film), clamp(foam, 0.0, 1.0));
 }
 `
+
+const laces = new WeakMap()
+/** Foam texture for WASH, one per graphics context. */
+export function laceMap(ctx) {
+  if (!laces.has(ctx)) {
+    const l = laceTexture()
+    laces.set(ctx, ctx.texture(l.data, l.size, l.size, { aniso: Math.min(4, ctx.quality.tier.aniso) }))
+  }
+  return laces.get(ctx)
+}
 
 const PIXEL = /* glsl */ `
   vec2 fx = dFdx(w.xz), fy = dFdy(w.xz);
@@ -336,7 +353,8 @@ export function oceanMaterial(ctx, { shallow = [0.1, 0.33, 0.29], middle = [0.01
         uMiddle: { value: new THREE.Vector3(...middle) },
         uDeep: { value: new THREE.Vector3(...deep) },
         uWind: { value: new THREE.Vector4(...wind, choppy, glitter) },
-        uFoam: { value: foam }
+        uFoam: { value: foam },
+        uLace: { value: laceMap(ctx) }
       },
       defines: rich ? { RICH: 1 } : {},
       vertex: /* glsl */ `
@@ -353,16 +371,13 @@ void main() {
   axFar();
 }`,
       fragment: /* glsl */ `
-varying vec4 vSea;   // depth, distance to the waterline, share of sand, rough shore
+varying vec4 vSea;   // depth, distance to the waterline, share of sand, sheltered water
 varying vec4 vShore; // direction towards the shore, sun and sky visibility
-uniform sampler2D uWater, uAxEnv;
-uniform float uAxEnvGain, uFoam;
+uniform sampler2D uWater;
+uniform float uFoam;
 uniform vec3 uShallow, uMiddle, uDeep;
 uniform vec4 uWind;
 ${WASH}
-vec3 surroundings(vec3 r) {
-  return textureLod(uAxEnv, vec2(atan(r.z, r.x) * 0.15915494 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5), 0.0).rgb * uAxEnvGain;
-}
 void main() {
   vec3 w = vAxW;
   vec3 v = cameraPosition - w;
@@ -391,6 +406,8 @@ void main() {
     vec4 c1 = b;
     k.zw = vec2(0.0);
   #endif
+  float swell = 1.0 - vSea.w;
+  gust *= mix(0.5, 1.0, swell);
   s *= gust;
   float calm = smoothstep(0.0, 26.0, q);
   s *= mix(0.35, 1.0, calm);
@@ -408,35 +425,40 @@ void main() {
       float x = fract(wave);
       float id = floor(wave);
       vec4 along = texture2D(uAxNoise, w.xz * 0.0125 + id * 0.37);
-      float power = smoothstep(0.3, 0.55, along.r) * vSea.z;
-      float near_ = smoothstep(150.0, 40.0, q) * smoothstep(-1.0, 7.0, q);
+      float power = smoothstep(0.3, 0.55, along.r) * vSea.z * swell;
+      float near_ = smoothstep(150.0, 40.0, q) * smoothstep(-1.0, 7.0, q) * swell;
       float front = smoothstep(0.8, 0.97, x) * (1.0 - smoothstep(0.985, 1.0, x));
       float back = smoothstep(0.0, 0.03, x) * exp(-x * 7.0);
       s += vShore.xy * (back * 0.3 - front * 0.55) * near_ * mix(0.35, 1.0, power) * mix(0.5, 1.0, vSea.z);
       lift = (front + exp(-x * 9.0)) * near_ * power;
       float breaking = smoothstep(34.0, 17.0, q) * smoothstep(-2.0, 1.0, q);
-      float lace = 1.0 - (texture2D(uAxNoise, w.xz * 0.11 + id * 0.17).b * 0.6 + texture2D(uAxNoise, w.xz * 0.31 - x * 0.06).b * 0.4);
-      float lip = smoothstep(0.955, 0.99, x) + smoothstep(0.13, 0.0, x);
-      foam = max(foam, breaking * power * lip * smoothstep(0.24, 0.5, lace + 0.24 * power));
-      foam = max(foam, breaking * power * smoothstep(0.44, 0.64, lace + 0.2 * exp(-x * 4.0)) * smoothstep(0.85, 0.15, x) * 0.85);
+      // the lip is closed white water, the sheet it leaves behind tears into a net and fades
+      float lip = smoothstep(0.95, 0.985, x) + smoothstep(0.12, 0.0, x);
+      float sheet = 0.78 * exp(-x * 2.6) * smoothstep(1.0, 0.6, x);
+      float cover = breaking * power * max(lip * 1.2, sheet);
       // rocky shores churn all the time
-      float churn = smoothstep(9.0 + 5.0 * sin(beat * 6.2832), 0.5, q) * (1.0 - vSea.z);
-      foam = max(foam, smoothstep(0.52, 0.8, lace + churn * 0.42) * step(0.01, churn));
+      float churn = smoothstep(9.0 + 5.0 * sin(beat * 6.2832), 0.5, q) * (1.0 - vSea.z) * swell;
+      cover = max(cover, churn * 0.72);
+      foam = axLace(w.xz + id * 3.7, cover) * mix(0.7, 1.0, cover);
     }
   #endif
   // white caps far out
   float caps = smoothstep(0.86, 1.02, a.a * 0.62 + b.a * 0.5 + (gust - 1.0) * 0.32) * smoothstep(0.35, 0.75, c1.a) * calm * (1.0 - smoothstep(200.0, 900.0, dist));
   foam = max(foam, caps * 0.75);
   vec3 wash = axWash(w.xz, -vSea.x, t);
-  foam = max(foam, wash.z * vSea.z * smoothstep(1.3, 0.2, depth)) * uFoam;
+  foam = max(foam, wash.z * vSea.z * smoothstep(1.3, 0.2, depth) * swell) * uFoam;
   #ifdef RICH
     // rain dimples the surface
     s += (texture2D(uWater, w.xz * 0.9 + vec2(0.7, -0.4) * t).rg - 0.5) * 0.5 * uAxWet.y * k.w;
   #endif
   // facets leaning towards the viewer are the ones that can be seen at a flat angle
   float flat_ = length(v.xz) + 1e-4;
-  float lean = var / (v.y / flat_ + 0.8 * sqrt(var));
-  vec3 n = normalize(vec3(-s.x + v.x / flat_ * lean, 1.0, -s.y + v.z / flat_ * lean));
+  vec2 to = v.xz / flat_;
+  float tv = v.y / flat_;
+  float open = tv - dot(s, to); // zero where a wave turns its back on the viewer
+  float soft = open > 0.4 ? open : 0.05 * log(1.0 + exp(open * 20.0));
+  float lean = soft - open + var / (tv + 0.8 * sqrt(var));
+  vec3 n = normalize(vec3(to.x * lean - s.x, 1.0, to.y * lean - s.y));
   float nv = clamp(dot(n, v), 0.0, 1.0);
   float f = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
   vec3 r = reflect(-v, n);
@@ -445,7 +467,7 @@ void main() {
   #ifdef AX_SHADOW
     shade *= axShadow(w, vec3(0.0, 1.0, 0.0));
   #endif
-  vec3 refl = surroundings(normalize(r)) * mix(0.7, 1.0, vShore.w);
+  vec3 refl = axSkyColor(normalize(r)) * mix(0.7, 1.0, vShore.w);
   // sun glitter: probability that a facet mirrors the sun (Cox and Munk)
   vec3 h = normalize(v + uAxSun);
   if (h.y > 0.05) {
@@ -485,7 +507,8 @@ void main() {
 /**
  * Sea from the shoreline to the horizon: a balanced quadtree with small cells along the coast
  * and huge ones far out, without cracks between the levels.
- * shore(x, z, out) fills out = [distance seaward of the waterline, share of sand 0..1].
+ * shore(x, z, out, quick) fills out = [distance seaward of the waterline, share of sand 0..1,
+ * shelter 0..1 where harbours and lagoons keep the swell out]; only the distance when quick.
  */
 export function createOcean(ctx, land, level, { material, shore, finest = 4, reach = 15000, chunk = 420, near = 24 }) {
   const { THREE } = ctx
@@ -494,13 +517,13 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
   const root = finest * 2 ** K
   const [ox, oz] = [cx - root / 2, cz - root / 2]
   const f = {}
-  const at = [0, 0]
+  const at = [0, 0, 0]
   const id = (i, j, l) => (l * 16384 + i) * 16384 + j
   const leaves = new Map()
   const add = (i, j, l) => leaves.set(id(i, j, l), [i, j, l])
   const dry = (i, j, l) => {
     const size = finest * 2 ** l
-    shore(ox + (i + 0.5) * size, oz + (j + 0.5) * size, at)
+    shore(ox + (i + 0.5) * size, oz + (j + 0.5) * size, at, true)
     return at[0] < -(size * 0.75 + 12)
   }
   const visit = (i, j, l) => {
@@ -508,7 +531,7 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
     const [x, z] = [ox + (i + 0.5) * size, oz + (j + 0.5) * size]
     let want = finest
     if (l) {
-      shore(x, z, at)
+      shore(x, z, at, true)
       land.probe(x, z, f)
       const r = size * 0.71
       const d = Math.max(0, f.d - r)
@@ -548,7 +571,14 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
     const [i, j, l] = cell
     if (dry(i, j, l)) continue
     const size = finest * 2 ** l
-    const key = size * 3 > chunk ? 'far' : Math.floor(((i + 0.5) * size) / chunk) + ':' + Math.floor(((j + 0.5) * size) / chunk)
+    let key = 'far'
+    if (size * 3 <= chunk) {
+      const [x, z] = [ox + (i + 0.5) * size - cx, oz + (j + 0.5) * size - cz]
+      const r = Math.hypot(x, z)
+      // patches grow with the distance: rings of eight sectors
+      if (r > chunk * 2.4) key = Math.floor(Math.log2(r / chunk)) + '/' + Math.floor((Math.atan2(z, x) / Math.PI + 1) * 3.999)
+      else key = Math.floor(x / chunk) + ':' + Math.floor(z / chunk)
+    }
     if (!chunks.has(key)) chunks.set(key, [])
     chunks.get(key).push(cell)
   }
@@ -573,18 +603,18 @@ export function createOcean(ctx, land, level, { material, shore, finest = 4, rea
       const edge = Math.max(Math.abs(x - cx), Math.abs(z - cz)) > root * 0.499
       // the rim moves out to where the horizon line is less than a pixel away
       pos.push(edge ? cx + (x - cx) * 9 : x, level, edge ? cz + (z - cz) * 9 : z)
-      shore(x + 4, z, at)
+      shore(x + 4, z, at, true)
       const x1 = at[0]
-      shore(x - 4, z, at)
+      shore(x - 4, z, at, true)
       const x0 = at[0]
-      shore(x, z + 4, at)
+      shore(x, z + 4, at, true)
       const z1 = at[0]
-      shore(x, z - 4, at)
+      shore(x, z - 4, at, true)
       const gx = x0 - x1
       const gz = at[0] - z1
       const l = Math.max(Math.hypot(gx, gz), 4)
       shore(x, z, at)
-      sea.push(at[0] > 260 ? 30 : level - land.height(x, z, f), at[0], at[1], 0)
+      sea.push(at[0] > 260 ? 30 : level - land.height(x, z, f), at[0], at[1], at[2])
       land.light(x, z, light)
       dir.push(gx / l, gz / l, light[0], light[1])
       return n
@@ -659,6 +689,7 @@ export function createSurf(ctx, land, level, list, { width = 3.2, sides = 18 } =
   g.computeBoundingSphere()
   const material = ctx.own(
     shaderMaterial(ctx, {
+      uniforms: { uLace: { value: laceMap(ctx) } },
       vertex: 'attribute vec4 aRing; varying vec4 vRing;\nvoid main() { vRing = aRing; vec4 w = modelMatrix * vec4(position, 1.0); vAxW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= 0.0004 * gl_Position.w; axFar(); }',
       fragment: /* glsl */ `
 varying vec4 vRing;
@@ -668,9 +699,8 @@ void main() {
   float x = max(vRing.x, 0.0);
   float ph = fract(axBeat(p, uAxTime) + vRing.y);
   // every wave throws a collar of foam that spreads and breaks up into lace
-  float lace = 1.0 - (texture2D(uAxNoise, p * 0.14 + ph * 0.03).b * 0.6 + texture2D(uAxNoise, p * 0.39 - ph * 0.04).b * 0.4);
-  float ring = smoothstep(0.2 + 0.8 * ph, 0.05, x) * mix(1.0, 0.45, ph);
-  float foam = smoothstep(0.42, 0.72, lace + ring * 0.42 - x * 0.22) * smoothstep(1.0, 0.5, x);
+  float ring = smoothstep(0.2 + 0.8 * ph, 0.05, x) * mix(0.95, 0.35, ph);
+  float foam = axLace(p + vRing.y * 9.0, ring) * smoothstep(1.0, 0.6, x) * mix(0.7, 1.0, ring);
   vec3 white = vec3(0.82) * (uAxSunCol * 0.31831 * (max(uAxSun.y, 0.0) * 0.8 + 0.16) * vRing.z * axCloudShadow(vAxW) + mix(uAxHorizon, uAxUp, 0.7) * vRing.w);
   gl_FragColor = vec4(axTone(axFog(white, vAxW)), foam * 0.9);
   #include <colorspace_fragment>

@@ -9,6 +9,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  const touch = navigator.maxTouchPoints > 0
   const camera = new THREE.PerspectiveCamera(56, 1, 0.12, 1800)
   let scene,
     graphics,
@@ -20,15 +21,23 @@ export function createView(canvas) {
     yaw,
     style = 0
   function resize() {
-    const cap = { high: 2, low: 0.85, auto: 1.5, lite: 0.72 }[quality]
-    renderer.setPixelRatio(
-      Math.min(devicePixelRatio, cap, Math.sqrt(2400000 / (innerWidth * innerHeight))) * factor,
-    )
-    renderer.setSize(innerWidth, innerHeight, false)
+    const cap = { high: 2, low: 0.85, auto: touch ? 1.15 : 1.5, lite: 0.72 }[quality]
+    // Avoid allocating an intermediate full-resolution buffer on iPad rotation.
+    const budget = touch && quality !== 'high' ? 1250000 : 2400000
+    const scale = Math.min(devicePixelRatio, cap, Math.sqrt(budget / (innerWidth * innerHeight)))
+    renderer.setDrawingBufferSize(innerWidth, innerHeight, scale * factor)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
   }
-  window.addEventListener('resize', resize)
+  let scheduled = false
+  window.addEventListener('resize', () => {
+    if (scheduled || !graphics) return
+    scheduled = true
+    requestAnimationFrame(() => {
+      scheduled = false
+      if (graphics) resize()
+    })
+  })
   function dispose() {
     graphics?.dispose()
     graphics = null
